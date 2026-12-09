@@ -1,7 +1,7 @@
 """The legacy SED pipeline on the Arp220 demo: michi2_v05 and the SED plotting script.
 
 These tests characterise the pipeline before the refactor. They need the
-libraries of the demo, which are not in git, and are skipped without them.
+libraries of the demo, which are in data/lib_SED, and are skipped without them.
 
 The frozen output of michi2_v05 is kept per platform: which trials it samples
 depends on rand(), whose sequence differs between platforms.

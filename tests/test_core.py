@@ -4,6 +4,7 @@ states that michi2_v05 has on record (the frozen outputs of tests/baseline).
 
 import os
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -287,5 +288,41 @@ def test_legacy_sed_takes_the_trials_v05_takes(core_build, tmp_path, sed_dir):
     assert not np.array_equal(other[:601, 0], rows[:, 0])
 
     L.run(L.sed_plot(), sed_dir)
-    tables = [name for name in os.listdir(sed_dir / 'results_fit_5') if name.endswith('.txt')]
-    assert len(tables) == len([name for name in os.listdir(L.BASELINE / 'sed_arp220' / ('plot_%s' % L.platform_key())) if name.endswith('.txt')])
+    tables = sorted(name for name in os.listdir(sed_dir / 'results_fit_5') if name.endswith('.txt'))
+    frozen_plot = L.BASELINE / 'sed_arp220' / ('plot_%s' % L.platform_key())
+    assert len(tables) == 36
+    if frozen_plot.exists():  # the tables of v05 are frozen per platform
+        assert tables == sorted(name for name in os.listdir(frozen_plot) if name.endswith('.txt'))
+
+def test_the_sed_rows_of_v05_by_the_core_feed_the_old_plotting_script(core_build, sed_dir):
+    """The 601 rows of v05, in the order of v05, with the chi2 and the
+    coefficients the core computes for them, written as v05 writes a table:
+    the old SED plotting script gives the tables it gives from the output of
+    v05, to every digit (the fit of the core differs from v05 by up to 5 units
+    of the sixth digit in 51 of the rows, in none of the tables).
+    """
+    frozen = L.BASELINE / 'sed_arp220' / ('fit_5.%s.out' % L.platform_key())
+    if not frozen.exists():
+        pytest.skip('no frozen michi2_v05 output for this platform')
+    libraries = [sed_dir / name for name in L.SED_LIBS]
+    indices, _, _ = T.fit_out_rows(frozen)
+    nvar1 = [header_key(library, 'NVAR1') for library in libraries]
+    got = evaluate(core_build, sed_dir / 'eval', libraries, sed_dir / 'fit_5.in',
+                   [tuple(index // step for index, step in zip(row, nvar1)) for row in indices],
+                   redshift=L.SED_REDSHIFT, constraints=L.SED_CONSTRAINTS, solver='lm')
+    lines = frozen.read_text().splitlines()
+    header = [line for line in lines if line.startswith('#')]
+    table = list(header)
+    number = lambda value: '{:.6g}'.format(value)  # what a C++ stream prints by default
+    for row, values in zip((line for line in lines if not line.startswith('#')), got):
+        tokens = row.split()
+        cells = ['%11s%15s' % (tokens[0], number(values[5]))]
+        for j in range(5):
+            cells.append('%10s%15s' % (tokens[2 + 2 * j], number(values[6 + j])))
+        cells.extend('%15s' % token for token in tokens[12:])
+        table.append(''.join(cells))
+    (sed_dir / L.SED_FIT_OUT).write_text('\n'.join(table) + '\n')
+    shutil.copy(str(frozen) + '.info', sed_dir / (L.SED_FIT_OUT + '.info'))
+    L.run(L.sed_plot(), sed_dir)
+    T.assert_tables_equal(sed_dir / 'results_fit_5', L.BASELINE / 'sed_arp220' / ('plot_%s' % L.platform_key()), rtol=0.0, atol=0.0)
+    assert (sed_dir / 'results_fit_5' / 'fit_5.pdf').stat().st_size > 0
