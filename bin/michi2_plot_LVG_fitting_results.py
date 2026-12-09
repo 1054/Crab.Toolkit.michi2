@@ -46,7 +46,30 @@ mpl.rcParams['grid.alpha'] = 0.8
 import matplotlib.pyplot as plt
 
 
+# fixing ascii table read write has no Reader Writer in astropy 7.0.0
+def asciitable_write(table, output, **kwargs):
+    #from distutils.version import LooseVersion
+    #if astropy.__version__ > '7.0.0'
+    try:
+        asciitable.write(table, output=output, **kwargs)
+    except TypeError:
+        if 'Writer' in kwargs:
+            if kwargs['Writer'] is asciitable.FixedWidthTwoLine:
+                kwargs['format'] = 'fixed_width_two_line'
+            elif kwargs['Writer'] is asciitable.FixedWidth:
+                kwargs['format'] = 'fixed_width'
+            elif kwargs['Writer'] is asciitable.Ipac:
+                kwargs['format'] = 'ipac'
+            del kwargs['Writer']
+        asciitable.write(table, output=output, **kwargs)
 
+# fixing matplotlib.cm.get_cmap deprecated in Matplotlib 3.7 issue
+def custom_get_cmap(name):
+    try:
+        cmap = matplotlib.colormaps.get_cmap(name)
+    except:
+        cmap = matplotlib.cm.get_cmap(name)
+    return cmap
 
 
 #########################################
@@ -164,12 +187,12 @@ def analyze_chisq_distribution(param_dict, verbose = 0, Plot_engine = None, Outp
                 param_sigma = 0.0
                 param_L68 = 0.0
                 param_H68 = 0.0
-            asciitable.write(numpy.column_stack((param_median, param_best, param_sigma, param_L68, param_H68)), 
+            asciitable_write(numpy.column_stack((param_median, param_best, param_sigma, param_L68, param_H68)), 
                                     Output_dir+'best-fit_param_'+param_dict['Par_file']+'.txt', Writer=asciitable.Ipac, 
                                             names=['param_median', 'param_best', 'param_sigma', 'param_L68', 'param_H68'], 
                                             formats={'param_median': '%20.10g', 'param_best': '%20.10g', 'param_sigma': '%20.10g', 'param_L68': '%20.10g', 'param_H68': '%20.10g'}, 
                                             delimiter='    ', overwrite = True)
-            asciitable.write(numpy.column_stack((chisq_array, param_array)), 
+            asciitable_write(numpy.column_stack((chisq_array, param_array)), 
                                     Output_dir+'chi-square_table_'+param_dict['Par_file']+'.txt', 
                                             Writer=asciitable.FixedWidth, 
                                             bookend=True, delimiter=' ',
@@ -178,6 +201,12 @@ def analyze_chisq_distribution(param_dict, verbose = 0, Plot_engine = None, Outp
             with open(Output_dir+'chi-square_table_'+param_dict['Par_file']+'.txt', 'r+') as fp:
                 fp.seek(0)
                 fp.write('#')
+        # 
+        # 20261209 skip plotting if no solution falls into the parameter range, otherwise plot_hist() crashes on the empty histogram
+        if len(param_stats['hist_x']) == 0:
+            print('Warning! No solution of parameter "%s" falls into the range [%g, %g] (data range: [%g, %g])! Will skip plotting its chi-square distribution panel!'%(
+                  param_dict['Par_name'], param_dict['range'][0], param_dict['range'][1], numpy.nanmin(param_array), numpy.nanmax(param_array)))
+            return
         # 
         xlog = None
         #if 'Log_plot' in param_dict:
@@ -753,7 +782,7 @@ else:
         Plot_chi2_alpha = Plot_engine.get_color_by_value([Min_chi2_for_plot, Max_chi2_for_plot], 
                                                          input_value=Cut_chi2_array[i], 
                                                          log=1, 
-                                                         cmap=matplotlib.cm.get_cmap('gray_r'))[0]
+                                                         cmap=custom_get_cmap('gray_r'))[0]
         #print('Plot_chi2_alpha: ', Plot_chi2_alpha)
         # 
         # 
@@ -790,7 +819,7 @@ else:
         Plot_chi2_color = Plot_engine.get_color_by_value([Min_chi2_for_plot, Max_chi2_for_plot], 
                                                     input_value=Cut_chi2_array[i], 
                                                     log=1, 
-                                                    cmap=matplotlib.cm.get_cmap('gray'))
+                                                    cmap=custom_get_cmap('gray'))
         #print('Plot_chi2_color: ', Plot_chi2_color)
         # 
         # 
@@ -1108,8 +1137,10 @@ else:
                     MH2_dict['Par_file'] = 'MH2' + Par_suffix
                     MH2_dict['Col_numb'] = Col_number
                     MH2_dict['Log_calc'] = True
-                    MH2_dict['range'] = numpy.power(10,[6.0, 12.5])
-                    MH2_dict['value'] = DataArray['a%d'%(j+1)] * DataTable.getColumn(Col_number)
+                    #MH2_dict['range'] = numpy.power(10,[6.0, 12.5])
+                    #MH2_dict['value'] = DataArray['a%d'%(j+1)] * DataTable.getColumn(Col_number)
+                    MH2_dict['range'] = numpy.power(10,[-2.0, 12.5])
+                    MH2_dict['value'] = DataArray['a%d'%(j+1)] * NH2_dict['value'] * (dL/10.0)**2 / (1.0+Redshift) * 1.602e-14 * 1.36 # 20261010
                     MH2_dict['chisq'] = DataArray['chi2']
                     # 
                 elif 'X_{CICO}' == Lib_dict[Key_TPAR]: 

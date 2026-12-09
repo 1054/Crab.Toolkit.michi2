@@ -27,6 +27,24 @@ import scipy.interpolate
 from copy import copy
 
 
+# fixing ascii table read write has no Reader Writer in astropy 7.0.0
+def asciitable_write(table, output, **kwargs):
+    #from distutils.version import LooseVersion
+    #if astropy.__version__ > '7.0.0'
+    try:
+        asciitable.write(table, output=output, **kwargs)
+    except TypeError:
+        if 'Writer' in kwargs:
+            if kwargs['Writer'] is asciitable.FixedWidthTwoLine:
+                kwargs['format'] = 'fixed_width_two_line'
+            elif kwargs['Writer'] is asciitable.FixedWidth:
+                kwargs['format'] = 'fixed_width'
+            elif kwargs['Writer'] is asciitable.Ipac:
+                kwargs['format'] = 'ipac'
+            del kwargs['Writer']
+        asciitable.write(table, output=output, **kwargs)
+
+
 
 
 ####################################
@@ -467,7 +485,7 @@ if __name__ == "__main__":
         Lib_x = Lib_arr['X']
         Lib_y = Lib_arr['Y'] * Lib_a[line_number-1]
         Out_file = output_dir+os.sep+'LVG_LIB%d'%(iLib+1)
-        asciitable.write(numpy.column_stack((Lib_x,Lib_y)), 
+        asciitable_write(numpy.column_stack((Lib_x,Lib_y)), 
                          Out_file, 
                          Writer=asciitable.FixedWidthTwoLine, 
                          names=['X', 'Y'], 
@@ -481,7 +499,7 @@ if __name__ == "__main__":
         Out_colnames = ['X', 'Y']
         for k in range(Lib_header['NPAR']):
             Out_colnames.append(Lib_header['TPAR%d'%(k+1)].replace('{','').replace('}','').replace('/','_'))
-        asciitable.write(Lib_arr, 
+        asciitable_write(Lib_arr, 
                          Out_file, 
                          Writer=asciitable.FixedWidthTwoLine, 
                          names=Out_colnames, 
@@ -507,7 +525,7 @@ if __name__ == "__main__":
                 Lib_array['TOT']['Y'] += Lib_y
     
     Out_file = output_dir+os.sep+'LVG_SUM'
-    asciitable.write(numpy.column_stack((Lib_array['TOT']['X'],Lib_array['TOT']['Y'])), 
+    asciitable_write(numpy.column_stack((Lib_array['TOT']['X'],Lib_array['TOT']['Y'])), 
                         Out_file, 
                         Writer=asciitable.FixedWidthTwoLine, 
                         names=['X', 'Y'], 
