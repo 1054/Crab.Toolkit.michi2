@@ -1,0 +1,4 @@
+OBS = lines.txt
+NLIB = 1
+LIB1 = lib_z_0.000_with_CO_and_C_atom_dV_5_vary_XCICO.lvg
+OUT = output/fit.out

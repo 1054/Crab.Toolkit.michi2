@@ -1,0 +1,41 @@
+# Frozen reference outputs of the legacy pipeline
+
+Produced by `make_baseline.py` with the commands defined in
+`../legacy_commands.py`; the tests compare against these files. A difference in
+them means that the results of the legacy pipeline (michi2_v05 and the old
+plotting scripts) have changed.
+
+| path | content |
+|---|---|
+| `lvg_demo/fit.out`, `lvg_demo/fit.out.info` | michi2_v05 on the LVG demo, every one of the 5576 templates (`-sampling 20000`, one thread). The rows are sorted by template index: michi2_v05 writes them in sampling order, which differs between platforms. |
+| `lvg_demo/plot/` | the tables that `michi2_plot_LVG_fitting_results.py` writes for that fit |
+| `sed_arp220/inputs/` | the configuration of the 2019 Arp220 run, used by the tests: `fit_5.in`, `filter.list`, the filter curves it refers to, and the photometry table that the plotting script reads. The demo directory holds the photometry only. |
+| `sed_arp220/fit_5.<platform>.out`, `.info` | michi2_v05 on that configuration (`-sampling 600`, one thread, the two default constraints) |
+| `sed_arp220/plot_<platform>/` | the tables that the SED plotting script writes for that fit |
+
+`<platform>` is `mac` or `linux`. The michi2_v05 output of the SED run is kept
+per platform because which trials it samples depends on `rand()`, whose sequence
+differs between platforms. With one thread it is deterministic: a second run
+gives the same output. The other files do not depend on the platform.
+
+The SED libraries are unzipped from `data/lib_SED` (zip files in git), so the
+tests run on a fresh checkout.
+
+Regenerate, from the root of the repository (the michi2_v05 binary of your
+platform must be runnable):
+
+    python tests/baseline/make_baseline.py          # both
+    python tests/baseline/make_baseline.py lvg      # one of them
+
+The tests:
+
+| test | needs | time |
+|---|---|---|
+| `test_legacy_scripts_compile.py` | nothing | seconds |
+| `test_lvg_demo_pipeline.py::test_plotting_script_reproduces_the_frozen_tables` | nothing | 5 s |
+| `test_sed_demo_pipeline.py::test_plotting_script_reproduces_the_frozen_tables` | a frozen michi2_v05 output for the platform | 5 s |
+| `test_demos.py` | the michi2_v05 binary | 10–33 s each |
+| `test_lvg_demo_pipeline.py::test_v05_visits_every_template_with_the_same_chi2` | the michi2_v05 binary | 51 s |
+| `test_sed_demo_pipeline.py::test_v05_gives_the_frozen_output` | the binary and a frozen output for the platform | 96 s |
+
+`pytest -m "not slow"` runs the first three; `pytest` runs all of them.

@@ -3,3 +3,7 @@
 bin/__pycache__
 .smhist
 .DS_Store
+__pycache__/
+.pytest_cache/
+# the unzipped libraries and the outputs of a demo run are in its working directory
+demo/**/run_*/

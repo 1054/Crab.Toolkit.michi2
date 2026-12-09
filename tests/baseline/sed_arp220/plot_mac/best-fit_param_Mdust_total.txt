@@ -1,0 +1,5 @@
+|        param_median|          param_best|         param_sigma|           param_L68|           param_H68|
+|              double|              double|              double|              double|              double|
+|                    |                    |                    |                    |                    |
+|                null|                null|                null|                null|                null|
+          8.946005918          8.947025019        0.01465925911          8.931346659          8.960665177 

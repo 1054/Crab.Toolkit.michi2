@@ -1,0 +1,9 @@
+OBS = fit_5.in
+NLIB = 5
+LIB1 = lib.FSPS.CSP.tau.1Gyr.Padova.BaSeL.Z0.0190.EBV.SED
+LIB2 = lib.MullaneyAGN.SED
+LIB3 = lib.DL07.2010.03.18.spec.2.0.HiExCom.SED
+LIB4 = lib.DL07.2010.03.18.spec.2.0.LoExCom.SED
+LIB5 = lib.RadioPowerlaw.Varied.Slope.SED
+OUT = fit_5.out
+REDSHIFT = 0.018126

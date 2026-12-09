@@ -1,0 +1,12 @@
+# Milestone M0 of the refactor: only the configuration of the tests lives here.
+# The metadata of the Python package and its build system are added in M4
+# (see docs/refactor/design.md).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# "-p no:logfire": the logfire package of the development environment registers a
+# pytest plugin that fails to import; no third-party pytest plugins are needed.
+addopts = "-ra -p no:logfire"
+markers = [
+    "slow: takes a minute or more; deselected with -m 'not slow'",
+]

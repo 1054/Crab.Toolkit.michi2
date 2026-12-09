@@ -37,10 +37,12 @@ michi2-run-SED-fitting-v5 -redshift 1.5 -flux extracted_flux.txt -parallel 2
 # outputs: fit_5.out and results_fit_5/ (parameters, best-fit SED, PDFs)
 ```
 
-A ready-made runnable example is in
-[`demo/SED_fitting_michi2/example_GN20/`](demo/SED_fitting_michi2/example_GN20/)
-(completes in minutes). A full A³COSMOS demo is in
-[`demo/SED_fitting_michi2/ID_628146/`](demo/SED_fitting_michi2/ID_628146/).
+Ready-made runnable examples are in `demo/SED_fitting_michi2/` (see its
+README): [`GN20/`](demo/SED_fitting_michi2/GN20/) (10 bands, completes in
+minutes), [`Arp220/`](demo/SED_fitting_michi2/Arp220/) (88 bands of a nearby
+luminous infrared galaxy) and [`ID_628146/`](demo/SED_fitting_michi2/ID_628146/)
+(a full A³COSMOS source). Each demo directory holds only the photometry and a
+run script.
 
 ---
 
@@ -438,6 +440,12 @@ michi2_plot_LVG_fitting_results.py "result_two_component_fit/fit.out"
 
 If you have enough lines, say more than 4 lines, it is better to use a
 two-component fit.
+
+A ready-made runnable example (four lines, one component, a z = 0 LVG library)
+is in [`demo/LVG_fitting_michi2/lvg_demo/`](demo/LVG_fitting_michi2/lvg_demo/):
+```bash
+bash demo/LVG_fitting_michi2/lvg_demo/run_lvg_fitting_michi2.sh
+```
 
 ### 6. Make a nicer CO CI SLED figure
 
