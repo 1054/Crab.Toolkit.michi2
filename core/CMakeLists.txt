@@ -24,6 +24,15 @@ target_link_libraries(michi2_core PUBLIC Threads::Threads)
 if(NOT MSVC)
     target_compile_options(michi2_core PRIVATE -Wall -Wextra)
 endif()
+# No fused multiply-add: whether a*b + c is contracted depends on the processor
+# (the arm64 compilers contract by default, the x86-64 ones have nothing to
+# contract into), and a fit is to give the same numbers everywhere.
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cminpack PRIVATE -ffp-contract=off)
+endif()
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(michi2_core PRIVATE -ffp-contract=off)
+endif()
 
 # ---------------------------------------------------------------- the program
 add_executable(michi2-core apps/michi2_core.cpp)
@@ -36,6 +45,9 @@ if(MICHI2_BUILD_TESTS)
     foreach(test IN ITEMS test_library test_channels test_linear test_constraint)
         add_executable(${test} tests/${test}.cpp)
         target_link_libraries(${test} PRIVATE michi2_core)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(${test} PRIVATE -ffp-contract=off)
+        endif()
         add_test(NAME ${test} COMMAND ${test})
     endforeach()
 endif()
