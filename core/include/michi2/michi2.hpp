@@ -8,11 +8,14 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace michi2 {
+
+class ConstraintSet;
 
 /// Anything that prevents a run: a file that cannot be read, a bad argument.
 struct Error : std::runtime_error {
@@ -133,5 +136,92 @@ LinearSolution solve_ls(const std::vector<const double*>& columns, const std::ve
 /// chi2 of a given set of coefficients.
 double chi2_of(const std::vector<const double*>& columns, const std::vector<double>& a,
                const std::vector<double>& y, const std::vector<double>& sigma);
+
+/// The same, with the tied norms of `constraints` expressed through the free
+/// ones. The state of `constraints` must hold the current template combination.
+/// Tied norms that are not linear in the others cannot be fitted this way;
+/// solve_legacy_lm can.
+LinearSolution solve_nnls(const std::vector<const double*>& columns, const std::vector<double>& y,
+                          const std::vector<double>& sigma, const ConstraintSet& constraints);
+
+/// The fit of michi2 v05: Levenberg-Marquardt (cminpack lmdif1) over all the
+/// coefficients, negative ones clamped to 0 inside the residual, the norm
+/// assignments applied inside the residual. A tied coefficient takes no part
+/// in the fit: the residual gives it the value of its constraint at every
+/// data point, and that is what is returned, as in v05. The fit is not the
+/// constrained least squares: where a coefficient is clamped it can stop short
+/// of the optimum (solve_nnls is the optimum).
+/// The state of `constraints` (when given) must hold the current templates.
+struct LegacySolution {
+    std::vector<double> a;
+    double chi2 = 0.0;
+    int info = 0;  // the termination flag of lmdif1
+};
+LegacySolution solve_legacy_lm(const std::vector<const double*>& columns, const std::vector<double>& y,
+                               const std::vector<double>& yerr, const ConstraintSet* constraints);
+
+// ---------------------------------------------------------------------------
+// Constraints
+// ---------------------------------------------------------------------------
+/// The values that constraint expressions use: the state of a fit.
+struct ConstraintState {
+    std::vector<double> index;                // template index of every library
+    std::vector<double> norm;                 // normalisation coefficient of every library
+    std::vector<std::vector<double>> param;   // param[j][k]: parameter k of the current template of library j
+    double z = 0.0;                           // redshift
+};
+
+/// The constraints of a fit, in the expression syntax of michi2 v05.
+///
+/// exprtk expressions over the variables LIBn_INDEX, LIBn_NORM, LIBn_PARk and
+/// z, of three kinds:
+///   LIBn_INDEX := ...   fixes the template index of library n
+///   LIBn_NORM := ...    ties the coefficient of library n to the others and to
+///                       the parameters of the current templates
+///   a condition         that a template combination has to satisfy (> 0)
+/// As in v05, a single '=' assigns, and the words GE, GT, LE, LT, NE, EQ stand
+/// for >=, >, <=, <, !=, :=. Not thread-safe: every thread needs its own.
+class ConstraintSet {
+public:
+    enum class Kind { IndexAssign, NormAssign, Predicate };
+    struct Constraint {
+        Kind kind;
+        int lib = -1;         // the library whose index or norm is assigned
+        std::string text;     // the expression as it was compiled
+    };
+
+    static ConstraintSet parse(const std::vector<std::string>& expressions, size_t nlib,
+                               const std::vector<size_t>& npar);
+    ConstraintSet();
+    ~ConstraintSet();
+    ConstraintSet(ConstraintSet&&) noexcept;
+    ConstraintSet(const ConstraintSet&) = delete;
+    ConstraintSet& operator=(const ConstraintSet&) = delete;
+
+    const std::vector<Constraint>& constraints() const;
+    ConstraintState& state();
+    const ConstraintState& state() const;
+
+    /// Evaluate the index assignments in order, into state().index.
+    void apply_index_assignments() const;
+    /// True when every condition holds for the state.
+    bool satisfied() const;
+    /// Evaluate the norm assignments in order: `norm` holds the coefficients on
+    /// entry and the tied ones on exit.
+    void apply_norm_assignments(std::vector<double>& norm) const;
+    void apply_norm_assignments(double* norm, size_t n) const;
+    /// Whether every tied norm is linear in the free ones, and then its
+    /// coefficients: norm[k] = constant[k] + sum over free j of coefficient[k][j] * norm[j].
+    bool norms_are_linear(std::vector<std::vector<double>>& coefficient, std::vector<double>& constant) const;
+
+private:
+    struct Impl;  // the state and the compiled expressions
+    std::unique_ptr<Impl> impl_;
+};
+
+/// Put a template combination into the state: the indices, then the index
+/// assignments, then the parameters. False when the combination contradicts an
+/// index assignment or fails a condition.
+bool set_state(ConstraintSet& constraints, const std::vector<Library>& libraries, const std::vector<long>& indices);
 
 }  // namespace michi2

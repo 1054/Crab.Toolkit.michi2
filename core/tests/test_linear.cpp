@@ -117,6 +117,39 @@ void test_random_problems_satisfy_the_optimality_conditions() {
     CHECK(checked > 300);
 }
 
+void test_columns_of_very_different_sizes() {
+    // A stellar template next to a dust template: values 1e-20 against 1e5.
+    const std::vector<double> dust = {1e5, 2e5, 3e5, 4e5}, star = {1e-20, 2e-20, 4e-20, 8e-20};
+    const double a_dust = 1.25, a_star = 2e20;
+    std::vector<double> y, sigma;
+    for (size_t i = 0; i < 4; ++i) {
+        y.push_back(a_dust * dust[i] + a_star * star[i]);  // an exact fit exists
+        sigma.push_back(1.0);
+    }
+    const LinearSolution solution = solve_nnls({dust.data(), star.data()}, y, sigma);
+    CHECK_CLOSE(solution.a[0], a_dust, 1e-12);
+    CHECK_CLOSE(solution.a[1] / a_star, 1.0, 1e-9);
+    CHECK_CLOSE(solution.chi2, 0.0, 1e-12);
+    // with noise of 1 at the second point. In units of 1e5 for the data, 1 for
+    // the dust and 1 for a_star * star the columns are D = (1,2,3,4) and
+    // S = (1,2,4,8), and the normal equations [[30,49],[49,85]] d = (2,2) give
+    // d = (72,-38)/149: the star template is 97 % parallel to the dust one, so
+    // a noise of 1 moves the star coefficient by 38/149 star units, 13 % of
+    // its 2 (scipy.optimize.nnls stops earlier on this problem and returns a
+    // worse chi2 of 0.737).
+    y[1] += 1.0;
+    const LinearSolution noisy = solve_nnls({dust.data(), star.data()}, y, sigma);
+    CHECK_CLOSE(noisy.a[0], a_dust + 72.0 / 149.0 * 1e-5, 1e-12);
+    CHECK_CLOSE(noisy.a[1] / a_star, 1.0 - 19.0 / 149.0, 1e-9);
+    CHECK_CLOSE(noisy.chi2, 1.0 - 68.0 / 149.0, 1e-9);
+    // and when only the small column is needed, the large one stays at 0
+    std::vector<double> y2;
+    for (size_t i = 0; i < 4; ++i) y2.push_back(a_star * star[i]);
+    const LinearSolution only_star = solve_nnls({dust.data(), star.data()}, y2, sigma);
+    CHECK(only_star.a[0] == 0.0);
+    CHECK_CLOSE(only_star.a[1] / a_star, 1.0, 1e-9);
+}
+
 void test_dependent_columns_are_not_lost() {
     // The second column is the opposite of the first: the data need it, and it
     // must not be dropped for being "dependent" on the first.
@@ -140,6 +173,7 @@ static void run_tests() {
     test_two_columns_and_the_constraint();
     test_proportional_columns();
     test_dependent_columns_are_not_lost();
+    test_columns_of_very_different_sizes();
     test_random_problems_satisfy_the_optimality_conditions();
 }
 

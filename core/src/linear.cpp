@@ -115,31 +115,46 @@ LinearSolution solve_nnls(const std::vector<const double*>& columns, const std::
     const Problem p = weight(columns, y, sigma);
     const size_t n = p.column.size();
     if (n == 0) throw Error("solve_nnls: no columns");
-    const double zero = 1e-12 * *std::max_element(p.norm.begin(), p.norm.end()) * std::sqrt(dot(p.b, p.b));
 
     std::vector<char> passive(n, 0);  // the columns that are free to take a coefficient
     std::vector<char> blocked(n, 0);  // dropped as dependent; skipped until the solution changes
     std::vector<double> x(n, 0.0);
-    // At most a few iterations per column; the bound only stops a cycle.
-    for (size_t iteration = 0; iteration < 8 * n + 8; ++iteration) {
+    // At most a few dozen iterations per column; the bound only stops a cycle.
+    std::vector<double> x_when_unblocked;
+    bool unblocked_before = false;
+    for (size_t iteration = 0; iteration < 32 * n + 32; ++iteration) {
         std::vector<double> residual = p.b;
         for (size_t j = 0; j < n; ++j) {
             if (x[j] != 0.0) {
                 for (size_t i = 0; i < residual.size(); ++i) residual[i] -= x[j] * p.column[j][i];
             }
         }
-        // the column along which chi2 decreases most
+        // The column along which chi2 decreases most, each column taken
+        // relative to its own length: components can differ by many orders of
+        // magnitude (a stellar template next to a dust template), and the
+        // decision must not depend on the units of either. Stop when moving
+        // along the best one changes chi2 by less than 1e-12 relative.
         int best = -1;
-        double best_gradient = zero;
+        double best_slope = 0.0;
+        const double residual_length = std::sqrt(dot(residual, residual));
         for (size_t j = 0; j < n; ++j) {
-            if (passive[j] || blocked[j]) continue;
-            const double gradient = dot(p.column[j], residual);
-            if (gradient > best_gradient) {
-                best_gradient = gradient;
+            if (passive[j] || blocked[j] || p.norm[j] == 0.0) continue;
+            const double slope = dot(p.column[j], residual) / p.norm[j];
+            if (slope > best_slope) {
+                best_slope = slope;
                 best = int(j);
             }
         }
-        if (best < 0) break;
+        if (best < 0 || best_slope <= 1e-12 * residual_length) {
+            if (std::find(blocked.begin(), blocked.end(), 1) == blocked.end()) break;
+            // Columns dropped as dependent may help again now that others have
+            // been released: give them another chance, once for a given solution.
+            if (unblocked_before && x == x_when_unblocked) break;
+            x_when_unblocked = x;
+            unblocked_before = true;
+            std::fill(blocked.begin(), blocked.end(), 0);
+            continue;
+        }
         passive[size_t(best)] = 1;
 
         for (;;) {  // keep the solution feasible
