@@ -7,3 +7,6 @@ __pycache__/
 .pytest_cache/
 # the unzipped libraries and the outputs of a demo run are in its working directory
 demo/**/run_*/
+
+# C++ build directory
+build/
