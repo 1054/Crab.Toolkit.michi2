@@ -19,6 +19,7 @@ jobs:
     env:
       MPLBACKEND: Agg
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+      MICHI2_NO_TEX: '1' # the old plotting scripts label with LaTeX; the runners have none
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

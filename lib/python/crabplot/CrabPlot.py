@@ -1447,7 +1447,8 @@ class CrabPlot(object):
         if ax:
             #print('kwargs', kwargs)
             if 'useTex' in kwargs:
-                kwargs['usetex'] = kwargs['useTex']
+                # 20261210 MICHI2_NO_TEX=1 falls back to Matplotlib's own math layout on machines without LaTeX (e.g. CI)
+                kwargs['usetex'] = kwargs['useTex'] and not os.environ.get('MICHI2_NO_TEX')
                 del kwargs['useTex']
             if NormalizedCoordinate is True:
                 ax.text(x0, y0, text_input, transform=ax.transAxes, **kwargs) # verticalalignment='center', horizontalalignment='left'
