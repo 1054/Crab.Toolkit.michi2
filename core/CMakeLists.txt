@@ -15,7 +15,7 @@ endif()
 
 # ---------------------------------------------------------------- the library
 add_library(michi2_core STATIC
-    src/library.cpp src/channels.cpp src/linear.cpp src/constraint.cpp src/legacy.cpp)
+    src/library.cpp src/channels.cpp src/linear.cpp src/constraint.cpp src/legacy.cpp src/search.cpp)
 target_include_directories(michi2_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/third_party/exprtk)
 target_link_libraries(michi2_core PUBLIC cminpack)
@@ -42,7 +42,7 @@ install(TARGETS michi2-core RUNTIME DESTINATION bin)
 
 # ---------------------------------------------------------------- the tests
 if(MICHI2_BUILD_TESTS)
-    foreach(test IN ITEMS test_library test_channels test_linear test_constraint)
+    foreach(test IN ITEMS test_library test_channels test_linear test_constraint test_search)
         add_executable(${test} tests/${test}.cpp)
         target_link_libraries(${test} PRIVATE michi2_core)
         if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

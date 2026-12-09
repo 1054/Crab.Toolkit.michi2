@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include "michi2/random.hpp"
+
 namespace michi2 {
 
 class ConstraintSet;
@@ -168,7 +170,7 @@ struct ConstraintState {
     std::vector<double> index;                // template index of every library
     std::vector<double> norm;                 // normalisation coefficient of every library
     std::vector<std::vector<double>> param;   // param[j][k]: parameter k of the current template of library j
-    double z = 0.0;                           // redshift
+    double z = 0.0;                           // the variable z of the expressions: see the commands for what v05 puts there
 };
 
 /// The constraints of a fit, in the expression syntax of michi2 v05.
@@ -186,8 +188,9 @@ public:
     enum class Kind { IndexAssign, NormAssign, Predicate };
     struct Constraint {
         Kind kind;
-        int lib = -1;         // the library whose index or norm is assigned
-        std::string text;     // the expression as it was compiled
+        int lib = -1;              // the library whose index or norm is assigned
+        std::string text;          // the expression as it was compiled
+        bool filters_pool = false; // a condition: whether v05 applies it when it builds its pool
     };
 
     static ConstraintSet parse(const std::vector<std::string>& expressions, size_t nlib,
@@ -204,8 +207,12 @@ public:
 
     /// Evaluate the index assignments in order, into state().index.
     void apply_index_assignments() const;
-    /// True when every condition holds for the state.
-    bool satisfied() const;
+    /// True when every condition holds for the state: all of them, or only
+    /// those that v05 applies when it builds its pool (a condition on a norm is
+    /// left to the fit there, where it does nothing).
+    bool satisfied(bool pool_only = false) const;
+    /// Whether an index assignment assigns the index of library `lib`.
+    bool assigns_index(size_t lib) const;
     /// Evaluate the norm assignments in order: `norm` holds the coefficients on
     /// entry and the tied ones on exit.
     void apply_norm_assignments(std::vector<double>& norm) const;
@@ -223,5 +230,52 @@ private:
 /// assignments, then the parameters. False when the combination contradicts an
 /// index assignment or fails a condition.
 bool set_state(ConstraintSet& constraints, const std::vector<Library>& libraries, const std::vector<long>& indices);
+
+/// v05 when it builds its pool of template combinations: the index
+/// assignments overwrite the indices of the libraries they assign -- `indices`
+/// of those libraries is whatever it was, and is replaced by the assigned
+/// index, truncated towards zero as v05 does; the other libraries must have
+/// their index in `indices`. The parameters of the templates are loaded. False
+/// when a condition that v05 applies here does not hold. An assigned index
+/// outside its library is an error: v05 would read past its templates.
+bool adopt_state(ConstraintSet& constraints, const std::vector<Library>& libraries, std::vector<long>& indices);
+
+// ---------------------------------------------------------------------------
+// The search of michi2 v05
+// ---------------------------------------------------------------------------
+/// The search of michi2 v05, as it is: all the template combinations that
+/// pass the constraints make a pool; every trial takes one of them and never
+/// puts it back. Which one: for every parameter of every library whose index
+/// is not assigned a random value is drawn around the smallest chi2 seen for
+/// that parameter so far, with a width of the whole range of values (nothing
+/// seen yet: anywhere); the values make a template per library, hence a
+/// combination, and that is replaced by the combination in the pool nearest
+/// to it. Reproduced with its quirks, since that is what a legacy run is for
+/// (see the tests).
+class LegacySearch {
+public:
+    /// `constraints` may be null; its state is used while the pool is built.
+    LegacySearch(const std::vector<Library>& libraries, ConstraintSet* constraints, Random& random);
+    ~LegacySearch();
+    LegacySearch(const LegacySearch&) = delete;
+    LegacySearch& operator=(const LegacySearch&) = delete;
+
+    /// The combinations there were at the start (v05: NumbOfAllLoops).
+    size_t size() const;
+    /// v05: how many trials `-sampling` asks for less the one it always adds
+    /// (a sampling below 1 is a fraction of the pool).
+    static long loops(double sampling, size_t pool);
+    /// Take the next combination, with its pool id. False when `trials`
+    /// combinations were taken already or the pool is empty.
+    bool next(long trials, long long& id, std::vector<long>& indices);
+    /// The chi2 of the combination taken last: the search draws around the
+    /// smallest ones.
+    void record(double chi2);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+    Random* random_;
+};
 
 }  // namespace michi2

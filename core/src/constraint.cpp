@@ -46,6 +46,20 @@ std::string normalise(const std::string& text) {
     return out;
 }
 
+/// Whether v05 applies a condition when it builds its pool. v05 types a
+/// constraint by its variables: any LIBn_INDEX makes it an INDEX constraint,
+/// otherwise the first LIBn_ variable met decides between NORM and PAR. INDEX
+/// and PAR conditions filter the pool; a NORM condition is handed to the fit,
+/// where nothing comes of it. The text is normalised, so the names are plain.
+bool filters_pool(const std::string& text) {
+    if (std::regex_search(text, std::regex(R"(\bLIB\d+_INDEX\b)"))) return true;
+    std::smatch first;
+    if (!std::regex_search(text, first, std::regex(R"(\bLIB\d+_(NORM|PAR\d+)\b)"))) {
+        return true;  // no library variable: v05 checks it at every trial, to the same effect
+    }
+    return first[1].str() != "NORM";
+}
+
 /// Which variable an assignment assigns: "LIBn_INDEX" or "LIBn_NORM".
 std::smatch assignment_target(const std::string& text, const std::string& original) {
     std::smatch target;
@@ -103,6 +117,7 @@ ConstraintSet ConstraintSet::parse(const std::vector<std::string>& expressions, 
             constraint.kind = target.str(2) == "INDEX" ? Kind::IndexAssign : Kind::NormAssign;
         } else {
             constraint.kind = Kind::Predicate;
+            constraint.filters_pool = filters_pool(text);
         }
         auto compiled = std::make_unique<exprtk::expression<double>>();
         compiled->register_symbol_table(impl.table);
@@ -124,12 +139,22 @@ void ConstraintSet::apply_index_assignments() const {
     }
 }
 
-bool ConstraintSet::satisfied() const {
+bool ConstraintSet::satisfied(bool pool_only) const {
     Impl& impl = *impl_;
     for (size_t i = 0; i < impl.constraints.size(); ++i) {
-        if (impl.constraints[i].kind == Kind::Predicate && !(impl.value(i) > 0.0)) return false;
+        const Constraint& constraint = impl.constraints[i];
+        if (constraint.kind != Kind::Predicate) continue;
+        if (pool_only && !constraint.filters_pool) continue;
+        if (!(impl.value(i) > 0.0)) return false;
     }
     return true;
+}
+
+bool ConstraintSet::assigns_index(size_t lib) const {
+    for (const Constraint& constraint : impl_->constraints) {
+        if (constraint.kind == Kind::IndexAssign && size_t(constraint.lib) == lib) return true;
+    }
+    return false;
 }
 
 void ConstraintSet::apply_norm_assignments(double* norm, size_t) const {
@@ -227,6 +252,37 @@ bool set_state(ConstraintSet& constraints, const std::vector<Library>& libraries
     }
     std::fill(state.norm.begin(), state.norm.end(), 0.0);
     return constraints.satisfied();
+}
+
+bool adopt_state(ConstraintSet& constraints, const std::vector<Library>& libraries, std::vector<long>& indices) {
+    ConstraintState& state = constraints.state();
+    if (indices.size() != libraries.size() || libraries.size() != state.index.size()) {
+        throw Error("adopt_state: one library and one index per component are needed");
+    }
+    for (size_t j = 0; j < libraries.size(); ++j) {
+        // the libraries with an assigned index keep what they had, as in v05: the
+        // assignments come next and set them
+        if (constraints.assigns_index(j)) continue;
+        if (indices[j] < 0 || indices[j] >= libraries[j].ntpl) throw Error("adopt_state: template index out of range");
+        state.index[j] = double(indices[j]);
+    }
+    constraints.apply_index_assignments();
+    for (size_t j = 0; j < libraries.size(); ++j) {
+        if (!constraints.assigns_index(j)) continue;
+        const double value = state.index[j];
+        const long assigned = long(value);  // truncated towards zero, as v05 does
+        if (!(value >= 0.0) || assigned < 0 || assigned >= libraries[j].ntpl) {
+            throw Error("an index assignment gives LIB" + std::to_string(j + 1) + "_INDEX the value " + std::to_string(value) +
+                        ", but the library has " + std::to_string(libraries[j].ntpl) + " templates");
+        }
+        indices[j] = assigned;
+    }
+    for (size_t j = 0; j < libraries.size(); ++j) {
+        const double* param = libraries[j].par(indices[j]);
+        for (size_t k = 0; k < size_t(libraries[j].npar); ++k) state.param[j][k] = param[k];
+    }
+    std::fill(state.norm.begin(), state.norm.end(), 0.0);
+    return constraints.satisfied(true);
 }
 
 LinearSolution solve_nnls(const std::vector<const double*>& columns, const std::vector<double>& y,

@@ -3,13 +3,18 @@
 //   michi2-core eval --obs FILE --lib FILE [--lib FILE ...] [--redshift Z]
 //                   [--constraint EXPR ...] [--solver nnls|lm] --states FILE
 //                   [--out FILE] [--matrix FILE]
+//   michi2-core legacy --obs FILE --lib FILE [--lib FILE ...] [--redshift Z]
+//                      [--constraint EXPR ...] [--sampling S] [--seed N] --out FILE
 //
-// evaluates template combinations: for every row of the states file (one
+// eval evaluates template combinations: for every row of the states file (one
 // 0-based template index per library) it prints the indices, the chi-square
 // and the normalisation coefficients, with 17 significant digits. With
 // --matrix it also writes, for every state, the parameters of the templates
 // and their values at the channels of the observation: what the least squares
 // sees, for checks of it by other programs.
+//
+// legacy is the search of michi2 v05 and its fit, writing the table v05 wrote
+// (--out) and the .info file next to it.
 
 #include "michi2/michi2.hpp"
 
@@ -17,6 +22,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -31,8 +37,8 @@ namespace {
     std::cerr <<
         "Usage:\n"
         "  michi2-core eval --obs FILE --lib FILE [--lib FILE ...] [--redshift Z]\n"
-        "                  [--constraint EXPR ...] [--solver nnls|lm] --states FILE [--out FILE]\n"
-        "                  [--matrix FILE]\n"
+        "                  [--constraint EXPR ...] [--solver nnls|lm] --states FILE\n"
+        "                  [--out FILE] [--matrix FILE]\n"
         "    Evaluate template combinations: for every row of the states file\n"
         "    (one 0-based template index per library, '#' starts a comment) print\n"
         "    the indices, the chi-square and the coefficients.\n"
@@ -43,8 +49,112 @@ namespace {
         "    --matrix: also write the values of the templates at the channels, for\n"
         "        every state: a line '# state <row> <indices>', a line '# params'\n"
         "        with the parameters of the templates, then one line per channel\n"
-        "        with the value of every library.\n";
+        "        with the value of every library.\n"
+        "\n"
+        "  michi2-core legacy --obs FILE --lib FILE [--lib FILE ...] [--redshift Z]\n"
+        "                      [--constraint EXPR ...] [--sampling S] [--seed N]\n"
+        "                      --out FILE\n"
+        "    The search of michi2 v05 and its fit (see eval, --solver lm): as many\n"
+        "    trials as -sampling asks for, plus the one v05 always adds, out of all\n"
+        "    the template combinations that pass the constraints. Writes the\n"
+        "    table v05 wrote and the .info file next to it. --sampling is a\n"
+        "    number of trials from 1 up and a fraction of the combinations below\n"
+        "    (0.8 by default). The draws of the search come from a seeded\n"
+        "    generator, so that a run can be repeated; v05 never seeded its own.\n"
+        "    In a constraint expression the variable z is 1/(1+redshift), as in\n"
+        "    v05.\n";
     std::exit(2);
+}
+
+/// The options of a command, each with the values given to it.
+using Options = std::map<std::string, std::vector<std::string>>;
+
+Options parse_options(const std::vector<std::string>& args) {
+    Options options;
+    for (size_t i = 0; i < args.size(); ++i) {
+        if (args[i].compare(0, 2, "--") != 0) usage("not an option: " + args[i]);
+        if (i + 1 >= args.size()) usage("missing value after " + args[i]);
+        options[args[i]].push_back(args[++i]);
+    }
+    return options;
+}
+
+/// The one value of an option, or `fallback` when it is not given.
+std::string one(const Options& options, const std::string& name, const std::string& fallback = {}) {
+    const auto found = options.find(name);
+    if (found == options.end()) return fallback;
+    if (found->second.size() != 1) usage(name + " is given more than once");
+    return found->second.front();
+}
+
+std::vector<std::string> many(const Options& options, const std::string& name) {
+    const auto found = options.find(name);
+    return found == options.end() ? std::vector<std::string>() : found->second;
+}
+
+double number(const std::string& text, const std::string& what) {
+    try {
+        size_t used = 0;
+        const double value = std::stod(text, &used);
+        if (used == text.size()) return value;
+    } catch (const std::exception&) {
+    }
+    usage(what + " needs a number, not \"" + text + "\"");
+}
+
+/// What both commands read: the observation, the libraries with their channels,
+/// the constraints.
+struct Problem {
+    std::string obs_file;
+    std::vector<std::string> lib_files;
+    Observation obs;
+    bool has_redshift = false;
+    double redshift = 0.0;
+    std::vector<Library> libraries;
+    std::vector<std::vector<Channel>> channels;
+    std::unique_ptr<ConstraintSet> constraints;
+};
+
+Problem read_problem(const Options& options) {
+    Problem problem;
+    problem.obs_file = one(options, "--obs");
+    problem.lib_files = many(options, "--lib");
+    if (problem.obs_file.empty() || problem.lib_files.empty()) usage();
+    const std::string redshift = one(options, "--redshift");
+    if (!redshift.empty()) {
+        problem.redshift = number(redshift, "--redshift");
+        problem.has_redshift = true;
+    }
+    const std::vector<std::string> expressions = many(options, "--constraint");
+
+    problem.obs = read_observation(problem.obs_file);
+    // v05 stretches the library to the observed frame by this factor, and the
+    // constraint expressions see it as their variable z.
+    const double stretch = problem.has_redshift ? 1.0 / (1.0 + problem.redshift) : 1.0;
+    std::vector<size_t> npar;
+    for (const std::string& file : problem.lib_files) {
+        problem.libraries.push_back(read_library(file));
+        npar.push_back(size_t(problem.libraries.back().npar));
+        problem.channels.push_back(make_channels(problem.libraries.back(), problem.obs, stretch));
+    }
+    if (!expressions.empty()) {
+        problem.constraints = std::make_unique<ConstraintSet>(ConstraintSet::parse(expressions, problem.libraries.size(), npar));
+        problem.constraints->state().z = stretch;
+    }
+    return problem;
+}
+
+/// The templates of a combination at the channels: what the fit sees.
+void columns_of(const Problem& problem, const std::vector<long>& indices, std::vector<double>& storage,
+                std::vector<const double*>& columns) {
+    const size_t n = problem.libraries.size(), m = problem.obs.x.size();
+    storage.resize(n * m);
+    columns.resize(n);
+    for (size_t j = 0; j < n; ++j) {
+        const double* y = problem.libraries[j].row(indices[j]);
+        for (size_t k = 0; k < m; ++k) storage[j * m + k] = channel_value(problem.channels[j][k], y);
+        columns[j] = storage.data() + j * m;
+    }
 }
 
 std::vector<std::string> split(const std::string& line) {
@@ -56,51 +166,14 @@ std::vector<std::string> split(const std::string& line) {
 }
 
 int eval(const std::vector<std::string>& args) {
-    std::string obs_file, states_file, out_file, matrix_file, solver = "nnls";
-    double redshift = 0.0;
-    bool has_redshift = false;
-    std::vector<std::string> lib_files, expressions;
-    for (size_t i = 0; i < args.size(); ++i) {
-        const std::string& option = args[i];
-        const auto value = [&]() -> std::string {
-            if (i + 1 >= args.size()) usage("missing value after " + option);
-            return args[++i];
-        };
-        if (option == "--obs") obs_file = value();
-        else if (option == "--lib") lib_files.push_back(value());
-        else if (option == "--states") states_file = value();
-        else if (option == "--out") out_file = value();
-        else if (option == "--matrix") matrix_file = value();
-        else if (option == "--constraint") expressions.push_back(value());
-        else if (option == "--solver") solver = value();
-        else if (option == "--redshift") {
-            try {
-                redshift = std::stod(value());
-            } catch (const std::exception&) {
-                usage("--redshift needs a number");
-            }
-            has_redshift = true;
-        } else usage("unknown option " + option);
-    }
-    if (obs_file.empty() || lib_files.empty() || states_file.empty()) usage();
+    const Options options = parse_options(args);
+    const Problem problem = read_problem(options);
+    const std::string states_file = one(options, "--states");
+    if (states_file.empty()) usage();
+    const std::string out_file = one(options, "--out"), matrix_file = one(options, "--matrix");
+    const std::string solver = one(options, "--solver", "nnls");
     if (solver != "nnls" && solver != "lm") usage("--solver must be nnls or lm");
-
-    const Observation obs = read_observation(obs_file);
-    const double xnorm = has_redshift ? 1.0 / (1.0 + redshift) : 1.0;
-    std::vector<Library> libraries;
-    std::vector<std::vector<Channel>> channels;
-    std::vector<size_t> npar;
-    for (const std::string& file : lib_files) {
-        libraries.push_back(read_library(file));
-        npar.push_back(size_t(libraries.back().npar));
-        channels.push_back(make_channels(libraries.back(), obs, xnorm));
-    }
-    const size_t n = libraries.size(), m = obs.x.size();
-    std::unique_ptr<ConstraintSet> constraints;
-    if (!expressions.empty()) {
-        constraints = std::make_unique<ConstraintSet>(ConstraintSet::parse(expressions, n, npar));
-        constraints->state().z = redshift;
-    }
+    const size_t n = problem.libraries.size(), m = problem.obs.x.size();
 
     std::ifstream states(states_file, std::ios::binary);
     if (!states) throw Error("cannot read " + states_file);
@@ -123,12 +196,12 @@ int eval(const std::vector<std::string>& args) {
     for (size_t j = 0; j < n; ++j) sink << " a" << j + 1;
     sink << '\n';
 
-    std::vector<double> storage(n * m);
-    std::vector<const double*> columns(n);
+    std::vector<double> storage;
+    std::vector<const double*> columns;
     std::string line;
     long rows = 0;
     while (std::getline(states, line)) {
-        const auto tokens = split(line);
+        const std::vector<std::string> tokens = split(line);
         if (tokens.empty() || tokens[0][0] == '#') continue;
         if (tokens.size() != n) throw Error(states_file + ": a row needs one index per library (" + std::to_string(n) + ")");
         std::vector<long> indices(n);
@@ -138,14 +211,12 @@ int eval(const std::vector<std::string>& args) {
             } catch (const std::exception&) {
                 throw Error(states_file + ": not a template index: " + tokens[j]);
             }
-            if (indices[j] < 0 || indices[j] >= libraries[j].ntpl) {
+            if (indices[j] < 0 || indices[j] >= problem.libraries[j].ntpl) {
                 throw Error(states_file + ": template index out of range: " + tokens[j]);
             }
-            const double* y = libraries[j].row(indices[j]);
-            for (size_t k = 0; k < m; ++k) storage[j * m + k] = channel_value(channels[j][k], y);
-            columns[j] = storage.data() + j * m;
         }
-        if (constraints && !set_state(*constraints, libraries, indices)) {
+        columns_of(problem, indices, storage, columns);
+        if (problem.constraints && !set_state(*problem.constraints, problem.libraries, indices)) {
             throw Error(states_file + ": the row contradicts a constraint: " + line);
         }
         if (matrix.is_open()) {
@@ -154,7 +225,7 @@ int eval(const std::vector<std::string>& args) {
             matrix << '\n';
             matrix << "# params";
             for (size_t j = 0; j < n; ++j) {
-                for (int k = 0; k < libraries[j].npar; ++k) matrix << ' ' << libraries[j].par(indices[j])[k];
+                for (int k = 0; k < problem.libraries[j].npar; ++k) matrix << ' ' << problem.libraries[j].par(indices[j])[k];
             }
             matrix << '\n';
             for (size_t i = 0; i < m; ++i) {
@@ -165,12 +236,12 @@ int eval(const std::vector<std::string>& args) {
         std::vector<double> a;
         double chi2 = 0.0;
         if (solver == "lm") {
-            const LegacySolution solution = solve_legacy_lm(columns, obs.y, obs.yerr, constraints.get());
+            const LegacySolution solution = solve_legacy_lm(columns, problem.obs.y, problem.obs.yerr, problem.constraints.get());
             a = solution.a;
             chi2 = solution.chi2;
         } else {
-            const LinearSolution solution = constraints ? solve_nnls(columns, obs.y, obs.yerr, *constraints)
-                                                        : solve_nnls(columns, obs.y, obs.yerr);
+            const LinearSolution solution = problem.constraints ? solve_nnls(columns, problem.obs.y, problem.obs.yerr, *problem.constraints)
+                                                                : solve_nnls(columns, problem.obs.y, problem.obs.yerr);
             a = solution.a;
             chi2 = solution.chi2;
         }
@@ -184,6 +255,65 @@ int eval(const std::vector<std::string>& args) {
     return 0;
 }
 
+int legacy(const std::vector<std::string>& args) {
+    const Options options = parse_options(args);
+    const Problem problem = read_problem(options);
+    const std::string out_file = one(options, "--out");
+    if (out_file.empty()) usage();
+    const double sampling = number(one(options, "--sampling", "0.8"), "--sampling");
+    const uint32_t seed = uint32_t(std::stoul(one(options, "--seed", "1")));
+    const size_t n = problem.libraries.size();
+
+    SeededRandom random(seed);
+    LegacySearch search(problem.libraries, problem.constraints.get(), random);
+    const long trials = LegacySearch::loops(sampling, search.size()) + 1;  // v05 always runs one trial more than it asks for
+
+    std::ofstream out(out_file, std::ios::binary);
+    if (!out) throw Error("cannot write " + out_file);
+    std::ofstream info(out_file + ".info", std::ios::binary);
+    if (!info) throw Error("cannot write " + out_file + ".info");
+    info << "OBS = " << problem.obs_file << '\n';
+    info << "NLIB = " << n << '\n';
+    for (size_t j = 0; j < n; ++j) info << "LIB" << j + 1 << " = " << problem.lib_files[j] << '\n';
+    info << "OUT = " << out_file << '\n';
+    if (problem.has_redshift) info << "REDSHIFT = " << std::to_string(problem.redshift) << '\n';
+
+    // the table of v05: the pool id, chi2, then per library the index of the
+    // first row of the template and the coefficient, then the parameters
+    out << "#" << std::setw(10) << "i0" << std::setw(15) << "chi2";
+    for (size_t j = 0; j < n; ++j) out << std::setw(10) << "i" << j + 1 << std::setw(15) << "a" << j + 1;
+    for (size_t j = 0; j < n; ++j) {
+        for (const std::string& name : problem.libraries[j].par_name) out << std::setw(15) << name;
+    }
+    out << std::endl << "#" << std::endl;
+
+    std::vector<double> storage;
+    std::vector<const double*> columns;
+    std::vector<long> indices;
+    long long id = 0;
+    long rows = 0;
+    while (search.next(trials, id, indices)) {
+        columns_of(problem, indices, storage, columns);
+        if (problem.constraints && !set_state(*problem.constraints, problem.libraries, indices)) {
+            throw Error("the search took a combination that fails a constraint");
+        }
+        const LegacySolution solution = solve_legacy_lm(columns, problem.obs.y, problem.obs.yerr, problem.constraints.get());
+        out << std::setw(10 + 1) << id << std::setw(15) << solution.chi2;
+        for (size_t j = 0; j < n; ++j) {
+            out << std::setw(10) << indices[j] * problem.libraries[j].nchan << std::setw(15) << solution.a[j];
+        }
+        for (size_t j = 0; j < n; ++j) {
+            const double* param = problem.libraries[j].par(indices[j]);
+            for (int k = 0; k < problem.libraries[j].npar; ++k) out << std::setw(15) << param[k];
+        }
+        out << std::endl;
+        search.record(solution.chi2);
+        ++rows;
+    }
+    if (rows == 0) throw Error("--sampling asks for no trial");
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -192,6 +322,7 @@ int main(int argc, char** argv) {
     const std::vector<std::string> args(argv + 2, argv + argc);
     try {
         if (command == "eval") return eval(args);
+        if (command == "legacy") return legacy(args);
         usage("unknown command " + command);
     } catch (const std::exception& error) {
         std::cerr << "michi2-core: " << error.what() << '\n';

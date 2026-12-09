@@ -4,6 +4,7 @@ states that michi2_v05 has on record (the frozen outputs of tests/baseline).
 
 import os
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -200,3 +201,91 @@ def test_sed_the_frozen_rows_of_v05(core_build, tmp_path, sed_dir):
     v05_tied = (coefficients[:, 2] * 10 ** np.array([row[columns[0]] for row in table]) +
                 coefficients[:, 3] * 10 ** np.array([row[columns[1]] for row in table])) * SED_FACTOR
     np.testing.assert_allclose(coefficients[:, 4], v05_tied, rtol=1e-4)
+
+def run_legacy(core_build, cwd, libraries, obs, sampling, out, redshift=None, constraints=(), seed=None):
+    """The table michi2-core legacy writes, in the format of v05. The files are
+    named as they are under `cwd`, as the .info file records them."""
+    cwd = Path(cwd).resolve()
+
+    def name(file):  # as it is under the working directory
+        file = Path(file)
+        return (file if file.is_absolute() else cwd / file).resolve().relative_to(cwd)
+
+    command = [core_build / 'michi2-core', 'legacy', '--obs', name(obs), '--sampling', str(sampling), '--out', out]
+    for library in libraries:
+        command += ['--lib', name(library)]
+    if redshift is not None:
+        command += ['--redshift', redshift]
+    for expression in constraints:
+        command += ['--constraint', expression]
+    if seed is not None:
+        command += ['--seed', str(seed)]
+    L.run(command, cwd)
+    return np.array(T.numeric_rows(cwd / out))
+
+
+def test_legacy_lvg_is_the_table_of_v05_and_feeds_the_old_plotting_script(core_build, lvg_dir):
+    """The search of v05 made to visit every template: the table of v05, value
+    for value, in another order (the draws are its own); and the old plotting
+    script gives the same tables from it."""
+    (lvg_dir / 'output').mkdir()
+    library = lvg_dir / L.LVG_LIB
+    rows = run_legacy(core_build, lvg_dir, [library], 'lines.txt', L.LVG_SAMPLING, 'output/fit.out')
+    frozen = np.array(T.numeric_rows(L.BASELINE / 'lvg_demo' / 'fit.out'))
+    assert rows.shape == frozen.shape == (L.LVG_N_TEMPLATES, 12 + 8)
+    rows, frozen = rows[np.argsort(rows[:, 2])], frozen[np.argsort(frozen[:, 2])]
+    np.testing.assert_array_equal(rows[:, 2], frozen[:, 2])  # the template
+    assert_printed_equal(rows[:, 1], frozen[:, 1])  # chi2, to the six digits v05 prints
+    assert_printed_equal(rows[:, 3], frozen[:, 3])  # the coefficient
+    np.testing.assert_array_equal(rows[:, 4:], frozen[:, 4:])  # the parameters
+    assert (lvg_dir / 'output' / 'fit.out.info').read_text() == (L.BASELINE / 'lvg_demo' / 'fit.out.info').read_text()
+
+    L.run(L.lvg_plot(), lvg_dir)
+    T.assert_tables_equal(lvg_dir / 'output', L.BASELINE / 'lvg_demo' / 'plot', any_order=True)
+    for name in ('fit.pdf', 'fit.chisq.pdf'):
+        assert (lvg_dir / 'output' / name).stat().st_size > 0
+
+
+def test_legacy_sed_takes_the_trials_v05_takes(core_build, tmp_path, sed_dir):
+    """600 trials of the search of v05 on the Arp220 configuration, fitted as
+    v05 fits: as many rows as v05, each admissible and fitted to the same chi2
+    the core computes for that combination, and sampled the way v05 samples.
+    That way has a bias: the two dust libraries are tied by an index
+    constraint, and v05 draws the tied one all the same, so the combination
+    taken sits at one end of the range of the last library by which of the two
+    drawn dust indices is the larger. Of the 601 rows of the frozen output of
+    v05, 600 have the radio power law at the first or the last of its six
+    values, and so have the rows here. The old plotting script reads it."""
+    libraries = [sed_dir / name for name in L.SED_LIBS]
+    rows = run_legacy(core_build, sed_dir, libraries, 'fit_5.in', L.SED_SAMPLING, L.SED_FIT_OUT,
+                      redshift=L.SED_REDSHIFT, constraints=L.SED_CONSTRAINTS)
+    assert rows.shape == (601, 12 + 19)
+    nvar1 = [header_key(library, 'NVAR1') for library in libraries]
+    indices, coefficients, chi2 = T.fit_out_rows(sed_dir / L.SED_FIT_OUT)
+    indices, coefficients = np.array(indices), np.array(coefficients)
+    states = indices // np.array(nvar1)
+    # every combination once, every one admissible
+    assert len(set(rows[:, 0].tolist())) == 601
+    np.testing.assert_array_equal(states[:, 2], states[:, 3])
+    # the fit of every row is what the core computes for that combination
+    got = evaluate(core_build, tmp_path / 'rows', libraries, sed_dir / 'fit_5.in', [tuple(state) for state in states],
+                   redshift=L.SED_REDSHIFT, constraints=L.SED_CONSTRAINTS, solver='lm')
+    assert_printed_equal(got[:, 5], chi2, slack=1e-6)
+    for j in range(5):
+        positive = coefficients[:, j] > 0.0
+        assert_printed_equal(got[positive, 6 + j], coefficients[positive, j], slack=1e-6)
+    # the way v05 samples
+    radio = np.bincount(states[:, 4], minlength=6)
+    assert radio[0] > 240 and radio[5] > 240, radio
+    assert radio[1:5].sum() < 15, radio
+    # a seed of one's own gives another sample, the same seed the same
+    again = run_legacy(core_build, sed_dir, libraries, 'fit_5.in', L.SED_SAMPLING, 'again.out',
+                       redshift=L.SED_REDSHIFT, constraints=L.SED_CONSTRAINTS)
+    np.testing.assert_array_equal(again, rows)
+    other = run_legacy(core_build, sed_dir, libraries, 'fit_5.in', L.SED_SAMPLING, 'other.out',
+                       redshift=L.SED_REDSHIFT, constraints=L.SED_CONSTRAINTS, seed=2)
+    assert not np.array_equal(other[:601, 0], rows[:, 0])
+
+    L.run(L.sed_plot(), sed_dir)
+    tables = [name for name in os.listdir(sed_dir / 'results_fit_5') if name.endswith('.txt')]
+    assert len(tables) == len([name for name in os.listdir(L.BASELINE / 'sed_arp220' / ('plot_%s' % L.platform_key())) if name.endswith('.txt')])

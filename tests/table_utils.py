@@ -50,8 +50,12 @@ def fit_out_rows(fit_out):
     return indices, coefficients, chi2
 
 
-def assert_tables_equal(actual_dir, expected_dir, rtol=1e-8):
-    """Every table of `expected_dir` exists in `actual_dir` with the same numbers."""
+def assert_tables_equal(actual_dir, expected_dir, rtol=1e-8, any_order=False):
+    """Every table of `expected_dir` exists in `actual_dir` with the same numbers.
+
+    With `any_order` the rows are compared as sets: for a table written in the
+    order in which the trials came, which is the order of the random draws.
+    """
     import os
 
     import numpy as np
@@ -62,5 +66,9 @@ def assert_tables_equal(actual_dir, expected_dir, rtol=1e-8):
         actual = numeric_rows(os.path.join(actual_dir, name))
         expected = numeric_rows(os.path.join(expected_dir, name))
         assert len(actual) == len(expected) > 0, name
+        if any_order:
+            assert all(len(row) == len(reference) for row, reference in zip(actual, expected)), name
+            key = lambda row: tuple(np.nan_to_num(np.array(row, dtype=float), nan=0.0, posinf=1e308, neginf=-1e308))
+            actual, expected = sorted(actual, key=key), sorted(expected, key=key)
         assert all(len(row) == len(reference) for row, reference in zip(actual, expected)), name
         np.testing.assert_allclose(actual, expected, rtol=rtol, atol=1e-12, equal_nan=True, err_msg=name)
