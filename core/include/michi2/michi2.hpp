@@ -255,36 +255,47 @@ bool adopt_state(ConstraintSet& constraints, const std::vector<Library>& librari
 // ---------------------------------------------------------------------------
 /// The search of michi2 v05, as it is: all the template combinations that
 /// pass the constraints make a pool; every trial takes one of them and never
-/// puts it back. Which one: for every parameter of every library whose index
-/// is not assigned a random value is drawn around the smallest chi2 seen for
-/// that parameter so far, with a width of the whole range of values (nothing
-/// seen yet: anywhere); the values make a template per library, hence a
-/// combination, and that is replaced by the combination in the pool nearest
-/// to it. Reproduced with its quirks, since that is what a legacy run is for
-/// (see the tests).
+/// puts it back. Which one: for every parameter of every library a random
+/// value is drawn around the smallest chi2 seen for that parameter so far,
+/// with a width of the whole range of values (nothing seen yet: anywhere);
+/// the values make a template per library, hence a combination, and that is
+/// replaced by the combination in the pool nearest to it. Reproduced with
+/// its quirks, since that is what a legacy run is for (see the tests).
+///
+/// Several of them can share a pool: every one is a walker of its own, with
+/// its own draws and its own memory of the smallest chi2, and no combination
+/// is taken twice. Take from them on one thread, in a fixed order, and what
+/// they take does not depend on how many threads fit the trials.
 class LegacySearch {
 public:
     /// `constraints` may be null; its state is used while the pool is built.
     LegacySearch(const std::vector<Library>& libraries, ConstraintSet* constraints, Random& random);
+    /// Another walker on the pool of `first`: the search of v05 on what is
+    /// left of it. With the same draws as `first` it takes what `first` takes.
+    LegacySearch(const LegacySearch& first, Random& random);
     ~LegacySearch();
     LegacySearch(const LegacySearch&) = delete;
     LegacySearch& operator=(const LegacySearch&) = delete;
 
     /// The combinations there were at the start (v05: NumbOfAllLoops).
     size_t size() const;
+    /// The combinations not taken yet, by any walker on the pool.
+    size_t left() const;
     /// v05: how many trials `-sampling` asks for less the one it always adds
     /// (a sampling below 1 is a fraction of the pool).
     static long loops(double sampling, size_t pool);
     /// Take the next combination, with its pool id. False when `trials`
-    /// combinations were taken already or the pool is empty.
+    /// combinations were taken already by this one or the pool is empty.
     bool next(long trials, long long& id, std::vector<long>& indices);
     /// The chi2 of the combination taken last: the search draws around the
     /// smallest ones.
     void record(double chi2);
 
 private:
-    struct Impl;
-    std::unique_ptr<Impl> impl_;
+    struct Impl;    // the pool
+    struct Memory;  // what this walker has seen
+    std::shared_ptr<Impl> impl_;
+    std::unique_ptr<Memory> memory_;
     Random* random_;
 };
 

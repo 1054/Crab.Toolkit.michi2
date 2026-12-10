@@ -206,7 +206,8 @@ def test_sed_the_frozen_rows_of_v05(core_build, tmp_path, sed_dir):
                 coefficients[:, 3] * 10 ** np.array([row[columns[1]] for row in table])) * SED_FACTOR
     np.testing.assert_allclose(coefficients[:, 4], v05_tied, rtol=1e-4)
 
-def run_legacy(core_build, cwd, libraries, obs, sampling, out, redshift=None, constraints=(), seed=None, filter_list=None):
+def run_legacy(core_build, cwd, libraries, obs, sampling, out, redshift=None, constraints=(), seed=None, filter_list=None,
+               walkers=None, threads=None):
     """The table michi2-core legacy writes, in the format of v05. The files are
     named as they are under `cwd`, as the .info file records them."""
     cwd = Path(cwd).resolve()
@@ -226,6 +227,10 @@ def run_legacy(core_build, cwd, libraries, obs, sampling, out, redshift=None, co
         command += ['--seed', str(seed)]
     if filter_list is not None:
         command += ['--filter', filter_list]
+    if walkers is not None:
+        command += ['--walkers', str(walkers)]
+    if threads is not None:
+        command += ['--threads', str(threads)]
     L.run(command, cwd)
     return np.array(T.numeric_rows(cwd / out))
 
@@ -245,11 +250,24 @@ def test_legacy_lvg_is_the_table_of_v05_and_feeds_the_old_plotting_script(core_b
     assert_printed_equal(rows[:, 3], frozen[:, 3])  # the coefficient
     np.testing.assert_array_equal(rows[:, 4:], frozen[:, 4:])  # the parameters
     assert (lvg_dir / 'output' / 'fit.out.info').read_text() == (L.BASELINE / 'lvg_demo' / 'fit.out.info').read_text()
+    # four walkers on the pool, four threads: the same rows between them
+    many = run_legacy(core_build, lvg_dir, [library], 'lines.txt', L.LVG_SAMPLING, 'output/fit_walkers.out', walkers=4, threads=4)
+    assert many.shape == rows.shape
+    np.testing.assert_array_equal(many[np.argsort(many[:, 2])], rows)
 
     L.run(L.lvg_plot(), lvg_dir)
     T.assert_tables_equal(lvg_dir / 'output', L.BASELINE / 'lvg_demo' / 'plot', any_order=True)
     for name in ('fit.pdf', 'fit.chisq.pdf'):
         assert (lvg_dir / 'output' / name).stat().st_size > 0
+
+
+def test_legacy_does_nothing_with_a_condition_on_a_norm(core_build, lvg_dir):
+    """v05 neither filters the pool by a boolean condition on a norm nor checks
+    it in the fit: the combinations are fitted all the same."""
+    library = lvg_dir / L.LVG_LIB
+    rows = run_legacy(core_build, lvg_dir, [library], 'lines.txt', 5, 'fit.out', constraints=('LIB1_NORM > 1',))
+    assert rows.shape == (6, 12 + 8)
+    assert len(set(rows[:, 2].tolist())) == 6
 
 
 def test_legacy_sed_takes_the_trials_v05_takes(core_build, tmp_path, sed_dir):
@@ -298,6 +316,48 @@ def test_legacy_sed_takes_the_trials_v05_takes(core_build, tmp_path, sed_dir):
     assert len(tables) == 36
     if frozen_plot.exists():  # the tables of v05 are frozen per platform
         assert tables == sorted(name for name in os.listdir(frozen_plot) if name.endswith('.txt'))
+
+def test_legacy_walkers_take_from_one_pool_and_threads_only_fit(core_build, sed_dir):
+    """--walkers W runs W searches of v05 on one pool, each with draws of its
+    own, taking turns so that no combination is taken twice; --threads only
+    fits the trials. The output depends on the seed, the walkers and the
+    sampling, on the threads not at all; the rows are the trials in the order
+    the walkers took them, so a longer run starts with a shorter one. The
+    sample is made the way v05 makes it, whoever of the walkers takes."""
+    libraries = [sed_dir / name for name in L.SED_LIBS]
+
+    def run(out, walkers, threads, sampling=L.SED_SAMPLING):
+        return run_legacy(core_build, sed_dir, libraries, 'fit_5.in', sampling, out, redshift=L.SED_REDSHIFT,
+                          constraints=L.SED_CONSTRAINTS, walkers=walkers, threads=threads)
+
+    one = run('one.out', 1, 1)
+    np.testing.assert_array_equal(run('one_on_four_threads.out', 1, 4), one)
+    four = run('four.out', 4, 4)
+    np.testing.assert_array_equal(run('four_on_one_thread.out', 4, 1), four)
+    np.testing.assert_array_equal(run('four_on_two_threads.out', 4, 2), four)
+    # as many rows as v05 makes of it, every combination once and admissible,
+    # sampled the way v05 samples (see the test above)
+    nvar1 = [header_key(library, 'NVAR1') for library in libraries]
+    for rows in (one, four):
+        assert rows.shape == (601, 12 + 19)
+        assert len(set(rows[:, 0].tolist())) == 601
+        states = rows[:, [2, 4, 6, 8, 10]].astype(np.int64) // np.array(nvar1)
+        np.testing.assert_array_equal(states[:, 2], states[:, 3])
+        radio = np.bincount(states[:, 4], minlength=6)
+        assert radio[0] > 240 and radio[5] > 240, radio
+        assert radio[1:5].sum() < 15, radio
+    # other walkers, other draws: another sample
+    assert not np.array_equal(four[:, 0], one[:, 0])
+    # the rows are in the order the trials were taken: 601 trials end after
+    # the first walker of a round, 602 after the second, 603 with the round,
+    # and each is the start of the next
+    first = run('three_600.out', 3, 3)
+    second = run('three_601.out', 3, 3, sampling=601)
+    third = run('three_602.out', 3, 3, sampling=602)
+    assert first.shape[0] == 601 and second.shape[0] == 602 and third.shape[0] == 603
+    np.testing.assert_array_equal(second[:601], first)
+    np.testing.assert_array_equal(third[:602], second)
+
 
 def test_the_sed_rows_of_v05_by_the_core_feed_the_old_plotting_script(core_build, sed_dir):
     """The 601 rows of v05, in the order of v05, with the chi2 and the

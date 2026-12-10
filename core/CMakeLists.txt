@@ -42,7 +42,7 @@ install(TARGETS michi2-core RUNTIME DESTINATION bin)
 
 # ---------------------------------------------------------------- the tests
 if(MICHI2_BUILD_TESTS)
-    foreach(test IN ITEMS test_library test_channels test_linear test_constraint test_search)
+    foreach(test IN ITEMS test_library test_channels test_linear test_constraint test_search test_turns)
         add_executable(${test} tests/${test}.cpp)
         target_link_libraries(${test} PRIVATE michi2_core)
         if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

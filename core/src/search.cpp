@@ -10,20 +10,25 @@
 
 namespace michi2 {
 
+/// The pool: what the walkers on it share. Not protected by a lock -- they
+/// are to take from it on one thread.
 struct LegacySearch::Impl {
     size_t nlib = 0;
     std::vector<long> count;                // templates per library
     std::vector<long long> weight;          // of a library's index in a pool id
     std::vector<std::vector<long>> stride;  // stride[j][k]: templates between two values of parameter k of library j
     std::vector<std::vector<long>> values;  // values[j][k]: how many values parameter k has
-    std::vector<char> frozen;               // the index is assigned by a constraint
     size_t initial = 0;                     // the combinations there were
-    std::vector<long long> ids;             // the pool, ascending
-    std::vector<std::vector<long>> lists;   // the template indices of every pool id
-    // chi2[j][k][v]: the smallest chi2 of a combination with parameter k of library j at value v; NaN if none was taken
+    std::vector<long long> ids;             // what is left of the pool, ascending
+    std::vector<std::vector<long>> lists;   // the template indices of every combination left
+};
+
+/// What one walker has seen: chi2[j][k][v], the smallest chi2 of a combination
+/// it took with parameter k of library j at value v; NaN if it took none.
+struct LegacySearch::Memory {
     std::vector<std::vector<std::vector<double>>> chi2;
-    long done = 0;                          // combinations taken
-    std::vector<long> last;                 // the combination taken last
+    long done = 0;                          // combinations this walker took
+    std::vector<long> last;                 // the combination it took last
 };
 
 namespace {
@@ -67,36 +72,36 @@ size_t nearest(const std::vector<long long>& ids, long long target) {
 }  // namespace
 
 LegacySearch::LegacySearch(const std::vector<Library>& libraries, ConstraintSet* constraints, Random& random)
-    : impl_(new Impl), random_(&random) {
-    Impl& impl = *impl_;
-    impl.nlib = libraries.size();
-    if (impl.nlib == 0) throw Error("the search needs a library");
-    impl.count.resize(impl.nlib);
-    impl.weight.assign(impl.nlib, 1);
-    impl.stride.resize(impl.nlib);
-    impl.values.resize(impl.nlib);
-    impl.chi2.resize(impl.nlib);
-    impl.frozen.assign(impl.nlib, 0);
-    for (size_t j = 0; j < impl.nlib; ++j) {
+    : impl_(std::make_shared<Impl>()), memory_(std::make_unique<Memory>()), random_(&random) {
+    Impl& pool = *impl_;
+    pool.nlib = libraries.size();
+    if (pool.nlib == 0) throw Error("the search needs a library");
+    std::vector<char> frozen(pool.nlib, 0);  // the index is assigned by a constraint
+    pool.count.resize(pool.nlib);
+    pool.weight.assign(pool.nlib, 1);
+    pool.stride.resize(pool.nlib);
+    pool.values.resize(pool.nlib);
+    memory_->chi2.resize(pool.nlib);
+    for (size_t j = 0; j < pool.nlib; ++j) {
         const Library& library = libraries[j];
         if (library.ntpl <= 0 || library.npar <= 0) throw Error(library.path + ": the search needs templates with parameters");
-        impl.count[j] = library.ntpl;
+        pool.count[j] = library.ntpl;
         const size_t npar = size_t(library.npar);
-        impl.stride[j].resize(npar);
-        impl.values[j] = library.npar_values;
-        impl.chi2[j].resize(npar);
+        pool.stride[j].resize(npar);
+        pool.values[j] = library.npar_values;
+        memory_->chi2[j].resize(npar);
         for (size_t k = 0; k < npar; ++k) {
-            impl.stride[j][k] = library.stride(int(k));
-            impl.chi2[j][k].assign(size_t(library.npar_values[k]), NAN);
+            pool.stride[j][k] = library.stride(int(k));
+            memory_->chi2[j][k].assign(size_t(library.npar_values[k]), NAN);
         }
-        impl.frozen[j] = constraints && constraints->assigns_index(j) ? 1 : 0;
+        frozen[j] = constraints && constraints->assigns_index(j) ? 1 : 0;
     }
-    for (size_t j = impl.nlib; j-- > 0;) {
-        if (j + 1 < impl.nlib) impl.weight[j] = impl.weight[j + 1] * impl.count[j + 1];
+    for (size_t j = pool.nlib; j-- > 0;) {
+        if (j + 1 < pool.nlib) pool.weight[j] = pool.weight[j + 1] * pool.count[j + 1];
     }
     const auto pool_id = [&](const std::vector<long>& indices) {
         long long id = 0;
-        for (size_t j = 0; j < impl.nlib; ++j) id += indices[j] * impl.weight[j];
+        for (size_t j = 0; j < pool.nlib; ++j) id += indices[j] * pool.weight[j];
         return id;
     };
 
@@ -104,32 +109,42 @@ LegacySearch::LegacySearch(const std::vector<Library>& libraries, ConstraintSet*
     // the last of them changing fastest, with the assigned indices filled in
     // by the constraints and the combinations that pass the conditions kept.
     std::vector<size_t> turning;
-    for (size_t j = 0; j < impl.nlib; ++j) {
-        if (!impl.frozen[j]) turning.push_back(j);
+    for (size_t j = 0; j < pool.nlib; ++j) {
+        if (!frozen[j]) turning.push_back(j);
     }
-    std::vector<long> indices(impl.nlib, 0);
+    std::vector<long> indices(pool.nlib, 0);
     const auto advance = [&]() {
         for (size_t t = turning.size(); t-- > 0;) {
             const size_t j = turning[t];
-            if (++indices[j] < impl.count[j]) return true;
+            if (++indices[j] < pool.count[j]) return true;
             indices[j] = 0;
         }
         return false;
     };
-    std::vector<std::pair<long long, std::vector<long>>> pool;
+    std::vector<std::pair<long long, std::vector<long>>> combinations;
     do {
-        if (!constraints || adopt_state(*constraints, libraries, indices)) pool.emplace_back(pool_id(indices), indices);
+        if (!constraints || adopt_state(*constraints, libraries, indices)) combinations.emplace_back(pool_id(indices), indices);
     } while (advance());
-    if (pool.empty()) throw Error("no template combination satisfies the constraints");
+    if (combinations.empty()) throw Error("no template combination satisfies the constraints");
     // v05 relies on the ids coming out in order, which an assignment can undo;
     // the nearest one is looked for by bisection, so they are sorted here.
-    std::stable_sort(pool.begin(), pool.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    impl.initial = pool.size();
-    impl.ids.reserve(pool.size());
-    impl.lists.reserve(pool.size());
-    for (auto& entry : pool) {
-        impl.ids.push_back(entry.first);
-        impl.lists.push_back(std::move(entry.second));
+    std::stable_sort(combinations.begin(), combinations.end(),
+                     [](const auto& a, const auto& b) { return a.first < b.first; });
+    pool.initial = combinations.size();
+    pool.ids.reserve(combinations.size());
+    pool.lists.reserve(combinations.size());
+    for (auto& combination : combinations) {
+        pool.ids.push_back(combination.first);
+        pool.lists.push_back(std::move(combination.second));
+    }
+}
+
+LegacySearch::LegacySearch(const LegacySearch& first, Random& random)
+    : impl_(first.impl_), memory_(std::make_unique<Memory>()), random_(&random) {
+    memory_->chi2.resize(impl_->nlib);
+    for (size_t j = 0; j < impl_->nlib; ++j) {
+        memory_->chi2[j].resize(impl_->values[j].size());
+        for (size_t k = 0; k < impl_->values[j].size(); ++k) memory_->chi2[j][k].assign(size_t(impl_->values[j][k]), NAN);
     }
 }
 
@@ -137,15 +152,17 @@ LegacySearch::~LegacySearch() = default;
 
 size_t LegacySearch::size() const { return impl_->initial; }
 
+size_t LegacySearch::left() const { return impl_->ids.size(); }
+
 long LegacySearch::loops(double sampling, size_t pool) {
     return sampling >= 1.0 ? long(sampling) : long(sampling * double(pool));
 }
 
 bool LegacySearch::next(long trials, long long& id, std::vector<long>& indices) {
-    Impl& impl = *impl_;
-    if (impl.done >= trials || impl.ids.empty()) return false;
+    Impl& pool = *impl_;
+    if (memory_->done >= trials || pool.ids.empty()) return false;
     long long target = 0;
-    for (size_t j = 0; j < impl.nlib; ++j) {
+    for (size_t j = 0; j < pool.nlib; ++j) {
         // Every library is drawn, those with an assigned index too. v05 marks
         // them on the main thread's copy of the libraries, and its worker
         // threads read the libraries in again, unmarked. So the aim carries
@@ -154,29 +171,28 @@ bool LegacySearch::next(long trials, long long& id, std::vector<long>& indices) 
         // library, by which of the two is the larger: that is what the fits
         // v05 makes of a configuration with an index constraint show.
         long long model = 0;
-        for (size_t k = 0; k < impl.chi2[j].size(); ++k) model += impl.stride[j][k] * draw(*random_, impl.chi2[j][k]);
-        target += model * impl.weight[j];
+        for (size_t k = 0; k < pool.values[j].size(); ++k) model += pool.stride[j][k] * draw(*random_, memory_->chi2[j][k]);
+        target += model * pool.weight[j];
     }
-    const size_t at = nearest(impl.ids, target);
-    id = impl.ids[at];
-    indices = impl.lists[at];
-    impl.ids.erase(impl.ids.begin() + std::ptrdiff_t(at));
-    impl.lists.erase(impl.lists.begin() + std::ptrdiff_t(at));
-    impl.last = indices;
+    const size_t at = nearest(pool.ids, target);
+    id = pool.ids[at];
+    indices = pool.lists[at];
+    pool.ids.erase(pool.ids.begin() + std::ptrdiff_t(at));
+    pool.lists.erase(pool.lists.begin() + std::ptrdiff_t(at));
+    memory_->last = indices;
+    ++memory_->done;
     return true;
 }
 
 void LegacySearch::record(double chi2) {
-    Impl& impl = *impl_;
-    if (impl.last.size() != impl.nlib) throw Error("record: the search has not taken a combination");
-    for (size_t j = 0; j < impl.nlib; ++j) {
-        for (size_t k = 0; k < impl.chi2[j].size(); ++k) {
-            const long value = (impl.last[j] / impl.stride[j][k]) % impl.values[j][k];
-            double& smallest = impl.chi2[j][k][size_t(value)];
+    if (memory_->last.size() != impl_->nlib) throw Error("record: the search has not taken a combination");
+    for (size_t j = 0; j < impl_->nlib; ++j) {
+        for (size_t k = 0; k < impl_->values[j].size(); ++k) {
+            const long value = (memory_->last[j] / impl_->stride[j][k]) % impl_->values[j][k];
+            double& smallest = memory_->chi2[j][k][size_t(value)];
             if (std::isnan(smallest) || chi2 < smallest) smallest = chi2;
         }
     }
-    ++impl.done;
 }
 
 }  // namespace michi2

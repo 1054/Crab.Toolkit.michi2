@@ -239,6 +239,57 @@ void test_a_library_with_an_assigned_index_biases_the_sampling() {
     CHECK(counts[1] + counts[2] + counts[3] + counts[4] < 15);
 }
 
+void test_walkers_on_one_pool() {
+    const std::vector<Library> libraries = {library({3}), library({6})};
+    // A walker on the pool of another is the search of v05 on what is left
+    // of the pool, drawing from a generator of its own: with the same draws
+    // it aims where the first aimed, and has the nearest combination left.
+    Scripted first_draws, second_draws;
+    first_draws.draws = {2.0f, 4.0f};
+    second_draws.draws = {2.0f, 4.0f};
+    LegacySearch first(libraries, nullptr, first_draws);
+    LegacySearch second(first, second_draws);
+    CHECK(first.size() == 18 && second.size() == 18);
+    CHECK(first.left() == 18);
+    long long id = 0;
+    std::vector<long> indices;
+    CHECK(first.next(1, id, indices) && id == 16);  // the combination (2, 4) drawn
+    CHECK(first.left() == 17);
+    CHECK(second.next(1, id, indices) && id == 17);  // 16 is gone; of two as near, the one above
+    CHECK(second.left() == 16);
+    // What a walker has seen is its own: the first remembers the chi2 it
+    // recorded and draws around it, the second has seen nothing and draws
+    // between the values.
+    Scripted a, b;
+    a.draws = {2.0f, 0.0f, 3.0f, 3.0f};
+    b.draws = {0.0f, 0.0f};
+    LegacySearch one(libraries, nullptr, a), two(one, b);
+    CHECK(one.next(1, id, indices) && id == 12);
+    one.record(1.0);
+    CHECK(two.next(1, id, indices) && id == 0);
+    CHECK(b.asked.empty());
+    CHECK(one.next(2, id, indices));
+    CHECK((a.asked == std::vector<std::pair<float, float>>({{1.5f, 3.0f}, {-0.5f, 6.0f}})));
+    // Taking turns until the pool is empty: every combination once between
+    // the two of them, none twice
+    SeededRandom random(11), other(12);
+    LegacySearch mine(libraries, nullptr, random), yours(mine, other);
+    std::vector<char> seen(18, 0);
+    bool more = true;
+    while (more) {
+        more = false;
+        for (LegacySearch* walker : {&mine, &yours}) {
+            if (!walker->next(18, id, indices)) continue;
+            CHECK(!seen[size_t(id)]);
+            seen[size_t(id)] = 1;
+            walker->record(1.0);
+            more = true;
+        }
+    }
+    CHECK(mine.left() == 0 && yours.left() == 0);
+    for (char entry : seen) CHECK(entry == 1);
+}
+
 void test_seeded_random() {
     // the same seed, the same numbers; another seed, others
     SeededRandom first(5), again(5), probe(5), other(6);
@@ -278,6 +329,7 @@ static void run_tests() {
     test_the_draw();
     test_the_nearest_combination();
     test_a_library_with_an_assigned_index_biases_the_sampling();
+    test_walkers_on_one_pool();
     test_seeded_random();
 }
 
