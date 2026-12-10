@@ -1,0 +1,300 @@
+"""A library of templates as the Python side holds it, and what every format
+of it works out from a header. The same as the core holds
+(core/include/michi2/michi2.hpp), field for field.
+"""
+
+import re
+
+import numpy as np
+
+
+class Library:
+    """`ntpl` templates, each with `nchan` values on a common grid `x`, and
+    `npar` parameters per template.
+
+    x: (nchan,) float64
+    values: (ntpl, nchan) float64
+    params: (ntpl, npar) float64; what michi2 v05 makes of a text, 0 as a rule
+    param_text: [t][n]; the text of a parameter that is not numbers throughout,
+        '' for the rest
+    par_name, par_unit: [n]
+    npar_values: [n]; how many values parameter n has; the first parameter
+        varies fastest
+    par_values: [n] arrays; worked out
+    column_name, column_unit: of the channel, of the values, of every parameter
+    header_lines: the header of the ASCII library it came from, one entry per
+        '#' line, without the '#' and without blanks at either end; kept as it
+        is by every format
+    header: the "KEY = value" pairs of the header lines; worked out
+    order, xmin, xmax: of the channel coordinate; worked out
+    """
+
+    def __init__(self):
+        self.path = None
+        self.nchan = 0
+        self.ntpl = 0
+        self.npar = 0
+        self.x = np.zeros(0)
+        self.values = np.zeros((0, 0))
+        self.params = np.zeros((0, 0))
+        self.param_text = []
+        self.par_name = []
+        self.par_unit = []
+        self.npar_values = []
+        self.par_values = []
+        self.column_name = []
+        self.column_unit = []
+        self.header_lines = []
+        self.header = {}
+        self.order = np.zeros(0, dtype=int)
+        self.xmin = 0.0
+        self.xmax = 0.0
+
+    def text(self, t, n):
+        """The text of parameter `n` of template `t`, '' when it is a number."""
+        return self.param_text[t][n]
+
+    def subindex(self, t, n):
+        """Which of the values of parameter `n` the template `t` holds."""
+        stride = 1
+        for count in self.npar_values[:n]:
+            stride *= count
+        return (t // stride) % self.npar_values[n]
+
+    def finish(self, name='library'):
+        """What every reader works out once it has the numbers, with the checks
+        that the sizes agree and that the grid multiplies up to the templates."""
+        check_sizes(self, name)
+        if np.isnan(self.x).any():
+            self.xmin, self.xmax = float(np.nanmin(self.x)), float(np.nanmax(self.x))
+        else:
+            self.xmin, self.xmax = float(self.x.min()), float(self.x.max())
+        self.order = np.argsort(self.x, kind='stable')
+        product = 1
+        for count in self.npar_values:
+            if count < 1:
+                raise ValueError('%s: NPARn must be positive' % name)
+            product *= count
+        if self.npar > 0 and product != self.ntpl:
+            raise ValueError('%s: the product of NPARn is %d but NVAR2 is %d' % (name, product, self.ntpl))
+        self.par_unit += [''] * (self.npar - len(self.par_unit))  # a unit for every parameter, '' where none was given
+        self.par_values = []
+        for n in range(self.npar):
+            indices = [j * self._stride(n) for j in range(self.npar_values[n])]
+            self.par_values.append(self.params[indices, n].copy())
+        self.header = header_pairs(self.header_lines)
+
+    def _stride(self, n):
+        stride = 1
+        for count in self.npar_values[:n]:
+            stride *= count
+        return stride
+
+
+def check_sizes(library, name='library'):
+    """Whether the sizes of a library agree with each other."""
+    if library.nchan < 1 or library.ntpl < 1 or library.npar < 0:
+        raise ValueError('%s: a library needs channels, templates and no negative number of parameters' % name)
+    x = np.asarray(library.x)
+    values = np.asarray(library.values)
+    params = np.asarray(library.params)
+    if x.shape != (library.nchan,) or values.shape != (library.ntpl, library.nchan) or params.shape != (library.ntpl, library.npar):
+        raise ValueError('%s: the sizes of the library do not agree with each other' % name)
+    if len(library.param_text) != library.ntpl or any(len(row) != library.npar for row in library.param_text):
+        raise ValueError('%s: param_text is not one text per parameter of every template' % name)
+    if len(library.par_name) != library.npar or len(library.npar_values) != library.npar:
+        raise ValueError('%s: par_name and npar_values are not one per parameter' % name)
+
+
+def check_parameter_names(library, name='library'):
+    """Whether every parameter has a name of its own: the FITS and the HDF5
+    formats tell parameters apart by name."""
+    seen = {}
+    for n, given in enumerate(library.par_name):
+        if not given:
+            raise ValueError('%s: parameter %d has no name: the FITS and the HDF5 formats tell parameters apart by name' % (name, n + 1))
+        if given in seen:
+            raise ValueError('%s: parameter %d is called %s, like parameter %d: the FITS and the HDF5 formats tell parameters apart by name'
+                             % (name, n + 1, given, seen[given] + 1))
+        seen[given] = n
+
+
+# ---- numbers as michi2 v05 takes them
+
+_NUMBER = re.compile(r'[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[+-]?(?:nan|inf(?:inity)?)', re.IGNORECASE)
+_PREFIX = re.compile(r'\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?')
+_INTEGER = re.compile(r'\s*[+-]?\d+')
+
+
+def is_number(token):
+    """Whether a token is a number through and through."""
+    return _NUMBER.fullmatch(token) is not None
+
+
+def number(token):
+    """What michi2 v05 makes of a token: the number it starts with, 0 if it does not start with one."""
+    if _NUMBER.fullmatch(token):
+        return float(token)
+    found = _PREFIX.match(token)
+    return float(found.group()) if found else 0.0
+
+
+def integer(text):
+    """The integer a text starts with; ValueError when it does not start with one."""
+    found = _INTEGER.match(text)
+    if found is None:
+        raise ValueError('not an integer: "%s"' % text)
+    return int(found.group())
+
+
+# ---- the header
+
+def header_pairs(lines):
+    """The "KEY = value" pairs of header lines, as michi2 v05 reads them: in
+    every piece between two '#'."""
+    pairs = {}
+    for line in lines:
+        for piece in line.split('#'):
+            if '=' in piece:
+                key, value = piece.split('=', 1)
+                key = key.strip(' \t\r\n')
+                if key:
+                    pairs[key] = value.strip(' \t\r\n')
+    return pairs
+
+
+_KEYS = ('CVAR', 'CPAR', 'NPAR', 'NVAR', 'TPAR', 'TVAR')
+
+
+def column_words(lines):
+    """The names and the units of the columns as the ASCII format has them:
+    the words of the last two header lines that have any. None when there are
+    not two such lines.
+
+    In the libraries of michi2 v05 the last line of the header but one names
+    the columns and the last gives their units. A library without a line of
+    units ends with the line that names them, after a line that says a key of
+    the header ("CPAR16 = 18"): then the names are in the last line, and
+    there are no units.
+    """
+    word_lines = [line.split() for line in lines if line.split()]
+    if len(word_lines) < 2:
+        return None
+    names, units = word_lines[-2], word_lines[-1]
+    before = word_lines[-2]
+    if len(before) >= 2 and before[1] == '=' and len(before[0]) > 2 and before[0][:4] in _KEYS:
+        names, units = word_lines[-1], []
+    return names, units
+
+
+def plain_unit(unit):
+    """A unit as the ASCII format has it, made plain for the other formats:
+    the brackets off ("[um]" is "um"), and "---", which says there is none, ''."""
+    if unit == '---':
+        return ''
+    if len(unit) > 2 and unit.startswith('[') and unit.endswith(']'):
+        return unit[1:-1]
+    return unit
+
+
+def ascii_layout(pairs, name='library'):
+    """What the pairs of an ASCII header say about the shape of the library:
+    the keys NVAR1, NVAR2, CVAR1, CVAR2, NPAR, CPARn, NPARn and TPARn."""
+    def need(key):
+        if key not in pairs:
+            raise ValueError('%s: the header has no %s' % (name, key))
+        try:
+            return integer(pairs[key])
+        except ValueError as error:
+            raise ValueError('%s: %s is %s' % (name, key, error)) from None
+
+    def count(key, fallback):
+        return integer(pairs[key]) if key in pairs else fallback
+
+    layout = {'nchan': need('NVAR1'), 'ntpl': need('NVAR2'), 'cvar1': count('CVAR1', 1), 'cvar2': count('CVAR2', 2), 'npar': count('NPAR', 0)}
+    if layout['nchan'] < 1 or layout['ntpl'] < 1:
+        raise ValueError('%s: NVAR1 and NVAR2 must be positive' % name)
+    if layout['npar'] < 0 or layout['npar'] > 1000:
+        raise ValueError('%s: NPAR is out of range' % name)
+    layout['cpar'] = [need('CPAR%d' % (n + 1)) for n in range(layout['npar'])]
+    layout['npar_values'] = [count('NPAR%d' % (n + 1), 1) for n in range(layout['npar'])]
+    layout['par_name'] = [pairs.get('TPAR%d' % (n + 1), 'PAR%d' % (n + 1)) for n in range(layout['npar'])]
+    return layout
+
+
+def give_columns(library, names, units):
+    """The names and the units of the columns as the ASCII format works them
+    out from the header of a library. A library without header lines (one in
+    the FITS or the HDF5 format that never was ASCII) takes the `names` and
+    the `units` given, which are those of the keywords of its file."""
+    words = column_words(library.header_lines)
+    if words is None:
+        library.column_name, library.column_unit = list(names), [plain_unit(unit) for unit in units]
+    else:
+        library.column_name, library.column_unit = words
+    library.header = header_pairs(library.header_lines)
+
+
+def columns_of(library):
+    """The names and the units of the columns of a library: of the channel, of
+    the values, of every parameter. Those of its header when it has them,
+    else the names of the parameters and the column names it was given, and
+    "x" and "y" for the first two when it has none of those either."""
+    words = column_words(library.header_lines)
+    given_names, given_units = words if words is not None else (library.column_name, library.column_unit)
+    names, units = [''] * (2 + library.npar), [''] * (2 + library.npar)
+    for col in range(len(names)):
+        if col < len(given_names):
+            names[col] = given_names[col]
+        if col < len(given_units):
+            units[col] = given_units[col]
+    names[0] = names[0] or 'x'
+    names[1] = names[1] or 'y'
+    for n in range(library.npar):
+        col = n + 2
+        if units[col] == '---':
+            units[col] = ''
+        if not units[col] and library.par_unit[n] != '---':
+            units[col] = library.par_unit[n]
+        names[col] = names[col] or library.par_name[n] or 'PAR%d' % (n + 1)
+    return names, units
+
+
+def header_problems(library):
+    """What the header lines of a library say that is not so: the shape and
+    the parameters they describe against those the library has. Empty when the
+    library has no header lines or they agree."""
+    if not library.header_lines:
+        return []
+    try:
+        layout = ascii_layout(header_pairs(library.header_lines), 'its header')
+    except ValueError as error:
+        return [str(error).removeprefix('its header: ')]
+    problems = []
+
+    def says(wrong, what):
+        if wrong:
+            problems.append(what)
+    says(layout['nchan'] != library.nchan, 'NVAR1 = %d for %d channels' % (layout['nchan'], library.nchan))
+    says(layout['ntpl'] != library.ntpl, 'NVAR2 = %d for %d templates' % (layout['ntpl'], library.ntpl))
+    says(layout['npar'] != library.npar, 'NPAR = %d for %d parameters' % (layout['npar'], library.npar))
+    says(layout['cvar1'] != 1 or layout['cvar2'] != 2, 'that the channels and the values are in columns other than the first two')
+    for n in range(min(layout['npar'], library.npar)):
+        says(layout['cpar'][n] != n + 3, 'CPAR%d = %d for a parameter in column %d' % (n + 1, layout['cpar'][n], n + 3))
+        says(layout['npar_values'][n] != library.npar_values[n], 'NPAR%d = %d for a parameter with %d values' % (n + 1, layout['npar_values'][n], library.npar_values[n]))
+        says(layout['par_name'][n] != library.par_name[n], 'TPAR%d = %s for a parameter called %s' % (n + 1, layout['par_name'][n], library.par_name[n]))
+    return problems
+
+
+def first_above_float32(library):
+    """The first number of the channels or of the values of the templates
+    that is above what float32 holds (3.4e38 in magnitude). 0 when there is
+    none. What is below 1.2e-38 becomes 0 in float32, which the compact
+    format allows: float32 keeps no precision there, and nothing is lost that
+    a fit can see."""
+    for numbers in (np.asarray(library.x).ravel(), np.asarray(library.values).ravel()):
+        finite = numbers[np.isfinite(numbers)]
+        above = finite[np.abs(finite) > 3.4028235e38]
+        if above.size:
+            return float(above[0])
+    return 0.0

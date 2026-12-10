@@ -36,6 +36,11 @@ struct Library {
     std::vector<long> order;      // the grid points by increasing x (the grid need not be sorted)
     std::vector<double> values;   // ntpl * nchan values, template-major
     std::vector<double> params;   // ntpl * npar values, template-major
+    /// The parameters that are not numbers throughout -- the name of a
+    /// species, say -- as the file had them, template-major like `params`;
+    /// empty for a parameter whose values all are numbers. What michi2 v05
+    /// makes of a text is in `params` all the same (0, as a rule).
+    std::vector<std::string> param_text;
 
     std::vector<std::string> par_name;  // TPARn
     std::vector<std::string> par_unit;  // from the unit line of the header, when there is one
@@ -44,14 +49,22 @@ struct Library {
     /// parameter values of template t are par_values[k][subindex(t, k)].
     std::vector<std::vector<double>> par_values;
 
-    std::vector<std::string> column_name;  // the last two lines of the header
-    std::vector<std::string> column_unit;
+    std::vector<std::string> column_name;  // the last two lines of the header: the names of the
+    std::vector<std::string> column_unit;  // columns (the channel, the values, every parameter) and their units
     std::map<std::string, std::string> header;  // every "KEY = value" of the header
+    /// The header as the ASCII library had it, one entry per '#' line without
+    /// the '#' and without blanks at either end: what tells a reader what the
+    /// numbers mean. Kept as it is by every format, so that a library written
+    /// back as ASCII has its header again. A library made from nothing has
+    /// none, and one is written for it when it is written as ASCII.
+    std::vector<std::string> header_lines;
     double xmin = 0.0;
     double xmax = 0.0;
 
     const double* row(long t) const { return values.data() + t * nchan; }
     const double* par(long t) const { return params.data() + t * npar; }
+    /// The text of parameter k of template t, when that parameter is text.
+    const std::string& text(long t, int k) const { return param_text[size_t(t) * size_t(npar) + size_t(k)]; }
     /// How far apart two templates are that hold consecutive values of parameter k:
     /// the product of the numbers of values of the parameters that vary faster.
     long stride(int k) const;
@@ -59,9 +72,44 @@ struct Library {
     long subindex(long t, int k) const { return (t / stride(k)) % npar_values[k]; }
 };
 
-/// Read an ASCII library in the format of michi2 v05.
+/// How the templates are kept in a file of the new formats. Float64 is what
+/// an ASCII library gives, to the last bit. Float32 takes half the room and
+/// is within 6e-8 of every value (relative); what is below 1.2e-38 becomes 0
+/// there, and what is above 3.4e38 is refused.
+enum class Precision { Float64, Float32 };
+
+/// What every reader works out once it has the numbers (the order of the
+/// grid, the values on the grid of the parameters), with the checks that the
+/// sizes agree and that the grid multiplies up to the templates.
+void finish_library(Library& library, const std::string& name);
+
+/// Read a library in the ASCII format of michi2 v05.
+Library read_ascii_library(std::istream& stream, const std::string& name);
+/// Read and write the FITS and the HDF5 format of a library (the layout is
+/// in docs/library_format.md).
+Library read_fits_library(const std::string& path);
+void write_fits_library(const Library& library, const std::string& path, Precision precision);
+Library read_hdf5_library(const std::string& path);
+void write_hdf5_library(const Library& library, const std::string& path, Precision precision);
+/// What format a library is in, told by the first bytes of the file: "ascii",
+/// "fits", "fits.gz" or "hdf5"; "" when there is no such file.
+std::string library_format(const std::string& path);
+/// What the header lines of a library say that is not so: the shape and the
+/// parameters they describe against those the library has. Empty when the
+/// library has no header lines or they agree.
+std::vector<std::string> header_problems(const Library& library);
+/// Whether this build of the core reads and writes the FITS (HDF5) format.
+bool have_fits();
+bool have_hdf5();
+/// Read a library in any format the core knows; the file says which it is
+/// (the ASCII format, FITS, a gzipped FITS, HDF5).
 Library read_library(const std::string& path);
-Library read_library(std::istream& stream, const std::string& name);
+/// Write the library in the ASCII format of michi2 v05.
+void write_ascii_library(const Library& library, std::ostream& stream, const std::string& name);
+/// Write the library in the format the end of the path asks for: .fits or
+/// .fits.gz, .h5 or .hdf5, anything else the ASCII format. An existing file
+/// is replaced.
+void write_library(const Library& library, const std::string& path, Precision precision = Precision::Float64);
 
 /// Observed values: `x` in the frame of the observation file, `y` and `yerr`.
 struct Observation {

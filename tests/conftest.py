@@ -1,13 +1,29 @@
-"""Fixtures for the regression tests of the legacy pipeline (milestone M0)."""
+"""Fixtures of the tests: the legacy pipeline (milestone M0), the core and the
+Python package (M1 and M2)."""
 
 import os
 import subprocess
+import sys
+from pathlib import Path
 
 os.environ.setdefault('MPLBACKEND', 'Agg')  # the old plotting scripts must not open windows
 
 import pytest  # noqa: E402
 
 import legacy_commands as L  # noqa: E402
+
+# The Python package, until it is installed (M4).
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+
+
+@pytest.fixture(scope='session')
+def core_build():
+    """Configure and build the core once per session, in Release mode."""
+    build = L.REPO / 'build'
+    jobs = str(min(8, os.cpu_count() or 2))
+    L.run(['cmake', '-S', L.REPO, '-B', build, '-DCMAKE_BUILD_TYPE=Release'], L.REPO)
+    L.run(['cmake', '--build', build, '--parallel', jobs], L.REPO, timeout=1800)
+    return build
 
 
 @pytest.fixture(scope='session')

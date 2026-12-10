@@ -25,8 +25,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: The libraries of the FITS and the HDF5 formats
+        # The core reads and writes libraries in the FITS format with CFITSIO
+        # and in the HDF5 format with HDF5; without them those tests skip.
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update && sudo apt-get install -y libcfitsio-dev libhdf5-dev
+          else
+            brew list cfitsio >/dev/null 2>&1 || brew install cfitsio
+            brew list hdf5 >/dev/null 2>&1 || brew install hdf5
+          fi
       - name: Install the test dependencies
-        run: python -m pip install --upgrade pip && python -m pip install pytest numpy scipy astropy matplotlib
+        run: python -m pip install --upgrade pip && python -m pip install pytest numpy scipy astropy matplotlib h5py
       # The failing tests are repeated as annotations, which the API gives
       # without a login (the log of a job it does not).
       - name: Quick tests

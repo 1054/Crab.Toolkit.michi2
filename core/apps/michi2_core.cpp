@@ -16,12 +16,26 @@
 //
 // legacy is the search of michi2 v05 and its fit, writing the table v05 wrote
 // (--out) and the .info file next to it.
+//
+//   michi2-core info --lib PATH
+//   michi2-core lib convert --in FILE --out FILE [--precision float64|float32]
+//   michi2-core lib check --lib PATH
+//
+// A library is read in any format the core knows (the ASCII format of v05,
+// FITS, HDF5: the file says which), wherever --lib is taken. info says what
+// one is; lib convert writes one in another format; lib check looks for
+// what is wrong with one.
 
 #include "michi2/michi2.hpp"
 #include "michi2/turns.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <condition_variable>
+#include <cstdio>
+#include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <future>
@@ -83,7 +97,27 @@ namespace {
         "        of the table are the trials in the order the walkers took them (1\n"
         "        by default, which is the single thread of v05). --threads: how\n"
         "        many threads fit the trials; it changes the time taken, not one\n"
-        "        number of the output.\n";
+        "        number of the output.\n"
+        "\n"
+        "  michi2-core info --lib PATH\n"
+        "    What the library is: its format, size, how long it took to read, its\n"
+        "    channels, its parameters and their grid, the header it came with.\n"
+        "\n"
+        "  michi2-core lib convert --in FILE --out FILE [--precision float64|float32]\n"
+        "    A library written in the format the end of --out asks for: .fits or\n"
+        "    .fits.gz, .h5 or .hdf5, anything else the ASCII format of michi2 v05.\n"
+        "    --precision is for the FITS and the HDF5 format: float64 (the\n"
+        "    default) keeps every number to the last bit, float32 takes half the\n"
+        "    room and is within 6e-8 of every value (what is below 1.2e-38 in\n"
+        "    magnitude becomes 0; what is above 3.4e38 is refused). The file\n"
+        "    written is read\n"
+        "    back and compared before anything is said of it.\n"
+        "\n"
+        "  michi2-core lib check --lib PATH\n"
+        "    Whether the library can be read, and what is wrong with it: NaN and\n"
+        "    the like, a channel coordinate with a value twice, parameters that do\n"
+        "    not follow their grid, a header that does not describe the data; rows\n"
+        "    of one width, for the ASCII format. Ends with 1 when something is.\n";
     std::exit(2);
 }
 
@@ -444,6 +478,260 @@ int legacy(const std::vector<std::string>& args) {
     return 0;
 }
 
+// ---------------------------------------------------------------------------
+// info and lib
+
+/// The size of a file as text.
+std::string size_text(uintmax_t bytes) {
+    char text[48];
+    if (bytes < 10000u) std::snprintf(text, sizeof text, "%llu bytes", static_cast<unsigned long long>(bytes));
+    else if (bytes < 10000000u) std::snprintf(text, sizeof text, "%.0f kB", bytes / 1024.0);
+    else std::snprintf(text, sizeof text, "%.1f MB", bytes / 1048576.0);
+    return text;
+}
+
+/// The column `col` of a library: its name and, in brackets, its unit.
+std::string column_text(const Library& lib, size_t col) {
+    const std::string name = col < lib.column_name.size() ? lib.column_name[col] : std::string();
+    const std::string unit = col < lib.column_unit.size() && lib.column_unit[col] != "---" ? lib.column_unit[col] : std::string();
+    return (name.empty() ? "-" : name) + (unit.empty() ? "" : unit.front() == '[' ? " " + unit : " [" + unit + "]");
+}
+
+/// Whether the values climb all the way (1), fall all the way (-1), or do neither (0).
+int direction(const std::vector<double>& values) {
+    bool up = false, down = false;
+    for (size_t i = 1; i < values.size(); ++i) {
+        if (values[i - 1] < values[i]) up = true;
+        if (values[i] < values[i - 1]) down = true;
+    }
+    return up == down ? 0 : (up ? 1 : -1);
+}
+
+/// The parameters of a library, one a line.
+void print_parameters(const Library& lib, const char* indent) {
+    for (int n = 0; n < lib.npar; ++n) {
+        std::cout << indent << "parameter " << (n + 1) << ": " << lib.par_name[size_t(n)];
+        if (!lib.par_unit[size_t(n)].empty() && lib.par_unit[size_t(n)] != "---") std::cout << " [" << lib.par_unit[size_t(n)] << "]";
+        bool text = false;
+        for (long t = 0; t < lib.ntpl && !text; ++t) text = !lib.text(t, n).empty();
+        if (text) {
+            // a parameter that is text: what the texts are
+            std::vector<std::string> words;
+            for (long t = 0; t < lib.ntpl; ++t) {
+                if (std::find(words.begin(), words.end(), lib.text(t, n)) == words.end()) words.push_back(lib.text(t, n));
+            }
+            std::cout << ": text, " << words.size() << " of them:";
+            for (size_t i = 0; i < words.size() && i < 6; ++i) std::cout << ' ' << words[i];
+            if (words.size() > 6) std::cout << " ...";
+        } else if (lib.npar_values[size_t(n)] > 1) {
+            const std::vector<double>& grid = lib.par_values[size_t(n)];
+            std::cout << ": " << grid.size() << " values on the grid, " << grid.front() << " to " << grid.back();
+            if (direction(grid) == 0) std::cout << " (neither climbing nor falling)";
+        } else {
+            double smallest = NAN, largest = NAN;
+            for (long t = 0; t < lib.ntpl; ++t) {
+                const double value = lib.par(t)[n];
+                if (std::isnan(value)) continue;
+                smallest = std::isnan(smallest) ? value : std::min(smallest, value);
+                largest = std::isnan(largest) ? value : std::max(largest, value);
+            }
+            if (std::isnan(smallest)) std::cout << ": NaN in every template";
+            else std::cout << ": from " << smallest << " to " << largest << " over the templates (not on the grid)";
+        }
+        std::cout << '\n';
+    }
+}
+
+int info(const std::vector<std::string>& args) {
+    const Options options = parse_options(args);
+    const std::string file = one(options, "--lib");
+    if (file.empty()) usage();
+    const auto started = std::chrono::steady_clock::now();
+    const Library lib = read_library(file);
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    std::ostringstream time;
+    time << std::fixed << std::setprecision(3) << seconds;
+    std::cout << file << ": " << library_format(file) << ", " << lib.ntpl << " templates x " << lib.nchan << " channels, " << lib.npar << " parameters, "
+              << size_text(std::filesystem::file_size(file)) << ", read in " << time.str() << " s\n";
+    bool climbing = true, falling = true;
+    for (size_t i = 1; i < lib.x.size(); ++i) {
+        climbing = climbing && lib.x[i - 1] < lib.x[i];
+        falling = falling && lib.x[i] < lib.x[i - 1];
+    }
+    std::cout << "  channel: " << column_text(lib, 0) << ": " << lib.nchan << " values, " << lib.xmin << " to " << lib.xmax
+              << (climbing || falling ? "" : " (not in order: the core puts them in order itself)") << '\n';
+    if (lib.column_name.size() > 1 && !lib.column_name[1].empty()) std::cout << "  value:   " << column_text(lib, 1) << '\n';
+    print_parameters(lib, "  ");
+    if (lib.npar > 0) std::cout << "  (the first parameter varies fastest, the last slowest)\n";
+    if (!lib.header_lines.empty()) {
+        std::cout << "  header:\n";
+        for (const std::string& line : lib.header_lines) std::cout << "    " << line << '\n';
+    }
+    return 0;
+}
+
+/// What differs between a library and the same read back, the first thing
+/// found: "" when nothing does. To the bit with float64; with float32 within
+/// 6e-8 (relative), and the number float32 makes of it where it is too small
+/// for that (below 1.2e-38), 0 as a rule.
+std::string difference(const Library& written, const Library& read, Precision precision) {
+    const auto same = [precision](double a, double b) {
+        if (std::isnan(a) || std::isnan(b)) return std::isnan(a) && std::isnan(b);
+        return a == b || (precision == Precision::Float32 && (std::fabs(b - a) <= 6e-8 * std::fabs(a) || float(a) == float(b)));
+    };
+    const auto first_difference = [&](const std::vector<double>& a, const std::vector<double>& b, const char* what) -> std::string {
+        if (a.size() != b.size()) return std::string(what) + " are not as many";
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (!same(a[i], b[i])) {
+                return std::string(what) + " number " + std::to_string(i) + ": " + std::to_string(a[i]) + " written, " + std::to_string(b[i]) + " read";
+            }
+        }
+        return {};
+    };
+    if (written.ntpl != read.ntpl || written.nchan != read.nchan || written.npar != read.npar) return "the shape of the library";
+    std::string differs = first_difference(written.x, read.x, "the channel coordinate's");
+    if (differs.empty()) differs = first_difference(written.values, read.values, "the values of the templates'");
+    if (differs.empty()) differs = first_difference(written.params, read.params, "the parameters'");
+    if (differs.empty() && written.param_text != read.param_text) differs = "the texts of the parameters";
+    if (differs.empty() && written.par_name != read.par_name) differs = "the names of the parameters";
+    if (differs.empty() && written.header_lines != read.header_lines) differs = "the header";
+    return differs;
+}
+
+int lib_convert(const Options& options) {
+    const std::string in = one(options, "--in"), out = one(options, "--out");
+    if (in.empty() || out.empty()) usage();
+    Precision precision = Precision::Float64;
+    const std::string given = one(options, "--precision");
+    if (given == "float32") {
+        precision = Precision::Float32;
+    } else if (!given.empty() && given != "float64") {
+        usage("--precision is float64 or float32, not \"" + given + "\"");
+    }
+    const Library lib = read_library(in);
+    write_library(lib, out, precision);
+    // what was written is read back before anything is said of it
+    const Library back = read_library(out);
+    const std::string differs = difference(lib, back, precision);
+    if (!differs.empty()) {
+        std::remove(out.c_str());
+        throw Error(out + ": read back, it is not what was written: " + differs);
+    }
+    const uintmax_t before = std::filesystem::file_size(in), after = std::filesystem::file_size(out);
+    std::cout << in << " (" << library_format(in) << ", " << size_text(before) << ") -> " << out << " (" << library_format(out) << ", " << size_text(after) << ", "
+              << std::fixed << std::setprecision(1) << (100.0 * double(after) / double(before)) << "% of the size): " << lib.ntpl << " templates x " << lib.nchan
+              << " channels, " << lib.npar << " parameters; read back, it is the same library\n";
+    return 0;
+}
+
+/// For a file in the ASCII format: whether its rows have the numbers the
+/// header names, and are of one width, which michi2 v05 relies on when it
+/// reads the data by its place in the file.
+template <typename Report>
+void check_ascii_rows(const std::string& file, const Library& lib, const Report& problem) {
+    long columns = 2;
+    for (const auto& pair : lib.header) {
+        if (pair.first.compare(0, 4, "CVAR") == 0 || pair.first.compare(0, 4, "CPAR") == 0) columns = std::max(columns, std::atol(pair.second.c_str()));
+    }
+    std::ifstream stream(file, std::ios::binary);
+    std::string line;
+    long row = 0, other_count = 0, first_other = 0, uneven = 0;
+    size_t width = 0;
+    while (std::getline(stream, line)) {
+        const std::string text = line.substr(0, line.find('\r'));
+        if (text.find_first_not_of(" \t") == std::string::npos || text[0] == '#') continue;
+        ++row;
+        if (long(split(text).size()) != columns) {
+            ++other_count;
+            if (first_other == 0) first_other = row;
+        }
+        if (width == 0) width = text.size();
+        else if (text.size() != width) ++uneven;
+    }
+    if (other_count > 0) {
+        problem(std::to_string(other_count) + " rows of " + std::to_string(row) + " do not have the " + std::to_string(columns) +
+                " numbers their header names; the first is row " + std::to_string(first_other));
+    }
+    if (uneven > 0) problem(std::to_string(uneven) + " rows of " + std::to_string(row) + " are not of the width of the first row, " + std::to_string(width) + " bytes");
+}
+
+int lib_check(const Options& options) {
+    const std::string file = one(options, "--lib");
+    if (file.empty()) usage();
+    int problems = 0;
+    const auto problem = [&](const std::string& what) {
+        std::cout << "PROBLEM: " << what << '\n';
+        ++problems;
+    };
+    const auto note = [&](const std::string& what) { std::cout << "note:    " << what << '\n'; };
+    Library lib;
+    try {
+        lib = read_library(file);
+    } catch (const std::exception& error) {
+        std::cout << file << ": cannot be read: " << error.what() << '\n';
+        return 1;
+    }
+    const std::string format = library_format(file);
+    std::cout << file << ": " << format << ", " << lib.ntpl << " templates x " << lib.nchan << " channels, " << lib.npar << " parameters, "
+              << size_text(std::filesystem::file_size(file)) << ": read\n";
+
+    // ---- NaN and the like
+    const auto count = [](const std::vector<double>& numbers, bool (*is)(double)) {
+        size_t found = 0;
+        for (double value : numbers) found += is(value) ? 1 : 0;
+        return found;
+    };
+    const size_t nan_x = count(lib.x, [](double value) { return bool(std::isnan(value)); });
+    const size_t nan_values = count(lib.values, [](double value) { return bool(std::isnan(value)); });
+    const size_t infinite_values = count(lib.values, [](double value) { return bool(std::isinf(value)); });
+    if (nan_x > 0) problem("the channel coordinate has NaN in it, " + std::to_string(nan_x) + " of " + std::to_string(lib.nchan) + " values");
+    if (nan_values > 0) problem("the templates have NaN in them, " + std::to_string(nan_values) + " of " + std::to_string(lib.values.size()) + " values");
+    if (infinite_values > 0) {
+        problem("the templates have infinite values in them, " + std::to_string(infinite_values) + " of " + std::to_string(lib.values.size()));
+    }
+    for (int n = 0; n < lib.npar; ++n) {
+        size_t not_finite = 0;
+        for (long t = 0; t < lib.ntpl; ++t) not_finite += lib.text(t, n).empty() && !std::isfinite(lib.par(t)[n]) ? 1 : 0;
+        if (not_finite > 0) {
+            problem("parameter " + std::to_string(n + 1) + " (" + lib.par_name[size_t(n)] + ") is not a finite number in " + std::to_string(not_finite) + " templates");
+        }
+    }
+
+    // ---- the channels
+    std::vector<double> sorted = lib.x;
+    std::sort(sorted.begin(), sorted.end());
+    size_t twice = 0;
+    for (size_t i = 1; i < sorted.size(); ++i) twice += sorted[i] == sorted[i - 1] ? 1 : 0;
+    if (twice > 0) problem("the channel coordinate has a value more than once, " + std::to_string(twice) + " times over");
+    if (direction(lib.x) == 0) note("the channel coordinate neither climbs nor falls");
+
+    // ---- the parameters and their grid
+    for (int n = 0; n < lib.npar; ++n) {
+        const std::string who = "parameter " + std::to_string(n + 1) + " (" + lib.par_name[size_t(n)] + ")";
+        if (lib.npar_values[size_t(n)] > 1) {
+            size_t off = 0;
+            for (long t = 0; t < lib.ntpl; ++t) off += !(lib.par(t)[n] == lib.par_values[size_t(n)][size_t(lib.subindex(t, n))]) ? 1 : 0;
+            if (off > 0) problem(who + " is not at the value of its grid in " + std::to_string(off) + " templates");
+            if (direction(lib.par_values[size_t(n)]) == 0) note("the grid of " + who + " neither climbs nor falls");
+        }
+        if (lib.par_unit[size_t(n)].empty()) note(who + " has no unit");
+    }
+    for (const std::string& what : header_problems(lib)) problem("its header says " + what + ", which is not what the library is");
+    if (format == "ascii") check_ascii_rows(file, lib, problem);
+
+    std::cout << (problems > 0 ? std::to_string(problems) + " problem(s)\n" : std::string("nothing wrong found\n"));
+    return problems > 0 ? 1 : 0;
+}
+
+int lib(const std::vector<std::string>& args) {
+    if (args.empty()) usage();
+    const std::string verb = args[0];
+    const Options options = parse_options({args.begin() + 1, args.end()});
+    if (verb == "convert") return lib_convert(options);
+    if (verb == "check") return lib_check(options);
+    usage("not a thing to do with a library: " + verb);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -453,6 +741,8 @@ int main(int argc, char** argv) {
     try {
         if (command == "eval") return eval(args);
         if (command == "legacy") return legacy(args);
+        if (command == "info") return info(args);
+        if (command == "lib") return lib(args);
         usage("unknown command " + command);
     } catch (const std::exception& error) {
         std::cerr << "michi2-core: " << error.what() << '\n';

@@ -13,16 +13,6 @@ import pytest
 import legacy_commands as L
 import table_utils as T
 
-@pytest.fixture(scope='session')
-def core_build():
-    """Configure and build the core once per session, in Release mode."""
-    build = L.REPO / 'build'
-    jobs = str(min(8, os.cpu_count() or 2))
-    L.run(['cmake', '-S', L.REPO, '-B', build, '-DCMAKE_BUILD_TYPE=Release'], L.REPO)
-    L.run(['cmake', '--build', build, '--parallel', jobs], L.REPO, timeout=1800)
-    return build
-
-
 def test_cxx_tests(core_build):
     L.run(['ctest', '--test-dir', core_build, '--output-on-failure'], L.REPO)
 

@@ -1,0 +1,372 @@
+"""The formats of a library (M2): the ASCII format of michi2 v05, FITS and
+HDF5, on the Python side and in the core, and each reading what the other
+writes. The layout is in docs/library_format.md."""
+
+import subprocess
+
+import numpy as np
+import pytest
+from astropy.io import fits
+
+import legacy_commands as L
+import table_utils as T
+from michi2 import lib
+from test_core import assert_printed_equal, evaluate, header_key, run_legacy
+
+# The toy of the tests of the core (core/tests/library_checks.hpp): a channel
+# coordinate that is not sorted, a text parameter, a parameter that is not on
+# the grid, NaN, a negative zero, the smallest normal number, a number that
+# needs all the 17 digits, header lines with several pairs on one line and a
+# line of text, and a unit "---" among the units.
+TOY = '''# 2026-12-10 12:00:00
+# NVAR = 2 # Variable X Y
+# TVAR1 = nu # a frequency, say
+# NVAR1 = 5 # NVAR2 = 2 # NPAR = 3
+# CPAR1 = 3 # CPAR2 = 4 # CPAR3 = 5
+# TPAR1 = T_{kin} # TPAR2 = Name_{species} # TPAR3 = flag
+# NPAR1 = 2 # NPAR2 = 1 # NPAR3 = 1
+#
+# what the numbers mean, in a line of text
+# nu        flux       T_kin      name       flag
+# GHz       Jy         K          ---
+  3.000000e+01   1.0000000000000002e-01    1.5    CO     1.250e-01
+  1.000000e+01   0.000000e+00               1.5    CO     1.250e-01
+  2.000000e+01  -0.000000e+00               1.5    CO     1.250e-01
+  5.000000e+01   2.2250738585072014e-308   1.5    CO     1.250e-01
+  4.000000e+01              nan            1.5    CO     1.250e-01
+  3.000000e+01  -1.500000e+00               2.5    CI              nan
+  1.000000e+01   2.500000e+300              2.5    CI              nan
+  2.000000e+01   1.000000e-300              2.5    CI              nan
+  5.000000e+01   0.000000e+00               2.5    CI              nan
+  4.000000e+01   6.024000e+23               2.5    CI              nan
+'''
+EVERY_FORMAT = ('toy.SED', 'toy.lvg', 'toy.fits', 'toy.fits.gz', 'toy.h5', 'toy.hdf5')
+
+
+def toy(tmp_path):
+    """The toy library, written as the ASCII file it is in the tests of the core."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    source = tmp_path / 'toy.lvg'
+    source.write_text(TOY)
+    return lib.read_library(source)
+
+
+def _text(value):
+    """A string of a FITS or an HDF5 file as text, whatever the library gives it as."""
+    return bytes(value).decode() if isinstance(value, (bytes, np.bytes_)) else str(value)
+
+
+def same(written, back):
+    """Two libraries are the same one: nothing of the one differs from the other."""
+    assert lib.difference(written, back) == ''
+
+
+def core_convert(core_build, cwd, source, target, *more):
+    """michi2-core lib convert, on files named under `cwd`. The test is skipped
+    when the core was built without the format of the target."""
+    command = [str(core_build / 'michi2-core'), 'lib', 'convert', '--in', source, '--out', target, *more]
+    result = subprocess.run(command, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if 'was made without' in result.stdout:
+        pytest.skip(result.stdout.strip())
+    assert result.returncode == 0, result.stdout
+    assert 'read back, it is the same library' in result.stdout
+    return result.stdout
+
+
+def core_check(core_build, path):
+    """What michi2-core lib check says of a file."""
+    result = subprocess.run([str(core_build / 'michi2-core'), 'lib', 'check', '--lib', str(path)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return result.stdout, result.returncode
+
+
+def test_the_toy_in_every_format(tmp_path):
+    library = toy(tmp_path)
+    assert library.par_name == ['T_{kin}', 'Name_{species}', 'flag']
+    assert library.par_unit == ['K', '', '']  # "---" is no unit
+    assert library.column_name == ['nu', 'flux', 'T_kin', 'name', 'flag']
+    assert library.column_unit == ['GHz', 'Jy', 'K', '---']
+    assert library.header_lines[7] == '' and library.header['NPAR3'] == '1' and len(library.header) == 14
+    assert [row[1] for row in library.param_text] == ['CO', 'CI']
+    np.testing.assert_array_equal(library.params[:, 0], [1.5, 2.5])
+    assert np.isnan(library.params[1, 2]) and np.signbit(library.values[0, 2])
+    assert library.par_values[0].tolist() == [1.5, 2.5] and library.subindex(1, 0) == 1
+    for name in EVERY_FORMAT:
+        lib.write_library(library, tmp_path / name)
+        same(library, lib.read_library(tmp_path / name))
+    # the ASCII one has the header of the library again, a '#' before every line
+    lines = (tmp_path / 'toy.SED').read_text().splitlines()
+    assert [line[2:] for line in lines if line.startswith('# ')] == library.header_lines  # a '#' and a blank before every line, as v05 needs
+    assert lib.library_format(tmp_path / 'toy.lvg') == 'ascii'
+    assert lib.library_format(tmp_path / 'toy.fits') == 'fits' and lib.library_format(tmp_path / 'toy.fits.gz') == 'fits.gz'
+    assert lib.library_format(tmp_path / 'toy.h5') == 'hdf5'
+    assert lib.library_format(tmp_path / 'no_such_file') == ''
+
+
+def test_the_ascii_written_is_what_michi2_v05_needs(tmp_path):
+    library = toy(tmp_path)
+    lib.write_library(library, tmp_path / 'toy.lvg')
+    again = (tmp_path / 'toy.lvg').read_text()
+    rows = [line for line in again.splitlines() if not line.startswith('#')]
+    assert len(rows) == 10 and len({len(row) for row in rows}) == 1  # of one width: v05 reads the data by its place in the file
+    assert rows[0].split() == ['30', '1.0000000000000002e-01', '1.500000e+00', 'CO', '1.250000e-01']  # whole numbers as they are, the rest with as few digits as give them back
+    # a library made by hand, with no header of its own, gets one that says what it is
+    made = lib.Library()
+    made.nchan, made.ntpl, made.npar = 2, 1, 1
+    made.x, made.values, made.params = np.array([2.0, 1.0]), np.array([[0.5, 1.5]]), np.array([[3.25]])
+    made.par_name, made.par_unit, made.npar_values = ['mass'], ['Msun'], [1]
+    made.param_text = [['']]
+    made.finish('made')
+    lib.write_library(made, tmp_path / 'made.SED')
+    back = lib.read_library(tmp_path / 'made.SED')
+    assert back.header['TPAR1'] == 'mass' and back.header['TVAR1'] == 'x' and back.header['NPAR1'] == '1'
+    assert back.par_unit == ['Msun'] and back.column_name == ['x', 'y', 'mass']
+    made.header_lines, made.header, made.column_name, made.column_unit = back.header_lines, back.header, back.column_name, back.column_unit
+    same(made, back)
+    # the header is written as it is: one that does not describe the library is refused, and no file is left
+    wrong = lib.Library()
+    for field in ('nchan', 'ntpl', 'npar', 'x', 'values', 'params', 'par_name', 'par_unit', 'npar_values', 'param_text'):
+        setattr(wrong, field, getattr(made, field))
+    wrong.header_lines = [line.replace('NVAR2 = 1', 'NVAR2 = 7') for line in back.header_lines]
+    wrong.finish('wrong')
+    with pytest.raises(ValueError, match='its header says'):
+        lib.write_library(wrong, tmp_path / 'wrong.SED')
+    assert not (tmp_path / 'wrong.SED').exists()
+    # a text with a blank in it cannot be in a row of the ASCII format
+    spaced = toy(tmp_path)
+    spaced.param_text[1][1] = 'C I'
+    with pytest.raises(ValueError, match='cannot hold'):
+        lib.write_library(spaced, tmp_path / 'spaced.SED')
+    # a library with the sizes not agreeing is not written at all
+    bad = toy(tmp_path)
+    bad.x = bad.x[:-1]
+    with pytest.raises(ValueError, match='sizes'):
+        lib.write_library(bad, tmp_path / 'bad.fits')
+
+
+def test_float32(tmp_path):
+    # a number above what float32 holds (the toy has 2.5e300): not written, and no file left
+    library = toy(tmp_path)
+    for name in ('huge.fits', 'huge.h5'):
+        with pytest.raises(ValueError, match='above what float32 holds'):
+            lib.write_library(library, tmp_path / name, 'float32')
+        assert not (tmp_path / name).exists()
+    # a number far below what float32 keeps with its precision: 0 there, and that is allowed
+    many = lib.Library()
+    many.nchan, many.ntpl, many.npar = 1221, 600, 0
+    many.values = (1.0 + 0.01 * np.arange(1221))[None, :] * 1.1 ** (np.arange(600) % 50)[:, None]
+    many.x = 0.1 + 0.01 * np.arange(1221)
+    many.params, many.param_text = np.zeros((600, 0)), [[] for _ in range(600)]
+    many.values[0, 7] = 1e-300
+    many.finish('many')
+    for whole, compact in (('many.fits', 'many32.fits'), ('many.h5', 'many32.h5')):
+        lib.write_library(many, tmp_path / whole, 'float64')
+        lib.write_library(many, tmp_path / compact, 'float32')
+        back = lib.read_library(tmp_path / compact)
+        assert lib.difference(many, back, 'float32') == ''
+        assert back.values[0, 7] == 0.0
+        assert (tmp_path / compact).stat().st_size < (tmp_path / whole).stat().st_size * 0.6
+        assert np.any(back.values != many.values)  # and it is not what float64 gives
+        same(many, lib.read_library(tmp_path / whole))
+        assert lib.read_library(tmp_path / whole).values[0, 7] == 1e-300
+
+
+def test_the_core_reads_what_python_writes(core_build, tmp_path):
+    library = toy(tmp_path)
+    for name in EVERY_FORMAT:
+        lib.write_library(library, tmp_path / name)
+        core_convert(core_build, tmp_path, name, 'by_core.fits')
+        same(library, lib.read_library(tmp_path / 'by_core.fits'))
+    # and what Python writes compactly, with a number that is not in the toy
+    many = lib.Library()
+    many.nchan, many.ntpl, many.npar = 4, 3, 1
+    many.values = np.arange(12.0).reshape(3, 4) + 0.5
+    many.x = np.array([4.0, 3.0, 2.0, 1.0])
+    many.params, many.par_name, many.npar_values, many.param_text = np.array([[0.5], [1.5], [2.5]]), ['a'], [3], [[''] for _ in range(3)]
+    many.finish('many')
+    for name in ('many.fits', 'many.h5'):
+        lib.write_library(many, tmp_path / name, 'float32')
+        core_convert(core_build, tmp_path, name, 'by_core.fits')
+        assert lib.difference(many, lib.read_library(tmp_path / 'by_core.fits'), 'float32') == ''
+
+
+def test_python_reads_what_the_core_writes(core_build, tmp_path):
+    library = toy(tmp_path)
+    for name in EVERY_FORMAT:
+        core_convert(core_build, tmp_path, 'toy.lvg', name)
+        same(library, lib.read_library(tmp_path / name))
+    # a library that never was ASCII: no header, and a text with blanks in it
+    bare = lib.Library()
+    bare.nchan, bare.ntpl, bare.npar = 2, 1, 2
+    bare.x, bare.values = np.array([1.0, 2.0]), np.array([[0.25, 0.75]])
+    bare.params, bare.par_name, bare.npar_values = np.array([[1.0, 0.0]]), ['T', 'name'], [1, 1]
+    bare.param_text = [['', 'C I']]
+    bare.par_unit = ['K', '']
+    bare.finish('bare')
+    for name in ('bare.fits', 'bare.h5'):
+        lib.write_library(bare, tmp_path / name)
+        core_convert(core_build, tmp_path, name, 'bare_by_core.fits')
+        back = lib.read_library(tmp_path / 'bare_by_core.fits')
+        bare.column_name, bare.column_unit = ['x', 'y', 'T', 'name'], ['', '', 'K', '']
+        same(bare, back)
+    # the smallest number there is: the HDF5 format keeps it
+    tiny = toy(tmp_path)
+    tiny.values[0, 3] = 4.9406564584124654e-324
+    lib.write_library(tiny, tmp_path / 'tiny.h5')
+    assert lib.read_library(tmp_path / 'tiny.h5').values[0, 3] == 4.9406564584124654e-324
+
+
+@pytest.mark.parametrize('writer', ['core', 'python'])
+def test_the_layout_as_astropy_and_h5py_see_it(core_build, tmp_path, writer):
+    library = toy(tmp_path)
+    if writer == 'core':
+        core_convert(core_build, tmp_path, 'toy.lvg', 'layout.fits')
+        core_convert(core_build, tmp_path, 'toy.lvg', 'layout.h5')
+    else:
+        lib.write_library(library, tmp_path / 'layout.fits')
+        lib.write_library(library, tmp_path / 'layout.h5')
+    with fits.open(tmp_path / 'layout.fits') as hdu:
+        assert [element.name for element in hdu] == ['PRIMARY', 'CHANNELS', 'PARAMS', 'TEMPLATES', 'HEADER']
+        header = hdu[0].header
+        assert header['MICHIFMT'] == 'MICHI2-LIB' and header['MICHIVER'] == 1 and header['PREC'] == 'float64'
+        assert (header['NTPL'], header['NCHAN'], header['NPAR']) == (2, 5, 3) and (header['NPAR1'], header['NPAR2'], header['NPAR3']) == (2, 1, 1)
+        assert (header['CHANNAME'], header['CHANUNIT'], header['VALNAME'], header['VALUNIT']) == ('nu', 'GHz', 'flux', 'Jy')
+        np.testing.assert_array_equal(hdu['CHANNELS'].data, library.x)
+        np.testing.assert_array_equal(hdu['TEMPLATES'].data, library.values)
+        table = hdu['PARAMS']
+        assert table.columns.names == ['T_{kin}', 'Name_{species}', 'flag']
+        assert [table.header['TTYPE%d' % n] for n in (1, 2, 3)] == ['T_{kin}', 'Name_{species}', 'flag']
+        assert (table.header['TUNIT1'], table.header.get('TUNIT2', ''), table.header.get('TUNIT3', '')) == ('K', '', '')
+        assert [_text(word) for word in table.data['Name_{species}']] == ['CO', 'CI']
+        np.testing.assert_array_equal(table.data['T_{kin}'], [1.5, 2.5])
+        assert [_text(line) for line in hdu['HEADER'].data['LINE']] == library.header_lines
+    if not lib.HAVE_HDF5:
+        pytest.skip('h5py is not installed')
+    import h5py
+    with h5py.File(tmp_path / 'layout.h5', 'r') as file:
+        assert sorted(file.keys()) == ['channels', 'header', 'params', 'templates']
+        attributes = file.attrs
+        assert attributes['michifmt'] == 'MICHI2-LIB' and int(attributes['michiver']) == 1 and attributes['prec'] == 'float64'
+        assert (int(attributes['ntpl']), int(attributes['nchan']), int(attributes['npar'])) == (2, 5, 3)
+        assert list(attributes['npar_values']) == [2, 1, 1]
+        assert (attributes['channame'], attributes['chanunit'], attributes['valname'], attributes['valunit']) == ('nu', 'GHz', 'flux', 'Jy')
+        np.testing.assert_array_equal(file['channels'][:], library.x)
+        np.testing.assert_array_equal(file['templates'][:], library.values)
+        assert file['params'].dtype.names == ('T_{kin}', 'Name_{species}', 'flag')
+        assert [_text(word) for word in file['params']['Name_{species}']] == ['CO', 'CI']
+        assert [_text(line) for line in file['header'][:]] == library.header_lines
+
+
+def test_check_tells_what_is_wrong(core_build, tmp_path):
+    broken = toy(tmp_path)
+    broken.values[1, 1] = np.nan
+    lib.write_library(broken, tmp_path / 'broken.h5')
+    lib.write_library(broken, tmp_path / 'broken.lvg')
+    for name in ('broken.h5', 'broken.lvg'):
+        found = lib.check(tmp_path / name)
+        assert any(line.startswith('PROBLEM:') and 'NaN in them, 2 of 10' in line for line in found), found
+        assert any(line.startswith('PROBLEM:') and 'parameter 3 (flag) is not a finite number in 1' in line for line in found), found
+    found = lib.check(tmp_path / 'broken.lvg')
+    assert any(line == 'note:    the channel coordinate neither climbs nor falls' for line in found), found
+    assert any(line == 'note:    parameter 3 (flag) has no unit' for line in found), found
+    # the same from the core
+    stdout, code = core_check(core_build, tmp_path / 'broken.lvg')
+    assert code == 1 and 'PROBLEM: the templates have NaN in them, 2 of 10 values' in stdout, stdout
+    # a row of another width than the others, which michi2 v05 would read wrong
+    text = TOY.replace('  1.000000e+01   0.000000e+00               1.5    CO     1.250e-01', '  1.000000e+01  0.000000e+00 1.5 CO 1.25e-01 7')
+    (tmp_path / 'ragged.lvg').write_text(text)
+    found = lib.check(tmp_path / 'ragged.lvg')
+    assert any('PROBLEM: 1 rows of 10 do not have the 5 numbers their header names; the first is row 2' == line for line in found), found
+    assert any('are not of the width of the first row' in line for line in found), found
+    # a file that cannot be read at all
+    (tmp_path / 'nothing.fits').write_bytes(b'SIMPLE  = T' + b' ' * 2870)
+    assert [line[:21] for line in lib.check(tmp_path / 'nothing.fits')] == ['PROBLEM: cannot be re']
+
+
+def test_real_libraries_through_every_format(core_build, lvg_dir, sed_dir):
+    """Three libraries there are -- the LVG demo, with texts for parameters and
+    a channel coordinate that is not sorted; a small SED library; a stellar
+    one -- through ascii -> fits -> h5 -> ascii in the core and in Python,
+    each reading what the other wrote."""
+    libraries = [lvg_dir / L.LVG_LIB, sed_dir / L.SED_LIBS[1], sed_dir / L.SED_LIBS[0]]
+    for source in libraries:
+        original = lib.read_library(source)
+        directory = source.parent
+        # the core
+        core_convert(core_build, directory, source.name, 'chain.fits')
+        core_convert(core_build, directory, 'chain.fits', 'chain.h5')
+        core_convert(core_build, directory, 'chain.h5', 'chain.lib')
+        for name in ('chain.fits', 'chain.h5', 'chain.lib'):
+            assert lib.difference(original, lib.read_library(directory / name)) == '', (source.name, name)
+            stdout, code = core_check(core_build, directory / name)
+            assert code == 0 and 'nothing wrong found' in stdout, stdout
+        # Python
+        for name in ('python.fits', 'python.h5', 'python.lib'):
+            lib.convert(source, directory / name)
+            assert lib.difference(original, lib.read_library(directory / name)) == '', (source.name, name)
+        core_convert(core_build, directory, 'python.fits', 'python_by_core.h5')
+        core_convert(core_build, directory, 'python.h5', 'python_by_core.fits')
+        core_convert(core_build, directory, 'python.lib', 'python_by_core.fits')
+        for name in ('python_by_core.h5', 'python_by_core.fits'):
+            assert lib.difference(original, lib.read_library(directory / name)) == '', (source.name, name)
+        # a third of the size of the ASCII format at most where the file is
+        # big enough for the blocks of FITS not to count, and no problem in any of them
+        size = source.stat().st_size
+        for name in ('chain.fits', 'chain.h5', 'python.fits', 'python.h5'):
+            if size > 1000000:
+                assert (directory / name).stat().st_size < size / 3, (source.name, name)
+            assert lib.library_format(directory / name) in ('fits', 'hdf5')
+        for name in ('python.fits', 'python.h5', 'python.lib'):
+            assert not [line for line in lib.check(directory / name) if line.startswith('PROBLEM')], (source.name, name)
+        assert lib.difference(original, lib.read_library(directory / 'chain.lib')) == ''
+        # the header of the ASCII library is in every format
+        assert lib.read_library(directory / 'chain.h5').header_lines == original.header_lines
+
+
+def test_chi2_is_the_same_whatever_the_format(core_build, tmp_path, lvg_dir, sed_dir):
+    """With the LVG library in FITS and in HDF5 the core gives the chi2 it gives
+    with it in ASCII, to the bit, for every template; with it compact (float32)
+    within 2e-6. The legacy search on the Arp220 configuration gives the same
+    table with its libraries in FITS as with them in ASCII."""
+    indices, _, chi2 = T.fit_out_rows(L.BASELINE / 'lvg_demo' / 'fit.out')
+    library = lvg_dir / L.LVG_LIB
+    states = [index[0] // header_key(library, 'NVAR1') for index in indices]
+    assert len(set(states)) == L.LVG_N_TEMPLATES
+    observation = lvg_dir / 'lines.txt'
+    reference = evaluate(core_build, tmp_path / 'ascii', [library], observation, [[state] for state in states])
+    for name, precision, tolerance in (('lvg.fits', 'float64', 0.0), ('lvg.h5', 'float64', 0.0), ('lvg32.fits', 'float32', 2e-6)):
+        lib.convert(library, lvg_dir / name, precision)
+        got = evaluate(core_build, tmp_path / name, [lvg_dir / name], observation, [[state] for state in states])
+        if tolerance == 0.0:
+            np.testing.assert_array_equal(got, reference)  # chi2 and coefficients, to the bit
+        else:
+            np.testing.assert_allclose(got[:, 1], reference[:, 1], rtol=tolerance, atol=0)
+    assert_printed_equal(reference[:, 1], chi2)
+    ascii_libraries = [sed_dir / name for name in L.SED_LIBS]
+    other_libraries = []
+    for name in L.SED_LIBS:
+        lib.convert(sed_dir / name, sed_dir / (name + '.fits'))
+        other_libraries.append(sed_dir / (name + '.fits'))
+    keyword = dict(redshift=L.SED_REDSHIFT, constraints=L.SED_CONSTRAINTS)
+    with_ascii = run_legacy(core_build, sed_dir, ascii_libraries, 'fit_5.in', L.SED_SAMPLING, 'with_ascii.out', **keyword)
+    with_fits = run_legacy(core_build, sed_dir, other_libraries, 'fit_5.in', L.SED_SAMPLING, 'with_fits.out', **keyword)
+    np.testing.assert_array_equal(with_ascii, with_fits)
+
+
+@pytest.mark.slow
+def test_v05_reads_the_ascii_written_again(v05, core_build, lvg_dir):
+    """michi2_v05 on the LVG demo library after the core has taken it through
+    FITS and HDF5 and written it as ASCII again: every template, the table v05
+    gives of the original."""
+    core_convert(core_build, lvg_dir, L.LVG_LIB, 'again.fits')
+    core_convert(core_build, lvg_dir, 'again.fits', 'again.h5')
+    core_convert(core_build, lvg_dir, 'again.h5', 'again.lvg')
+    (lvg_dir / 'output').mkdir()
+    L.run([str(v05), '-obs', 'lines.txt', '-lib', 'again.lvg', '-out', 'output/fit_again.out', '-sampling', L.LVG_SAMPLING, '-parallel', '1'], lvg_dir)
+    rows = np.array(T.numeric_rows(lvg_dir / 'output' / 'fit_again.out'))
+    frozen = np.array(T.numeric_rows(L.BASELINE / 'lvg_demo' / 'fit.out'))
+    assert rows.shape == frozen.shape == (L.LVG_N_TEMPLATES, 4 + 16)  # i0, chi2, the index and the coefficient, then the 16 parameters
+    rows, frozen = rows[np.argsort(rows[:, 2])], frozen[np.argsort(frozen[:, 2])]
+    np.testing.assert_array_equal(rows[:, 2], frozen[:, 2])
+    assert_printed_equal(rows[:, 1], frozen[:, 1])
+    assert_printed_equal(rows[:, 3], frozen[:, 3], slack=1e-6)
+    np.testing.assert_array_equal(rows[:, 4:], frozen[:, 4:])

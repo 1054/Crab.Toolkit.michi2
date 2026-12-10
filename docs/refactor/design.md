@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| 状态 | v1.0，已确认（2026-12-10）。从 M0 开始动代码。 |
+| 状态 | v1.0，已确认（2026-12-10）。从 M0 开始动代码。M2 之后第 6 节（库格式）按做成的样子更新了，第 3.8、3.9 节跟着改（2026-12-10）。 |
 | 日期 | 2026-12-10 |
 | 依据 | `requirements.md` v1.1（同目录；v1.1 只更正了两条关于 v05 的事实，见其第 12.3 节）。本文只回答它第 10 节列出的设计问题，并把需求落到模块、接口和格式上。 |
 | 标记 | 【后续】v1.0 不做。原先请你定的几项都已定下（第 10 节）。 |
@@ -136,8 +136,12 @@ C++ 核心 michi2-core
 ```
 michi2-core run     --spec run.json [--threads N]
 michi2-core info    --lib PATH          打印库的结构和元数据
+michi2-core lib convert --in FILE --out FILE [--precision float64|float32]
+michi2-core lib check --lib PATH        读一遍，报告 NaN、重复的通道、不跟网格的参数、与数据不符的头
 michi2-core selftest                    不读任何文件的内部检查
 ```
+
+`info` 和 `lib` 已经有了（M2）；`run` 到 M3，`selftest` 到 M3 或 M4。库在任何命令里都可以是 ASCII、FITS 或 HDF5：按文件开头的字节判断。
 
 运行规格（JSON，带版本号）包含：运行名、种子、线程数；求解方式及其参数；系数的设置（是否非负、剖面还是边缘化）；每个成分的库文件和名字；观测（一组观测，见 4.4）；约束表达式；输出设置（目录、是否存全部状态、是否生成旧格式）。
 
@@ -156,7 +160,7 @@ michi2-core selftest                    不读任何文件的内部检查
 
 - C++20，CMake，正式编译带优化。
 - 内嵌的单头文件库：exprtk（约束）、nlohmann/json（运行规格）、doctest（测试）、cminpack（只给 legacy 用）。v05 里自带的 cminpack 副本没有带许可文本，新仓库要从上游取并保留许可文件，M1 时核实。
-- 外部依赖只有 CFITSIO（读写 FITS 库）。HDF5 和 MultiNest 是可选的：CMake 的开关，缺了就不编译对应的功能，而不是编译失败。
+- 外部依赖只有 CFITSIO（读写 FITS 库）和 HDF5（可选）。两者用 pkg-config 找（两个平台的包都带），CMake 的开关 `MICHI2_WITH_FITS`、`MICHI2_WITH_HDF5` 默认开着，缺了就不编译对应的功能并在配置时说一声，而不是编译失败；对应格式的测试跳过。MultiNest 到 M3 再加，同样是可选的。
 - 测试框架用 doctest，由 CTest 驱动，CTest 再由 pytest 驱动（第 7 节）。
 
 ## 4. Python 包
@@ -191,6 +195,8 @@ michi2/
   batch/            逐像素：观测集的构建、并行调度、写成图
   webui/            Web 界面，只调用上面的 API
 ```
+
+包的源码在仓库的 `src/michi2/`。M2 先做了其中的 `lib/`（三种格式的读写、转换、校验）；打包（`pyproject.toml` 的元数据和构建）到 M4，在那之前测试把 `src/` 加进 `sys.path`。
 
 ### 4.3 配置
 
@@ -244,20 +250,39 @@ lvg: {distance_mpc: 0.00045, helium_factor: 1.36}
 
 **【决定】设计一个新的、与拟合类型无关的布局；不兼容现有的 v06 式 FITS 库。** 现有的 4 个 FITS 库都是从 ASCII 转出来的，用转换脚本重新生成即可。
 
+M2 做成了。完整的规范（面向用户，英文）在 `docs/library_format.md`；这里记结论和与最初的草图的差别。
+
 FITS 的结构：
 
 | HDU | 内容 |
 |---|---|
-| 0（主） | 没有数据。关键字：格式版本、库名、模板数、通道数、参数数、数据精度（float64 或 float32）、生成器和版本、日期，以及 `HISTORY` 里的溯源 |
-| 1 `CHANNELS` | 一维图像：通道坐标。主头里写坐标的名称和单位 |
-| 2 `PARAMS` | 二维表，每个模板一行，每个参数一列（名称和单位写在列头里）。字符串参数用编码表 |
-| 3 `LINES`（可选） | 谱线库专用：每个通道的谱线名、跃迁 |
-| 4 `TEMPLATES` | 二维图像：模板数 × 通道数 |
+| 0（主） | 没有数据。关键字：`MICHIFMT`、`MICHIVER`（格式和版本）、`NTPL`、`NCHAN`、`NPAR`、`PREC`（float64 或 float32）、通道坐标和模板值的名称与单位（`CHANNAME`、`CHANUNIT`、`VALNAME`、`VALUNIT`）、每个参数在网格上的取值个数（`NPAR1`…）、`CREATOR` |
+| 1 `CHANNELS` | 一维图像：通道坐标（可以不是递增的） |
+| 2 `PARAMS` | 二维表，每个模板一行，每个参数一列（`TTYPE` 是参数名，`TUNIT` 是单位）；数值参数是 `D` 列，文本参数是 `A` 列 |
+| 3 `TEMPLATES` | 二维图像：通道数 × 模板数 |
+| 4 `HEADER` | 没有数据时省略：每个模板库来自的那份 ASCII 头，一行一条记录 |
 
-HDF5 是同样内容的镜像（`/channels`、`/params`、`/templates` 加属性）。`TEMPLATES` 为将来的"辅助轴"预留一个可选的第三维，配一张轴的表（名称、坐标）；v1.0 不使用（第 12 节）。
+HDF5 是同样内容的镜像：根属性（`michifmt`、`michiver`、`ntpl`、`nchan`、`npar`、`prec`、名称和单位、`npar_values`、`par_units`、`creator`），数据集 `/channels`、`/params`（复合类型，每个参数一个成员）、`/templates`、`/header`。
 
-- **无损选项**：float64，数值与 ASCII 库逐点相同。
-- **紧凑选项**：float32，相对误差不超过 6×10⁻⁸（ASCII 库本身只有 7 位有效数字，所以这基本等于无损），可以再加无损压缩。体积目标是 ASCII 的三分之一以下。
+与最初的草图的差别，都有原因：
+
+- **多了一个 `HEADER`，`LINES` 推迟。** 现有的 ASCII 头必须原样保留：调查了本机的 31 个 ASCII 库，头里的键不都是合法的 FITS 关键字（有 `X_species`，有带空格的整句话），参数和通道的含义全写在头的注释里。所以头按行原样放进 `HEADER`，每种格式都带着它，写回 ASCII 时一个字不丢。`LINES`（每个通道的谱线名）现在没有任何库有可放的内容，等 M5 造库时再定。
+- **文本参数用定长字符串列**，不用编码表。LVG 库的 `Name_species` 就是文本；v05 对文本的取值是"它开头的数字"（一般是 0），这个值照旧放在数值里，文本本身另外保存。
+- **float32 的规则写明了**：低于 1.2×10⁻³⁸ 的数变成 0（float32 在那里没有精度可保，对拟合没有可见的影响），高于 3.4×10³⁸ 的数拒绝写出。本机有一个库（FIR graybody）含有 2×10⁻²⁸⁴ 的数，按"范围外一律拒绝"它就不能用紧凑格式。
+- **不做 tile 压缩。** 试过：对浮点图像，astropy 的无损 tile 压缩（GZIP）只省 5–10%，RICE 和 HCOMPRESS 对浮点是有损的。整个文件 gzip（`.fits.gz`）是现成的：LVG 演示库 1.5 MB → 672 kB，所有 FITS 读取程序都能直接读。
+- **读的时候只认版本 1 的东西**：FITS 里多一个扩展、HDF5 里多一个数据集，都拒绝（转换会把它丢掉），不悄悄跳过。
+- 写 ASCII 时的三条：头部原样（`#` 后面留一个空格，v05 不认没有空格的）；整数照写（`101001000`，不是 `1.010010e+08`），其余的数用能逐位还原的最少位数（一般是 7 位有效数字，需要时 10、16、17 位）；每行等宽（v05 按字节偏移读数据）。有测试让 v05 读重新导出的 LVG 库，5576 个模板的表与原库的相同。
+
+实测（M2，本机；32 个 ASCII 库，含演示库）：
+
+- 每个 ASCII 库走一遍 ascii → fits → h5 → ascii → fits，最后的 FITS 与第一个逐位相同；Python 在每一站读到的都是同一个库。
+- 体积：32 个库合计 ASCII 647 MB → FITS 51.8 MB（8.0%）→ HDF5 51.4 MB；超过 1 MB 的库里 FITS 占 ASCII 的 6.2%–15.8%（中位数 8.2%）。LVG 演示库 23.4 MB → 1.5 MB。
+- 核心读入的时间：ASCII 最长 0.91 s（164 MB 的库），FITS 0.019 s，HDF5 0.007 s。
+
+`lib check` 顺带查出了现有库的一个问题：有 4 个库的数据是**第二个参数变得最快**，而头部按"第一个参数变得最快"声明了 `NPARn`（`DL07.HiExCom.lib.SED`、`DL07.HiExCom.SPAH.lib.SED`、`lib.Radio.mm.FIR.lines.SED`、`lib_z_4.055_with_CO_and_C_atom_dV_150.lvg`）。拟合不受影响（v05 和新核心都按下标取模板），但按 `NPARn` 推出来的参数网格对这些库是错的，旧绘图脚本若用这个网格就会标错。
+
+CFITSIO 4.6.3（本机 Homebrew 的版本）有三个坑，代码里都绕开了并有注释：读图像时 `anynul` 传空指针遇到 NaN 会崩溃；注释过长时 `fits_write_key_longstr` 把值写坏；次正规数读回成 0（核心启动时用内存文件试一次，会丢就不让写进 FITS，HDF5 不受影响）。
+
 - 模板的顺序与 ASCII 库相同（第一个参数变得最快）。
 - ASCII 的旧格式继续可读；新库也可以导出成 ASCII 旧格式，给别的工具用。
 - 往返测试：ASCII → FITS → HDF5 → ASCII，数值不变。
@@ -288,7 +313,7 @@ HDF5 是同样内容的镜像（`/channels`、`/params`、`/templates` 加属性
 ## 8. 构建、打包与 HPC
 
 - CMake 的预设：默认、Release、最小（不带 FITS 和 HDF5）。
-- Python 包用 scikit-build-core 构建：`pip install .` 会用 CMake 编译核心，并把可执行文件放进包里。HPC 上没有外网时，内嵌的单头文件库不需要下载，只有 CFITSIO 需要系统里有或者从源码包构建。
+- Python 包用 scikit-build-core 构建：`pip install .` 会用 CMake 编译核心，并把可执行文件放进包里。HPC 上没有外网时，内嵌的单头文件库不需要下载，只有 CFITSIO 和 HDF5（可选）需要系统里有。
 - 预编译的 wheel【后续】。
 
 ## 9. 仓库迁移
