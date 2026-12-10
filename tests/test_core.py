@@ -77,7 +77,8 @@ def read_observation(path):
     return np.array(rows).T
 
 
-def evaluate(core_build, tmp_path, libraries, obs, states, redshift=None, constraints=(), solver='nnls', matrix=False):
+def evaluate(core_build, tmp_path, libraries, obs, states, redshift=None, constraints=(), solver='nnls', matrix=False,
+             filter_list=None):
     """chi2 and coefficients of the core for a list of states: an array with the
     columns (indices..., chi2, a1, a2, ...). With `matrix`: (that array, the
     output of read_matrix)."""
@@ -94,6 +95,8 @@ def evaluate(core_build, tmp_path, libraries, obs, states, redshift=None, constr
         command += ['--redshift', redshift]
     if matrix:
         command += ['--matrix', tmp_path / 'matrix.txt']
+    if filter_list is not None:
+        command += ['--filter', filter_list]
     L.run(command, tmp_path)
     result = np.array(T.numeric_rows(tmp_path / 'eval.out'))
     return (result, read_matrix(tmp_path / 'matrix.txt')) if matrix else result
@@ -203,7 +206,7 @@ def test_sed_the_frozen_rows_of_v05(core_build, tmp_path, sed_dir):
                 coefficients[:, 3] * 10 ** np.array([row[columns[1]] for row in table])) * SED_FACTOR
     np.testing.assert_allclose(coefficients[:, 4], v05_tied, rtol=1e-4)
 
-def run_legacy(core_build, cwd, libraries, obs, sampling, out, redshift=None, constraints=(), seed=None):
+def run_legacy(core_build, cwd, libraries, obs, sampling, out, redshift=None, constraints=(), seed=None, filter_list=None):
     """The table michi2-core legacy writes, in the format of v05. The files are
     named as they are under `cwd`, as the .info file records them."""
     cwd = Path(cwd).resolve()
@@ -221,6 +224,8 @@ def run_legacy(core_build, cwd, libraries, obs, sampling, out, redshift=None, co
         command += ['--constraint', expression]
     if seed is not None:
         command += ['--seed', str(seed)]
+    if filter_list is not None:
+        command += ['--filter', filter_list]
     L.run(command, cwd)
     return np.array(T.numeric_rows(cwd / out))
 
@@ -326,3 +331,85 @@ def test_the_sed_rows_of_v05_by_the_core_feed_the_old_plotting_script(core_build
     L.run(L.sed_plot(), sed_dir)
     T.assert_tables_equal(sed_dir / 'results_fit_5', L.BASELINE / 'sed_arp220' / ('plot_%s' % L.platform_key()), rtol=0.0, atol=0.0)
     assert (sed_dir / 'results_fit_5' / 'fit_5.pdf').stat().st_size > 0
+
+def write_text(path, lines):
+    path.write_text(''.join(line + '\n' for line in lines))
+
+
+def write_ascii_library(path, x, templates):
+    """An ASCII library in the format of v05: one parameter with a value per template."""
+    write_text(path, [
+        '# NVAR = 2', '# TVAR1 = Wave', '# TVAR2 = Flux', '# CVAR1 = 1', '# CVAR2 = 2',
+        '# NVAR1 = %d' % len(x), '# NVAR2 = %d' % len(templates), '# NPAR = 1', '# TPAR1 = P', '# NPAR1 = %d' % len(templates),
+        '# CPAR1 = 3', '#',
+    ] + ['%.17g %.17g %d' % (xi, yi, t) for t, y in enumerate(templates) for xi, yi in zip(x, y)])
+
+
+def test_filter_curves_make_synthetic_photometry(core_build, tmp_path):
+    """With --filter a point of the observation is the response-weighted mean
+    of the template over the grid points under its curve -- the definition of
+    v05 --, the curve a natural cubic spline through its rows: checked against
+    scipy. The list is the list file of v05: one row per point of the
+    observation, none where a point has no curve. A list of another length is
+    refused: v05 fits on without the filters."""
+    from scipy.interpolate import CubicSpline
+    x = np.array([0.5, 0.75, 1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 3.5, 4.0, 4.6, 5.3, 6.2, 7.0])
+    spectrum = x ** 2 * np.exp(-x)
+    library = tmp_path / 'lib.dat'
+    write_ascii_library(library, x, [spectrum])
+    curve_x = np.linspace(1.2, 4.4, 33)
+    curve = np.exp(-((curve_x - 2.8) / 0.7) ** 2)
+    (tmp_path / 'filters').mkdir()
+    write_text(tmp_path / 'filters' / 'curve.dat', ['%.17g %.17g' % (a, b) for a, b in zip(curve_x, curve)])
+    write_text(tmp_path / 'obs.in', ['2.8 1 1', '2.8 1 1', '6.0 1 1'])
+    write_text(tmp_path / 'filter.list', ['#      wavelength_um   filter_curve', '#', '2.8  filters/curve.dat', '2.8  none', '6.0  none'])
+    write_text(tmp_path / 'short.list', ['2.8  filters/curve.dat'])
+
+    # what is expected
+    under = (x >= curve_x[0]) & (x <= curve_x[-1])
+    response = CubicSpline(curve_x, curve, bc_type='natural')(x[under])
+    photometry = np.sum(spectrum[under] * response) / np.sum(response)
+    point = np.interp(2.8, x, spectrum)  # linearly between the grid points 2.5 and 3.0
+    with_curve = [photometry, point, np.interp(6.0, x, spectrum)]
+
+    got, (values, _) = evaluate(core_build, tmp_path / 'with', [library], tmp_path / 'obs.in', [[0]], matrix=True,
+                                filter_list=tmp_path / 'filter.list')
+    np.testing.assert_allclose(values[0, :, 0], with_curve, rtol=1e-11)
+    # the fit on it: one template, so the coefficient and chi2 are in closed form
+    chi2, a = got[0, 1], got[0, 2]
+    expected_a = np.sum(np.array(with_curve) * 1.0) / np.sum(np.array(with_curve) ** 2)
+    np.testing.assert_allclose(a, expected_a, rtol=1e-12)
+    np.testing.assert_allclose(chi2, np.sum((expected_a * np.array(with_curve) - 1.0) ** 2), rtol=1e-12, atol=1e-25)
+    # without a list the first point is taken like the second
+    _, (plain, _) = evaluate(core_build, tmp_path / 'without', [library], tmp_path / 'obs.in', [[0]], matrix=True)
+    np.testing.assert_allclose(plain[0, :, 0], [point, point, with_curve[2]], rtol=1e-12)
+    # the legacy command takes the list too, and gives the same fit (one
+    # template in the library: one trial, then the pool is empty)
+    rows = run_legacy(core_build, tmp_path, [library], 'obs.in', 2, 'fit.out', filter_list='filter.list')
+    assert rows.shape == (1, 5)  # i0, chi2, i1, a1, the parameter
+    assert_printed_equal(rows[0, 1], [chi2], slack=1e-6)  # to the six digits v05 prints, within what its fit leaves
+    assert_printed_equal(rows[0, 3], [a], slack=1e-6)
+    # a list that has not one row per point
+    with pytest.raises(RuntimeError, match='1 rows for 3 points'):
+        evaluate(core_build, tmp_path / 'short', [library], tmp_path / 'obs.in', [[0]], filter_list=tmp_path / 'short.list')
+
+
+def test_the_filter_list_of_the_standard_flow_never_applied(core_build, tmp_path):
+    """michi2-run-SED-fitting-v5 fits with -filter filter.list, the list in
+    data/deploy_SED/filter.list: 59 rows. The observation of Arp220 has 88
+    points. michi2_v05 ignores a list that has not one row per point, without
+    a word, so the fits made by the standard flow took every flux at its
+    nominal wavelength, and the frozen outputs of v05 are of that kind. The
+    core refuses the list."""
+    listing = L.REPO / 'data' / 'deploy_SED' / 'filter.list'
+    rows = [line for line in listing.read_text().splitlines() if line.strip() and not line.startswith('#')]
+    points = [line for line in (L.BASELINE / 'sed_arp220' / 'inputs' / 'fit_5.in').read_text().splitlines()
+              if line.strip() and not line.startswith('#')]
+    assert len(rows) == 59 and len(points) == 88
+    x = np.linspace(1.0, 2.0, 5)
+    library = tmp_path / 'lib.dat'
+    write_ascii_library(library, x, [np.ones(5)])
+    shutil.copy(L.BASELINE / 'sed_arp220' / 'inputs' / 'fit_5.in', tmp_path / 'obs.in')
+    shutil.copy(listing, tmp_path / 'filter.list')
+    with pytest.raises(RuntimeError, match='59 rows for 88 points'):
+        run_legacy(core_build, tmp_path, [library], 'obs.in', 1, 'fit.out', filter_list='filter.list')

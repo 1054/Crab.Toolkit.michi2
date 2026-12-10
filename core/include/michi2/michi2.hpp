@@ -80,6 +80,16 @@ struct FilterCurve {
 FilterCurve read_filter_curve(const std::string& path);
 FilterCurve read_filter_curve(std::istream& stream, const std::string& name);
 
+/// The filter curves of the points of an observation, from a list file of
+/// michi2 v05: one row per point, its second column the file of the curve.
+/// A point without one has "none" there. A curve not named from the root is
+/// taken relative to the list file, as in v05. A list with another number of
+/// rows than the observation has points is an error: v05 ignores it without a
+/// word, and every fit made with its standard filter list was made without
+/// filters. Returns the file of the curve of every point, empty where none.
+std::vector<std::string> read_filter_list(const std::string& path, size_t points);
+std::vector<std::string> read_filter_list(std::istream& stream, const std::string& name, size_t points);
+
 /// How the value of a template at one observation point is obtained from the
 /// template's values on the library grid.
 struct Channel {

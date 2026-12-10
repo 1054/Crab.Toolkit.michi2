@@ -1,6 +1,7 @@
 #include "michi2/michi2.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -218,6 +219,35 @@ FilterCurve read_filter_curve(std::istream& stream, const std::string& name) {
 FilterCurve read_filter_curve(const std::string& path) {
     std::ifstream stream(path, std::ios::binary);
     return read_filter_curve(stream, path);
+}
+
+std::vector<std::string> read_filter_list(std::istream& stream, const std::string& name, size_t points) {
+    if (!stream) throw Error("cannot read " + name);
+    const size_t slash = name.find_last_of("/\\");
+    const std::string directory = slash == std::string::npos ? std::string() : name.substr(0, slash + 1);
+    std::vector<std::string> files;
+    for_each_data_row(stream, [&](const std::string& text, const std::string&) {
+        const auto tokens = split(text);
+        if (tokens.size() < 2) throw Error(name + ": a row needs a wavelength and a filter curve file: \"" + text + "\"");
+        std::string file = tokens[1];
+        if (file.size() >= 2 && file.front() == '"' && file.back() == '"') file = file.substr(1, file.size() - 2);
+        std::string word = file;
+        std::transform(word.begin(), word.end(), word.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        if (word == "none" || word == "null") file.clear();
+        else if (file.front() != '/') file = directory + file;
+        files.push_back(file);
+    });
+    if (files.size() != points) {
+        throw Error(name + ": " + std::to_string(files.size()) + " rows for " + std::to_string(points) +
+                    " points of the observation. Every point needs its row, with none where it has no filter. "
+                    "michi2_v05 would fit on without the filters; here it is an error.");
+    }
+    return files;
+}
+
+std::vector<std::string> read_filter_list(const std::string& path, size_t points) {
+    std::ifstream stream(path, std::ios::binary);
+    return read_filter_list(stream, path, points);
 }
 
 }  // namespace michi2

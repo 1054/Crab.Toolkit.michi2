@@ -1,10 +1,11 @@
 // michi2-core: the command-line program of the core.
 //
 //   michi2-core eval --obs FILE --lib FILE [--lib FILE ...] [--redshift Z]
-//                   [--constraint EXPR ...] [--solver nnls|lm] --states FILE
-//                   [--out FILE] [--matrix FILE]
+//                   [--filter FILE] [--constraint EXPR ...] [--solver nnls|lm]
+//                   --states FILE [--out FILE] [--matrix FILE]
 //   michi2-core legacy --obs FILE --lib FILE [--lib FILE ...] [--redshift Z]
-//                      [--constraint EXPR ...] [--sampling S] [--seed N] --out FILE
+//                      [--filter FILE] [--constraint EXPR ...] [--sampling S]
+//                      [--seed N] --out FILE
 //
 // eval evaluates template combinations: for every row of the states file (one
 // 0-based template index per library) it prints the indices, the chi-square
@@ -37,8 +38,8 @@ namespace {
     std::cerr <<
         "Usage:\n"
         "  michi2-core eval --obs FILE --lib FILE [--lib FILE ...] [--redshift Z]\n"
-        "                  [--constraint EXPR ...] [--solver nnls|lm] --states FILE\n"
-        "                  [--out FILE] [--matrix FILE]\n"
+        "                  [--filter FILE] [--constraint EXPR ...] [--solver nnls|lm]\n"
+        "                  --states FILE [--out FILE] [--matrix FILE]\n"
         "    Evaluate template combinations: for every row of the states file\n"
         "    (one 0-based template index per library, '#' starts a comment) print\n"
         "    the indices, the chi-square and the coefficients.\n"
@@ -50,10 +51,15 @@ namespace {
         "        every state: a line '# state <row> <indices>', a line '# params'\n"
         "        with the parameters of the templates, then one line per channel\n"
         "        with the value of every library.\n"
+        "    --filter: the list of filter curves of michi2 v05, one row per point\n"
+        "        of the observation (its second column the file of the curve, none\n"
+        "        where a point has none): the points are then synthetic photometry.\n"
+        "        A list with another number of rows than the observation has\n"
+        "        points is an error.\n"
         "\n"
         "  michi2-core legacy --obs FILE --lib FILE [--lib FILE ...] [--redshift Z]\n"
-        "                      [--constraint EXPR ...] [--sampling S] [--seed N]\n"
-        "                      --out FILE\n"
+        "                      [--filter FILE] [--constraint EXPR ...] [--sampling S]\n"
+        "                      [--seed N] --out FILE\n"
         "    The search of michi2 v05 and its fit (see eval, --solver lm): as many\n"
         "    trials as -sampling asks for, plus the one v05 always adds, out of all\n"
         "    the template combinations that pass the constraints. Writes the\n"
@@ -112,6 +118,8 @@ struct Problem {
     double redshift = 0.0;
     std::vector<Library> libraries;
     std::vector<std::vector<Channel>> channels;
+    std::vector<std::unique_ptr<FilterCurve>> curves;  // keeps the filter curves in being
+    std::vector<const FilterCurve*> filters;           // of every point of the observation; 0 where there is none
     std::unique_ptr<ConstraintSet> constraints;
 };
 
@@ -126,8 +134,18 @@ Problem read_problem(const Options& options) {
         problem.has_redshift = true;
     }
     const std::vector<std::string> expressions = many(options, "--constraint");
+    const std::string filter_file = one(options, "--filter");
 
     problem.obs = read_observation(problem.obs_file);
+    if (!filter_file.empty()) {
+        const std::vector<std::string> files = read_filter_list(filter_file, problem.obs.x.size());
+        problem.filters.assign(files.size(), nullptr);
+        for (size_t k = 0; k < files.size(); ++k) {
+            if (files[k].empty()) continue;
+            problem.curves.push_back(std::make_unique<FilterCurve>(read_filter_curve(files[k])));
+            problem.filters[k] = problem.curves.back().get();
+        }
+    }
     // v05 stretches the library to the observed frame by this factor, and the
     // constraint expressions see it as their variable z.
     const double stretch = problem.has_redshift ? 1.0 / (1.0 + problem.redshift) : 1.0;
@@ -135,7 +153,7 @@ Problem read_problem(const Options& options) {
     for (const std::string& file : problem.lib_files) {
         problem.libraries.push_back(read_library(file));
         npar.push_back(size_t(problem.libraries.back().npar));
-        problem.channels.push_back(make_channels(problem.libraries.back(), problem.obs, stretch));
+        problem.channels.push_back(make_channels(problem.libraries.back(), problem.obs, stretch, problem.filters));
     }
     if (!expressions.empty()) {
         problem.constraints = std::make_unique<ConstraintSet>(ConstraintSet::parse(expressions, problem.libraries.size(), npar));

@@ -149,6 +149,30 @@ void test_spline() {
 
 }  // namespace
 
+void test_filter_list() {
+    // the list file of v05: one row per point of the observation, its second
+    // column the file of the curve; relative to the list, as v05 takes it
+    const std::string text =
+        "#      wavelength_um   filter_curve\n"
+        "#\n"
+        "                 3.6    \"filters/a.dat\"\n"
+        "                 4.5    filters/b.dat\n"
+        "                 5.8    none\n"
+        "                 8.0    /elsewhere/c.dat\n"
+        "                24      NULL\n";
+    std::istringstream stream(text);
+    const std::vector<std::string> files = read_filter_list(stream, "/runs/arp220/filter.list", 5);
+    CHECK((files == std::vector<std::string>({"/runs/arp220/filters/a.dat", "/runs/arp220/filters/b.dat", "",
+                                              "/elsewhere/c.dat", ""})));
+    std::istringstream plain("3.6  filters/a.dat\n");
+    CHECK(read_filter_list(plain, "filter.list", 1) == std::vector<std::string>({"filters/a.dat"}));
+    // v05 fits on without the filters when the list has not one row per
+    // point; here it is an error, as is a row without a curve file
+    std::istringstream four(text), broken("3.6\n");
+    CHECK_THROWS(read_filter_list(four, "filter.list", 4));
+    CHECK_THROWS(read_filter_list(broken, "filter.list", 1));
+}
+
 static void run_tests() {
     test_points();
     test_unsorted_grid();
@@ -156,6 +180,7 @@ static void run_tests() {
     test_filter_curve();
     test_filter_curve_is_scaled_like_the_observation();
     test_spline();
+    test_filter_list();
 }
 
 TEST_MAIN()
