@@ -136,28 +136,80 @@ AsciiLayout ascii_layout(const std::map<std::string, std::string>& pairs, const 
 
 }  // namespace
 
+/// The words of a line, with the place each one starts at.
+std::vector<std::pair<size_t, std::string>> placed_words(const std::string& line) {
+    std::vector<std::pair<size_t, std::string>> words;
+    size_t at = 0;
+    while (at < line.size()) {
+        while (at < line.size() && std::isspace(static_cast<unsigned char>(line[at]))) ++at;
+        const size_t start = at;
+        while (at < line.size() && !std::isspace(static_cast<unsigned char>(line[at]))) ++at;
+        if (at > start) words.emplace_back(start, line.substr(start, at - start));
+    }
+    return words;
+}
+
+/// The units of the columns by where they stand under their names: a unit is
+/// the unit of the name it is most under, and -- when it is under none, in a
+/// gap -- of the name next to it; a name with no unit by it has none. A line
+/// of units with a word for every name is taken word by word, wherever the
+/// words stand.
+std::vector<std::string> units_under(const std::vector<std::pair<size_t, std::string>>& names,
+                                     const std::vector<std::pair<size_t, std::string>>& units) {
+    std::vector<std::string> out(names.size());
+    if (names.empty()) return out;
+    if (units.size() == names.size()) {
+        for (size_t c = 0; c < names.size(); ++c) out[c] = units[c].second;
+        return out;
+    }
+    for (const auto& unit : units) {
+        const size_t unit_end = unit.first + unit.second.size();
+        size_t under = 0;             // the name it goes with
+        long overlap = 0;             // how much of it is under that name (less than none: in a gap)
+        size_t distance = size_t(-1); // and how far that name is
+        for (size_t c = 0; c < names.size(); ++c) {
+            const size_t name_end = names[c].first + names[c].second.size();
+            const long common = long(std::min(unit_end, name_end)) - long(std::max(unit.first, names[c].first));
+            const size_t far = unit.first < names[c].first ? names[c].first - unit.first : unit.first - name_end + 1;
+            // under a name: the one it is most under; under none: the one that comes nearest, then the nearest
+            const bool most = common > 0 && common > overlap;
+            const bool nearest = overlap <= 0 && (common > overlap || (common == overlap && far < distance));
+            if (c == 0 || most || nearest) {
+                under = c;
+                overlap = common;
+                distance = far;
+            }
+        }
+        if (out[under].empty()) out[under] = unit.second;
+    }
+    return out;
+}
+
 /// The names and the units of the columns as the ASCII format has them: the
 /// words of the last two header lines that have any. False when there are
 /// not two such lines.
 bool column_words(const std::vector<std::string>& lines, std::vector<std::string>& names, std::vector<std::string>& units) {
-    std::vector<std::vector<std::string>> word_lines;
+    std::vector<std::vector<std::pair<size_t, std::string>>> word_lines;
     for (const std::string& line : lines) {
-        std::vector<std::string> words = split(line);
+        std::vector<std::pair<size_t, std::string>> words = placed_words(line);
         if (!words.empty()) word_lines.push_back(std::move(words));
     }
     if (word_lines.size() < 2) return false;
-    names = word_lines[word_lines.size() - 2];
-    units = word_lines.back();
+    names.clear();
+    for (const auto& word : word_lines[word_lines.size() - 2]) names.push_back(word.second);
+    const std::vector<std::pair<size_t, std::string>>& placed_units = word_lines.back();
+    std::vector<std::string> plain_units;
+    for (const auto& word : placed_units) plain_units.push_back(word.second);
+    units = plain_units.size() == names.size() ? plain_units : units_under(word_lines[word_lines.size() - 2], placed_units);
     // In the libraries of michi2 v05 the last line of the header but one
     // names the columns and the last gives their units. A library without a
     // line of units ends with the line that names them, after a line that
     // says a key of the header ("CPAR16 = 18"): then the names are in the
     // last line, and there are no units.
-    const std::vector<std::string>& words = word_lines[word_lines.size() - 2];
-    if (words.size() >= 2 && words[0].size() > 2 && words[1] == "=" &&
-        (words[0].compare(0, 4, "CVAR") == 0 || words[0].compare(0, 4, "CPAR") == 0 || words[0].compare(0, 4, "NPAR") == 0 || words[0].compare(0, 4, "NVAR") == 0 ||
-         words[0].compare(0, 4, "TPAR") == 0 || words[0].compare(0, 4, "TVAR") == 0)) {
-        names = word_lines.back();
+    if (names.size() >= 2 && names[0].size() > 2 && names[1] == "=" &&
+        (names[0].compare(0, 4, "CVAR") == 0 || names[0].compare(0, 4, "CPAR") == 0 || names[0].compare(0, 4, "NPAR") == 0 || names[0].compare(0, 4, "NVAR") == 0 ||
+         names[0].compare(0, 4, "TPAR") == 0 || names[0].compare(0, 4, "TVAR") == 0)) {
+        names = plain_units;
         units.clear();
     }
     return true;
@@ -579,17 +631,71 @@ void write_library(const Library& library, const std::string& path, Precision pr
     }
 }
 
+namespace {
+
+std::string lowered(std::string text) {
+    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return text;
+}
+
+/// What a flag says a point is; throws on a word that says nothing.
+PointKind point_kind(const std::string& word, const std::string& name) {
+    const std::string flag = lowered(word);
+    if (flag == "d" || flag == "det" || flag == "detection") return PointKind::Detection;
+    if (flag == "u" || flag == "upper" || flag == "lim" || flag == "limit" || flag == "<") return PointKind::UpperLimit;
+    if (flag == "i" || flag == "ignore" || flag == "ignored" || flag == "ign" || flag == "?") return PointKind::Ignored;
+    throw Error(name + ": not a flag for a point (d, u or i): \"" + word + "\"");
+}
+
+}  // namespace
+
 Observation read_observation(std::istream& stream, const std::string& name) {
     if (!stream) throw Error("cannot read " + name);
     Observation obs;
-    for_each_data_row(stream, [&](const std::string& text, const std::string&) {
+    long flag_column = 0;  // 0: no column says what a point is
+    std::string line;
+    // the header: the leading '#' lines, one of which may name the flag column
+    while (std::getline(stream, line)) {
+        const std::string text = trim(line);
+        if (text.empty()) continue;
+        if (text[0] != '#') break;
+        auto words = split(text.substr(1));
+        if (words.size() >= 3 && lowered(words[0]) == "flag" && lowered(words[1]) == "column") {
+            try {
+                flag_column = integer(words[2]);
+            } catch (const Error& error) {
+                throw Error(name + ": \"" + text + "\": " + error.what());
+            }
+            if (flag_column < 4) throw Error(name + ": \"" + text + "\": the flag column comes after x, y and the error");
+        }
+    }
+    const auto take = [&](const std::string& text) {
         auto tokens = split(text);
         if (tokens.size() < 3) throw Error(name + ": a row needs three numbers (x, y, error): \"" + text + "\"");
         obs.x.push_back(number(tokens[0]));
+        PointKind kind = PointKind::Detection;
+        // "<limit": an upper limit, wherever the flags are
+        if (tokens[1][0] == '<') {
+            kind = PointKind::UpperLimit;
+            tokens[1].erase(0, 1);
+        }
         obs.y.push_back(number(tokens[1]));
         obs.yerr.push_back(number(tokens[2]));
-    });
+        if (flag_column > 0) {
+            if (size_t(flag_column) > tokens.size()) throw Error(name + ": a row has nothing in the flag column: \"" + text + "\"");
+            const PointKind said = point_kind(tokens[size_t(flag_column) - 1], name);
+            if (kind == PointKind::UpperLimit && said == PointKind::Detection) throw Error(name + ": a point written as <limit is not a detection: \"" + text + "\"");
+            if (said != PointKind::Detection) kind = said;
+        }
+        obs.kind.push_back(kind);
+    };
+    if (!line.empty() && line[0] != '#') take(trim(line));
+    for_each_data_row(stream, [&](const std::string& text, const std::string&) { take(text); });
     if (obs.x.empty()) throw Error(name + ": no data rows");
+    // a point that counts needs an error; an ignored one is not looked at
+    for (size_t i = 0; i < obs.kind.size(); ++i) {
+        if (obs.kind[i] != PointKind::Ignored && !(obs.yerr[i] > 0.0)) throw Error(name + ": every error must be positive, row " + std::to_string(i + 1));
+    }
     return obs;
 }
 

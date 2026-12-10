@@ -111,12 +111,23 @@ void write_ascii_library(const Library& library, std::ostream& stream, const std
 /// is replaced.
 void write_library(const Library& library, const std::string& path, Precision precision = Precision::Float64);
 
-/// Observed values: `x` in the frame of the observation file, `y` and `yerr`.
+/// What an observed point is: a detection; an upper limit (y is the limit,
+/// yerr its error); or a point to leave out of the fit.
+enum class PointKind { Detection, UpperLimit, Ignored };
+
+/// Observed values: `x` in the frame of the observation file, `y` and `yerr`,
+/// and what every point is.
 struct Observation {
     std::vector<double> x, y, yerr;
+    std::vector<PointKind> kind;
 };
 
-/// Read an observation file: three columns (x, y, error) with '#' comments.
+/// Read an observation file: three columns (x, y, error) with '#' comments,
+/// and whatever else after them (a band, a reference). A y written as
+/// "<limit" is an upper limit. A header line "# flag column N" says that
+/// column N holds, for every point, what it is: d (a detection), u (an upper
+/// limit) or i (ignored) -- in words too: detection, upper, limit, ignored.
+/// A point is a detection unless one of these says otherwise.
 Observation read_observation(const std::string& path);
 Observation read_observation(std::istream& stream, const std::string& name);
 
@@ -197,12 +208,72 @@ LinearSolution solve_ls(const std::vector<const double*>& columns, const std::ve
 double chi2_of(const std::vector<const double*>& columns, const std::vector<double>& a,
                const std::vector<double>& y, const std::vector<double>& sigma);
 
+/// The model, sum over j of a_j * column j, at `points` points.
+std::vector<double> model_of(const std::vector<const double*>& columns, const std::vector<double>& a, size_t points);
+
+/// chi2 of given coefficients with the points as `kind` says: a detection
+/// counts ((y - model) / sigma)^2; an upper limit nothing while the model is
+/// at or below it, and ((model - y) / sigma)^2 above it; an ignored point
+/// nothing. `kind` may be empty: every point is a detection then.
+double chi2_of(const std::vector<const double*>& columns, const std::vector<double>& a,
+               const std::vector<double>& y, const std::vector<double>& sigma, const std::vector<PointKind>& kind);
+
+/// The least squares of the chi2 above, with a >= 0: the same as
+/// solve_nnls where every point is a detection, and the point where that
+/// chi2 is lowest when some are upper limits (it is a convex problem, and
+/// its lowest point can be above a limit, the limit being paid for at
+/// ((model - limit) / sigma)^2).
+LinearSolution solve_nnls(const std::vector<const double*>& columns, const std::vector<double>& y,
+                          const std::vector<double>& sigma, const std::vector<PointKind>& kind);
+
 /// The same, with the tied norms of `constraints` expressed through the free
 /// ones. The state of `constraints` must hold the current template combination.
 /// Tied norms that are not linear in the others cannot be fitted this way;
 /// solve_legacy_lm can.
 LinearSolution solve_nnls(const std::vector<const double*>& columns, const std::vector<double>& y,
                           const std::vector<double>& sigma, const ConstraintSet& constraints);
+
+/// The same with upper limits and ignored points among them.
+LinearSolution solve_nnls(const std::vector<const double*>& columns, const std::vector<double>& y,
+                          const std::vector<double>& sigma, const ConstraintSet& constraints, const std::vector<PointKind>& kind);
+
+/// The fit with the tied norms of `constraints` folded into the free ones:
+/// model = sum over the free j of a_j * column j + constant, where a free
+/// library's column has those of the tied libraries added to it through the
+/// coefficients of their ties, and the constant is what the ties add whatever
+/// the free norms are. The tied norms have to be linear in the free ones: an
+/// error otherwise. `constraints` null: nothing is tied and the columns are
+/// those given.
+struct Folded {
+    std::vector<double> storage;         // the columns, free * points
+    std::vector<const double*> columns;  // into `storage`: they move with it; a copy would not do
+    std::vector<size_t> free;            // which of the libraries the columns are
+    std::vector<double> y;               // the data less the constant
+    Folded() = default;
+    Folded(const Folded&) = delete;
+    Folded& operator=(const Folded&) = delete;
+    Folded(Folded&&) noexcept = default;
+    Folded& operator=(Folded&&) noexcept = default;
+};
+Folded fold_ties(const std::vector<const double*>& columns, const std::vector<double>& y, const ConstraintSet* constraints);
+
+/// The coefficients of a fit integrated out: the integral of exp(-chi2(a) / 2)
+/// over 0 <= a_j <= prior_max[j] -- the likelihood of the points as it is,
+/// Gaussian in the coefficients --, divided by the volume of that prior.
+struct Marginal {
+    double log_weight = -INFINITY;  // the logarithm of it
+    double log_bound = -INFINITY;   // an upper bound of that: the Gaussian whole, times the least chance that one coefficient is within its bounds
+    unsigned in_doubt = 0;          // how many coefficients had a chance of more than 1e-6 of being outside [0, prior_max]
+    unsigned method = 0;            // how the chance that all of them are within their bounds was had (Orthant::method)
+    bool degenerate = false;        // the columns are a combination of each other (within 1e-12, as solve_nnls sees it): no Gaussian to integrate, and nothing is had
+};
+/// `columns`, `y`, `sigma` and `kind` as for solve_nnls (the ignored points are
+/// left out; an upper limit among them is an error: the likelihood is not
+/// Gaussian in the coefficients then), `prior_max` one upper limit per column,
+/// all above 0. Without `exact` only the bound is had: that is cheap, and it is
+/// all that is needed to see that a combination is worth nothing.
+Marginal marginal_of(const std::vector<const double*>& columns, const std::vector<double>& y, const std::vector<double>& sigma,
+                     const std::vector<PointKind>& kind, const std::vector<double>& prior_max, bool exact);
 
 /// The fit of michi2 v05: Levenberg-Marquardt (cminpack lmdif1) over all the
 /// coefficients, negative ones clamped to 0 inside the residual, the norm
@@ -269,6 +340,10 @@ public:
     /// those that v05 applies when it builds its pool (a condition on a norm is
     /// left to the fit there, where it does nothing).
     bool satisfied(bool pool_only = false) const;
+    /// True when every condition on a norm holds for the state: those v05
+    /// does not apply when it builds its pool. The norms of the state are the
+    /// coefficients to look at.
+    bool norms_satisfied() const;
     /// Whether an index assignment assigns the index of library `lib`.
     bool assigns_index(size_t lib) const;
     /// Evaluate the norm assignments in order: `norm` holds the coefficients on
@@ -285,17 +360,34 @@ private:
 };
 
 /// Put a template combination into the state: the indices, then the index
-/// assignments, then the parameters. False when the combination contradicts an
-/// index assignment or fails a condition.
+/// assignments, then the parameters (those of the templates given). False
+/// when the combination contradicts an index assignment: a library with an
+/// index assignment has to have the template the assignment gives, cut
+/// towards zero as v05 does. No condition is looked at here.
+bool load_state(ConstraintSet& constraints, const std::vector<Library>& libraries, const std::vector<long>& indices);
+
+/// load_state, and then whether every condition holds -- with the norms of
+/// the state as they are (0 as a rule, a condition on a norm is not much to
+/// look at before a fit).
 bool set_state(ConstraintSet& constraints, const std::vector<Library>& libraries, const std::vector<long>& indices);
+
+/// What adopt() came to.
+enum class Adopted {
+    Adopted,  // the combination is in the pool
+    Failed,   // a condition that v05 applies here does not hold
+    Outside,  // an index assignment gives a template outside its library
+};
 
 /// v05 when it builds its pool of template combinations: the index
 /// assignments overwrite the indices of the libraries they assign -- `indices`
 /// of those libraries is whatever it was, and is replaced by the assigned
 /// index, truncated towards zero as v05 does; the other libraries must have
-/// their index in `indices`. The parameters of the templates are loaded. False
-/// when a condition that v05 applies here does not hold. An assigned index
-/// outside its library is an error: v05 would read past its templates.
+/// their index in `indices`. The parameters of the templates are loaded. An
+/// assigned index outside its library is Outside: v05 would read past its
+/// templates.
+Adopted adopt(ConstraintSet& constraints, const std::vector<Library>& libraries, std::vector<long>& indices);
+
+/// adopt(), with Outside an error.
 bool adopt_state(ConstraintSet& constraints, const std::vector<Library>& libraries, std::vector<long>& indices);
 
 // ---------------------------------------------------------------------------

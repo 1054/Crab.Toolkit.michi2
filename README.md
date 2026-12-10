@@ -22,6 +22,31 @@ Linux glibc 2.22). The C source lives in a separate repository:
 
 ---
 
+## The new core (branch `refactor`)
+
+Besides the v05 workflow below, the `refactor` branch builds a standalone
+core:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel
+build/michi2-core run --spec run.json
+```
+
+`run` fits by a JSON run specification (the observation, one library per
+component, the constraints, the solver) and writes a run directory: the best
+fit, the posterior, posterior samples, the evidence, diagnostics. The solver
+is an exact enumeration of every template combination, Markov chain Monte
+Carlo or nested sampling, with an automatic choice by cost; the normalisation
+coefficients are either at their best-fit values or integrated out over a
+flat prior. The specification and the files are described in
+`docs/refactor/design.md` (section 3.8), and the comparison of the two ways of
+treating the coefficients on the Arp 220 and LVG demo data in
+`docs/refactor/marginal_report.md`. The Python command line of the new
+version comes with milestone M4; until then the old scripts below work as
+they are.
+
+---
+
 ## Quickstart (SED fitting)
 
 ```bash

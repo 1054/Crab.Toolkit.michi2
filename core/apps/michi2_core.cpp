@@ -17,6 +17,12 @@
 // legacy is the search of michi2 v05 and its fit, writing the table v05 wrote
 // (--out) and the .info file next to it.
 //
+//   michi2-core run --spec run.json [--threads N] [--out DIR]
+//
+// run fits by a run specification (JSON) with the solvers -- the exact
+// enumeration, Markov chain Monte Carlo, nested sampling -- and writes what it
+// found into a directory (see run.hpp).
+//
 //   michi2-core info --lib PATH
 //   michi2-core lib convert --in FILE --out FILE [--precision float64|float32]
 //   michi2-core lib check --lib PATH
@@ -26,8 +32,13 @@
 // one is; lib convert writes one in another format; lib check looks for
 // what is wrong with one.
 
+#include "legacy_table.hpp"
+
 #include "michi2/michi2.hpp"
+#include "michi2/model.hpp"
 #include "michi2/turns.hpp"
+
+#include "run.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -99,6 +110,11 @@ namespace {
         "        many threads fit the trials; it changes the time taken, not one\n"
         "        number of the output.\n"
         "\n"
+        "  michi2-core run --spec FILE [--threads N] [--out DIR]\n"
+        "    Fit by a run specification (JSON): the observation, the libraries, the\n"
+        "    constraints, the solver; what is found is written into the directory of\n"
+        "    the run. --threads and --out are those of the specification, overdone.\n"
+        "\n"
         "  michi2-core info --lib PATH\n"
         "    What the library is: its format, size, how long it took to read, its\n"
         "    channels, its parameters and their grid, the header it came with.\n"
@@ -157,21 +173,15 @@ double number(const std::string& text, const std::string& what) {
     usage(what + " needs a number, not \"" + text + "\"");
 }
 
-/// What both commands read: the observation, the libraries with their channels,
-/// the constraints.
+/// What both commands read: the observation file, the library files, and the
+/// model made of them.
 struct Problem {
     std::string obs_file;
     std::vector<std::string> lib_files;
-    Observation obs;
     bool has_redshift = false;
     double redshift = 0.0;
-    std::vector<Library> libraries;
-    std::vector<std::vector<Channel>> channels;
     std::vector<std::unique_ptr<FilterCurve>> curves;  // keeps the filter curves in being
-    std::vector<const FilterCurve*> filters;           // of every point of the observation; 0 where there is none
-    std::vector<std::string> expressions;              // the constraints as given, for the threads that fit
-    std::vector<size_t> npar;                          // parameters per library, for the same
-    std::unique_ptr<ConstraintSet> constraints;
+    std::unique_ptr<Model> model;
 };
 
 Problem read_problem(const Options& options) {
@@ -187,43 +197,13 @@ Problem read_problem(const Options& options) {
     const std::vector<std::string> expressions = many(options, "--constraint");
     const std::string filter_file = one(options, "--filter");
 
-    problem.obs = read_observation(problem.obs_file);
-    if (!filter_file.empty()) {
-        const std::vector<std::string> files = read_filter_list(filter_file, problem.obs.x.size());
-        problem.filters.assign(files.size(), nullptr);
-        for (size_t k = 0; k < files.size(); ++k) {
-            if (files[k].empty()) continue;
-            problem.curves.push_back(std::make_unique<FilterCurve>(read_filter_curve(files[k])));
-            problem.filters[k] = problem.curves.back().get();
-        }
-    }
     // v05 stretches the library to the observed frame by this factor, and the
     // constraint expressions see it as their variable z.
     const double stretch = problem.has_redshift ? 1.0 / (1.0 + problem.redshift) : 1.0;
-    problem.expressions = expressions;
-    for (const std::string& file : problem.lib_files) {
-        problem.libraries.push_back(read_library(file));
-        problem.npar.push_back(size_t(problem.libraries.back().npar));
-        problem.channels.push_back(make_channels(problem.libraries.back(), problem.obs, stretch, problem.filters));
-    }
-    if (!expressions.empty()) {
-        problem.constraints = std::make_unique<ConstraintSet>(ConstraintSet::parse(expressions, problem.libraries.size(), problem.npar));
-        problem.constraints->state().z = stretch;
-    }
+    LoadedModel loaded = read_model(problem.obs_file, problem.lib_files, stretch, filter_file, expressions);
+    problem.model = std::move(loaded.model);
+    problem.curves = std::move(loaded.curves);
     return problem;
-}
-
-/// The templates of a combination at the channels: what the fit sees.
-void columns_of(const Problem& problem, const std::vector<long>& indices, std::vector<double>& storage,
-                std::vector<const double*>& columns) {
-    const size_t n = problem.libraries.size(), m = problem.obs.x.size();
-    storage.resize(n * m);
-    columns.resize(n);
-    for (size_t j = 0; j < n; ++j) {
-        const double* y = problem.libraries[j].row(indices[j]);
-        for (size_t k = 0; k < m; ++k) storage[j * m + k] = channel_value(problem.channels[j][k], y);
-        columns[j] = storage.data() + j * m;
-    }
 }
 
 std::vector<std::string> split(const std::string& line) {
@@ -237,12 +217,15 @@ std::vector<std::string> split(const std::string& line) {
 int eval(const std::vector<std::string>& args) {
     const Options options = parse_options(args);
     const Problem problem = read_problem(options);
+    const Model& model = *problem.model;
     const std::string states_file = one(options, "--states");
     if (states_file.empty()) usage();
     const std::string out_file = one(options, "--out"), matrix_file = one(options, "--matrix");
     const std::string solver = one(options, "--solver", "nnls");
     if (solver != "nnls" && solver != "lm") usage("--solver must be nnls or lm");
-    const size_t n = problem.libraries.size(), m = problem.obs.x.size();
+    const size_t n = model.nlib(), m = model.npoints();
+    // the constraints, of this thread alone: eval is made on one thread
+    const std::unique_ptr<ConstraintSet> constraints = model.has_constraints() ? std::make_unique<ConstraintSet>(model.own_constraints()) : nullptr;
 
     std::ifstream states(states_file, std::ios::binary);
     if (!states) throw Error("cannot read " + states_file);
@@ -265,7 +248,6 @@ int eval(const std::vector<std::string>& args) {
     for (size_t j = 0; j < n; ++j) sink << " a" << j + 1;
     sink << '\n';
 
-    std::vector<double> storage;
     std::vector<const double*> columns;
     std::string line;
     long rows = 0;
@@ -280,12 +262,12 @@ int eval(const std::vector<std::string>& args) {
             } catch (const std::exception&) {
                 throw Error(states_file + ": not a template index: " + tokens[j]);
             }
-            if (indices[j] < 0 || indices[j] >= problem.libraries[j].ntpl) {
+            if (indices[j] < 0 || indices[j] >= model.libraries()[j].ntpl) {
                 throw Error(states_file + ": template index out of range: " + tokens[j]);
             }
         }
-        columns_of(problem, indices, storage, columns);
-        if (problem.constraints && !set_state(*problem.constraints, problem.libraries, indices)) {
+        model.columns(indices, columns);
+        if (constraints && !model.admitted(indices, *constraints)) {
             throw Error(states_file + ": the row contradicts a constraint: " + line);
         }
         if (matrix.is_open()) {
@@ -294,7 +276,7 @@ int eval(const std::vector<std::string>& args) {
             matrix << '\n';
             matrix << "# params";
             for (size_t j = 0; j < n; ++j) {
-                for (int k = 0; k < problem.libraries[j].npar; ++k) matrix << ' ' << problem.libraries[j].par(indices[j])[k];
+                for (int k = 0; k < model.libraries()[j].npar; ++k) matrix << ' ' << model.libraries()[j].par(indices[j])[k];
             }
             matrix << '\n';
             for (size_t i = 0; i < m; ++i) {
@@ -305,14 +287,18 @@ int eval(const std::vector<std::string>& args) {
         std::vector<double> a;
         double chi2 = 0.0;
         if (solver == "lm") {
-            const LegacySolution solution = solve_legacy_lm(columns, problem.obs.y, problem.obs.yerr, problem.constraints.get());
+            // the fit of v05: every point a detection, and nothing done with a condition on a coefficient
+            const LegacySolution solution = solve_legacy_lm(columns, model.observation().y, model.observation().yerr, constraints.get());
             a = solution.a;
             chi2 = solution.chi2;
         } else {
-            const LinearSolution solution = problem.constraints ? solve_nnls(columns, problem.obs.y, problem.obs.yerr, *problem.constraints)
-                                                                : solve_nnls(columns, problem.obs.y, problem.obs.yerr);
-            a = solution.a;
-            chi2 = solution.chi2;
+            State state;
+            // with the limits of the observation, and a condition on a coefficient looked at once the fit is made
+            if (!model.fit(indices, constraints.get(), state)) {
+                throw Error(states_file + ": the row fails a condition on a coefficient: " + line);
+            }
+            a = state.a;
+            chi2 = state.chi2;
         }
         for (const std::string& token : tokens) sink << ' ' << token;
         sink << ' ' << chi2;
@@ -324,14 +310,16 @@ int eval(const std::vector<std::string>& args) {
     return 0;
 }
 
-/// A fixed set of threads running what is given to them, in order.
+/// A fixed set of threads running what is given to them, in order. A job
+/// learns the number of its thread, so that a thread can have something of
+/// its own.
 class Workers {
 public:
     explicit Workers(size_t count) {
         for (size_t i = 0; i < count; ++i) {
-            threads_.emplace_back([this] {
+            threads_.emplace_back([this, i] {
                 for (;;) {
-                    std::function<void()> job;
+                    std::function<void(size_t)> job;
                     {
                         std::unique_lock<std::mutex> lock(mutex_);
                         ready_.wait(lock, [this] { return stopping_ || !jobs_.empty(); });
@@ -339,7 +327,7 @@ public:
                         job = std::move(jobs_.front());
                         jobs_.pop();
                     }
-                    job();
+                    job(i);
                 }
             });
         }
@@ -353,12 +341,13 @@ public:
         for (std::thread& thread : threads_) thread.join();
     }
     template <typename Job>
-    std::future<std::invoke_result_t<Job>> submit(Job job) {
-        std::packaged_task<std::invoke_result_t<Job>()> task(std::move(job));
-        std::future<std::invoke_result_t<Job>> result = task.get_future();
+    std::future<std::invoke_result_t<Job, size_t>> submit(Job job) {
+        using Result = std::invoke_result_t<Job, size_t>;
+        std::packaged_task<Result(size_t)> task(std::move(job));
+        std::future<Result> result = task.get_future();
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            jobs_.emplace([task = std::make_shared<std::packaged_task<std::invoke_result_t<Job>()>>(std::move(task))] { (*task)(); });
+            jobs_.emplace([task = std::make_shared<std::packaged_task<Result(size_t)>>(std::move(task))](size_t worker) { (*task)(worker); });
         }
         ready_.notify_one();
         return result;
@@ -366,24 +355,11 @@ public:
 
 private:
     std::vector<std::thread> threads_;
-    std::queue<std::function<void()>> jobs_;
+    std::queue<std::function<void(size_t)>> jobs_;
     std::mutex mutex_;
     std::condition_variable ready_;
     bool stopping_ = false;
 };
-
-/// The constraints as the thread that asks has them: a ConstraintSet is not
-/// for sharing, so every thread that fits compiles its own.
-ConstraintSet* constraints_of(const Problem& problem) {
-    thread_local const Problem* owner = nullptr;
-    thread_local std::unique_ptr<ConstraintSet> mine;
-    if (owner != &problem) {
-        owner = &problem;
-        mine = problem.expressions.empty() ? nullptr : std::make_unique<ConstraintSet>(ConstraintSet::parse(problem.expressions, problem.npar.size(), problem.npar));
-        if (mine) mine->state().z = problem.constraints->state().z;
-    }
-    return mine.get();
-}
 
 /// One trial: the combination and what the fit of v05 makes of it.
 struct Trial {
@@ -393,32 +369,34 @@ struct Trial {
 };
 
 /// Fit a combination on the thread calling (the trial without its solution).
-Trial fit(const Problem& problem, Trial trial) {
-    std::vector<double> storage;
+/// `constraints`, when there are any, is the set of that thread: a
+/// ConstraintSet is not for sharing.
+Trial fit(const Model& model, Trial trial, ConstraintSet* constraints) {
     std::vector<const double*> columns;
-    columns_of(problem, trial.indices, storage, columns);
-    ConstraintSet* constraints = constraints_of(problem);
+    model.columns(trial.indices, columns);
     if (constraints) {
         // The pool has seen to the conditions of v05 on indices and
         // parameters. A condition on a norm is not v05's to check anywhere,
         // so it is not checked here either.
-        set_state(*constraints, problem.libraries, trial.indices);
-        if (!constraints->satisfied(true)) throw Error("the search took a combination that fails a constraint");
+        if (!model.admitted(trial.indices, *constraints)) throw Error("the search took a combination that fails a constraint");
     }
-    trial.solution = solve_legacy_lm(columns, problem.obs.y, problem.obs.yerr, constraints);
+    trial.solution = solve_legacy_lm(columns, model.observation().y, model.observation().yerr, constraints);
     return trial;
 }
 
 int legacy(const std::vector<std::string>& args) {
     const Options options = parse_options(args);
     const Problem problem = read_problem(options);
+    const Model& model = *problem.model;
     const std::string out_file = one(options, "--out");
     if (out_file.empty()) usage();
     const double sampling = number(one(options, "--sampling", "0.8"), "--sampling");
     const uint32_t seed = uint32_t(std::stoul(one(options, "--seed", "1")));
     const size_t walkers = size_t(std::stoul(one(options, "--walkers", "1"))), threads = size_t(std::stoul(one(options, "--threads", "1")));
     if (walkers == 0 || threads == 0) usage("--walkers and --threads need a number from 1 up");
-    const size_t n = problem.libraries.size();
+    const size_t n = model.nlib();
+    // the constraints as the pool is built: on this thread
+    const std::unique_ptr<ConstraintSet> pool_constraints = model.has_constraints() ? std::make_unique<ConstraintSet>(model.own_constraints()) : nullptr;
 
     // The walkers: the first makes the pool, the others share it. Each draws
     // from a generator of its own; the first has the seed itself, so that one
@@ -427,7 +405,7 @@ int legacy(const std::vector<std::string>& args) {
     std::vector<std::unique_ptr<LegacySearch>> search;
     for (size_t walker = 0; walker < walkers; ++walker) {
         draws.push_back(std::make_unique<SeededRandom>(uint32_t(seed + 0x9E3779B9u * uint32_t(walker))));
-        search.push_back(walker == 0 ? std::make_unique<LegacySearch>(problem.libraries, problem.constraints.get(), *draws.back())
+        search.push_back(walker == 0 ? std::make_unique<LegacySearch>(model.libraries(), pool_constraints.get(), *draws.back())
                                      : std::make_unique<LegacySearch>(*search.front(), *draws.back()));
     }
     // v05 always runs one trial more than -sampling asks for
@@ -437,31 +415,17 @@ int legacy(const std::vector<std::string>& args) {
     if (!out) throw Error("cannot write " + out_file);
     std::ofstream info(out_file + ".info", std::ios::binary);
     if (!info) throw Error("cannot write " + out_file + ".info");
-    info << "OBS = " << problem.obs_file << '\n';
-    info << "NLIB = " << n << '\n';
-    for (size_t j = 0; j < n; ++j) info << "LIB" << j + 1 << " = " << problem.lib_files[j] << '\n';
-    info << "OUT = " << out_file << '\n';
-    if (problem.has_redshift) info << "REDSHIFT = " << std::to_string(problem.redshift) << '\n';
-
-    // the table of v05: the pool id, chi2, then per library the index of the
-    // first row of the template and the coefficient, then the parameters
-    out << "#" << std::setw(10) << "i0" << std::setw(15) << "chi2";
-    for (size_t j = 0; j < n; ++j) out << std::setw(10) << "i" << j + 1 << std::setw(15) << "a" << j + 1;
-    for (size_t j = 0; j < n; ++j) {
-        for (const std::string& name : problem.libraries[j].par_name) out << std::setw(15) << name;
-    }
-    out << std::endl << "#" << std::endl;
+    app::write_legacy_info(info, problem.obs_file, problem.lib_files, out_file, problem.has_redshift, problem.redshift);
+    app::write_legacy_header(out, model.libraries());
     const auto write = [&](const Trial& trial) {
-        out << std::setw(10 + 1) << trial.id << std::setw(15) << trial.solution.chi2;
-        for (size_t j = 0; j < n; ++j) {
-            out << std::setw(10) << trial.indices[j] * problem.libraries[j].nchan << std::setw(15) << trial.solution.a[j];
-        }
-        for (size_t j = 0; j < n; ++j) {
-            const double* param = problem.libraries[j].par(trial.indices[j]);
-            for (int k = 0; k < problem.libraries[j].npar; ++k) out << std::setw(15) << param[k];
-        }
-        out << std::endl;
+        app::write_legacy_row(out, model.libraries(), trial.id, trial.indices, trial.solution.a, trial.solution.chi2);
     };
+
+    // Every thread that fits has a constraint set of its own.
+    std::vector<std::unique_ptr<ConstraintSet>> fitters(threads);
+    for (std::unique_ptr<ConstraintSet>& fitter : fitters) {
+        if (model.has_constraints()) fitter = std::make_unique<ConstraintSet>(model.own_constraints());
+    }
 
     // The walkers take turns, 0, 1, ..., a walker taking its next combination
     // only once its last trial is fitted (see take_turns): the trials are
@@ -471,7 +435,9 @@ int legacy(const std::vector<std::string>& args) {
     const long rows = take_turns<Trial>(
         walkers, trials,
         [&](size_t walker, Trial& trial) { return search[walker]->next(trials, trial.id, trial.indices); },
-        [&problem, &workers](Trial trial) { return workers.submit([&problem, trial] { return fit(problem, trial); }); },
+        [&model, &workers, &fitters](Trial trial) {
+            return workers.submit([&model, &fitters, trial](size_t worker) { return fit(model, trial, fitters[worker].get()); });
+        },
         [&](size_t walker, const Trial& trial) { search[walker]->record(trial.solution.chi2); },
         [&](const Trial& trial) { write(trial); });
     if (rows == 0) throw Error("--sampling asks for no trial");
@@ -743,6 +709,7 @@ int main(int argc, char** argv) {
         if (command == "legacy") return legacy(args);
         if (command == "info") return info(args);
         if (command == "lib") return lib(args);
+        if (command == "run") return app::run_command(args);
         usage("unknown command " + command);
     } catch (const std::exception& error) {
         std::cerr << "michi2-core: " << error.what() << '\n';

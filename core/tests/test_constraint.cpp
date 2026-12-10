@@ -126,6 +126,92 @@ void test_norm_assignments() {
     // a nonlinear tie
     ConstraintSet product = ConstraintSet::parse({"LIB5_NORM = LIB3_NORM * LIB4_NORM"}, 5, {1, 2, 3, 3, 1});
     CHECK(!product.norms_are_linear(c2, k2));
+    // nonlinear in the one norm that is free: there is no pair of free norms
+    // to add up, and it is not linear all the same
+    const std::vector<Library> two_libraries = {with_parameters({{0.0}}), with_parameters({{0.0}})};
+    ConstraintSet square = ConstraintSet::parse({"LIB2_NORM = LIB1_NORM^2"}, 2, {1, 1});
+    CHECK(set_state(square, two_libraries, {0, 0}));
+    CHECK(!square.norms_are_linear(c2, k2));
+    ConstraintSet cubic = ConstraintSet::parse({"LIB2_NORM = LIB1_NORM^3 + LIB1_NORM"}, 2, {1, 1});
+    CHECK(set_state(cubic, two_libraries, {0, 0}));
+    CHECK(!cubic.norms_are_linear(c2, k2));
+    ConstraintSet affine = ConstraintSet::parse({"LIB2_NORM = 3 * LIB1_NORM + 2"}, 2, {1, 1});
+    CHECK(set_state(affine, two_libraries, {0, 0}));
+    CHECK(affine.norms_are_linear(c2, k2));
+    CHECK_CLOSE(c2[1][0], 3.0, 1e-15);
+    CHECK_CLOSE(k2[1], 2.0, 1e-15);
+    const double f[] = {1, 2}, g[] = {3, 5};
+    const std::vector<const double*> columns = {f, g};
+    CHECK_THROWS(solve_nnls(columns, {1.0, 2.0}, {1.0, 1.0}, square));
+    // linear in the one free norm at some templates and not at others: the
+    // exponent is a parameter
+    const std::vector<Library> exponent = {with_parameters({{1.0}, {2.0}}), with_parameters({{0.0}})};
+    ConstraintSet power = ConstraintSet::parse({"LIB2_NORM = LIB1_NORM^LIB1_PAR1"}, 2, {1, 1});
+    CHECK(set_state(power, exponent, {0, 0}));  // the exponent is 1: linear
+    CHECK(power.norms_are_linear(c2, k2));
+    CHECK(set_state(power, exponent, {1, 0}));  // the exponent is 2: not
+    CHECK(!power.norms_are_linear(c2, k2));
+    CHECK_THROWS(solve_nnls(columns, {1.0, 2.0}, {1.0, 1.0}, power));
+}
+
+void test_cut_and_outside() {
+    // an index assignment with a fraction in it: v05 cuts it towards zero and
+    // takes that template
+    ConstraintSet half = ConstraintSet::parse({"LIB2_INDEX = LIB1_INDEX / 2"}, 2, {1, 1});
+    const std::vector<Library> libraries = {with_parameters({{0.0}, {1.0}, {2.0}, {3.0}}), with_parameters({{0.0}, {1.0}})};
+    std::vector<long> indices = {3, -99};
+    CHECK(adopt_state(half, libraries, indices));
+    CHECK(indices == std::vector<long>({3, 1}));
+    indices = {2, -99};
+    CHECK(adopt_state(half, libraries, indices));
+    CHECK(indices == std::vector<long>({2, 1}));
+    indices = {1, -99};
+    CHECK(adopt_state(half, libraries, indices));
+    CHECK(indices == std::vector<long>({1, 0}));  // 0.5 is template 0
+    CHECK(half.state().index[1] == 0.5);
+    // in full: the combination given agrees with the assignment when it has the template the assignment is cut to
+    CHECK(set_state(half, libraries, {1, 0}));
+    CHECK(!set_state(half, libraries, {1, 1}));
+    CHECK(load_state(half, libraries, {1, 0}));
+    CHECK(!load_state(half, libraries, {2, 0}));
+    CHECK(!load_state(half, libraries, {0, 1}));
+    // load_state looks at no condition
+    ConstraintSet both = ConstraintSet::parse({"LIB2_INDEX = LIB1_INDEX / 2", "LIB1_PAR1 GT 2.5"}, 2, {1, 1});
+    CHECK(load_state(both, libraries, {0, 0}));
+    CHECK(!set_state(both, libraries, {0, 0}));
+    CHECK(set_state(both, libraries, {3, 1}));
+
+    // an assignment that points outside the library
+    ConstraintSet past = ConstraintSet::parse({"LIB2_INDEX = LIB1_INDEX"}, 2, {1, 1});
+    indices = {2, 0};
+    CHECK(adopt(past, libraries, indices) == Adopted::Outside);
+    CHECK_THROWS(adopt_state(past, libraries, indices));
+    indices = {1, 0};
+    CHECK(adopt(past, libraries, indices) == Adopted::Adopted);
+    CHECK(adopt_state(past, libraries, indices));
+    ConstraintSet negative = ConstraintSet::parse({"LIB2_INDEX = LIB1_INDEX - 1"}, 2, {1, 1});
+    indices = {0, 0};
+    CHECK(adopt(negative, libraries, indices) == Adopted::Outside);
+    // a condition v05 applies to its pool
+    ConstraintSet pool = ConstraintSet::parse({"LIB2_INDEX = LIB1_INDEX - 1", "LIB1_PAR1 GT 1.5"}, 2, {1, 1});
+    indices = {1, 0};
+    CHECK(adopt(pool, libraries, indices) == Adopted::Failed);  // PAR1 of template 1 is 1.0
+    indices = {2, 0};
+    CHECK(adopt(pool, libraries, indices) == Adopted::Adopted);
+    CHECK(adopt_state(pool, libraries, indices));
+
+    // the conditions on norms are looked at by themselves, after a fit
+    ConstraintSet norms = ConstraintSet::parse({"LIB1_NORM GT 0.5", "LIB1_PAR1 LT 2.5"}, 2, {1, 1});
+    CHECK(set_state(norms, libraries, {0, 0}) == false);  // the norms are 0 here
+    CHECK(load_state(norms, libraries, {0, 0}));
+    CHECK(norms.satisfied(true));      // the pool does not look at norms
+    CHECK(!norms.satisfied());         // with norms of 0 the condition on them fails
+    CHECK(!norms.norms_satisfied());
+    norms.state().norm = {0.7, 0.0};
+    CHECK(norms.norms_satisfied());
+    CHECK(norms.satisfied());
+    norms.state().norm = {0.3, 0.0};
+    CHECK(!norms.norms_satisfied());
 }
 
 void test_least_squares_with_a_tied_norm() {
@@ -211,6 +297,7 @@ static void run_tests() {
     test_parsing();
     test_state();
     test_norm_assignments();
+    test_cut_and_outside();
     test_least_squares_with_a_tied_norm();
     test_legacy_fit();
 }

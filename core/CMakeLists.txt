@@ -53,7 +53,7 @@ mark_as_advanced(CFITSIO_INCLUDE_DIR CFITSIO_LIBRARY HDF5_INCLUDE_DIR HDF5_LIBRA
 # ---------------------------------------------------------------- the library
 add_library(michi2_core STATIC
     src/library.cpp src/library_fits.cpp src/library_hdf5.cpp
-    src/channels.cpp src/linear.cpp src/constraint.cpp src/legacy.cpp src/search.cpp)
+    src/channels.cpp src/linear.cpp src/constraint.cpp src/legacy.cpp src/search.cpp src/model.cpp src/enumerate.cpp src/diagnostics.cpp src/mcmc.cpp src/nested.cpp src/gaussian.cpp)
 target_include_directories(michi2_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/third_party/exprtk)
 target_link_libraries(michi2_core PUBLIC cminpack)
@@ -82,14 +82,16 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 # ---------------------------------------------------------------- the program
-add_executable(michi2-core apps/michi2_core.cpp)
+add_executable(michi2-core apps/michi2_core.cpp apps/run.cpp)
 target_link_libraries(michi2-core PRIVATE michi2_core)
+# nlohmann/json, for the run specification and the files of a run: the program's alone
+target_include_directories(michi2-core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 set_target_properties(michi2-core PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 install(TARGETS michi2-core RUNTIME DESTINATION bin)
 
 # ---------------------------------------------------------------- the tests
 if(MICHI2_BUILD_TESTS)
-    foreach(test IN ITEMS test_library test_fits test_hdf5 test_channels test_linear test_constraint test_search test_turns)
+    foreach(test IN ITEMS test_library test_fits test_hdf5 test_channels test_linear test_limits test_constraint test_search test_turns test_model test_random test_enumerate test_diagnostics test_mcmc test_nested test_gaussian test_marginal)
         add_executable(${test} tests/${test}.cpp)
         target_link_libraries(${test} PRIVATE michi2_core)
         if(MICHI2_HAVE_FITS)

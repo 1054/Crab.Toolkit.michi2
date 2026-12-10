@@ -85,7 +85,7 @@ def test_the_toy_in_every_format(tmp_path):
     assert library.par_name == ['T_{kin}', 'Name_{species}', 'flag']
     assert library.par_unit == ['K', '', '']  # "---" is no unit
     assert library.column_name == ['nu', 'flux', 'T_kin', 'name', 'flag']
-    assert library.column_unit == ['GHz', 'Jy', 'K', '---']
+    assert library.column_unit == ['GHz', 'Jy', 'K', '---', '']  # a unit for every column; the last has none
     assert library.header_lines[7] == '' and library.header['NPAR3'] == '1' and len(library.header) == 14
     assert [row[1] for row in library.param_text] == ['CO', 'CI']
     np.testing.assert_array_equal(library.params[:, 0], [1.5, 2.5])
@@ -371,3 +371,30 @@ def test_v05_reads_the_ascii_written_again(v05, core_build, lvg_dir):
     assert_printed_equal(rows[:, 1], frozen[:, 1])
     assert_printed_equal(rows[:, 3], frozen[:, 3], slack=1e-6)
     np.testing.assert_array_equal(rows[:, 4:], frozen[:, 4:])
+
+
+def test_a_unit_is_the_unit_of_the_name_it_stands_under(tmp_path):
+    """The line of units of the DL07 libraries has nothing under the names that have no unit. A unit is the unit of the name it stands under -- not of the next name in turn --; a name with nothing under it has none. The same in the core."""
+    path = tmp_path / 'units.SED'
+    path.write_text(
+        '# NVAR = 2\n'
+        '# NVAR1 = 2 # NVAR2 = 1 # NPAR = 3\n'
+        '# TPAR1 = Umin\n'
+        '# TPAR2 = lgL\n'
+        '# TPAR3 = f\n'
+        '# NPAR1 = 1 # NPAR2 = 1 # NPAR3 = 1\n'
+        '# CPAR1 = 3 # CPAR2 = 4 # CPAR3 = 5\n'
+        '#        lambda     flux      Umin        lgL        f\n'
+        '#        [um]       [mJy]                 [mJy*GHz]\n'
+        '  1.000000e+00  2.000000e+00  5.000000e-01  1.500000e+00  1.000000e-01\n'
+        '  2.000000e+00  3.000000e+00  5.000000e-01  1.500000e+00  1.000000e-01\n')
+    library = lib.read_library(path)
+    assert library.column_name == ['lambda', 'flux', 'Umin', 'lgL', 'f']
+    assert library.column_unit == ['[um]', '[mJy]', '', '[mJy*GHz]', '']
+    assert library.par_unit == ['', 'mJy*GHz', '']
+    # a unit in a gap, under no name, is the unit of the name next to it
+    lines = path.read_text().splitlines()
+    lines[-3] = '#        [um]       [mJy]             [K]             '
+    path.write_text(''.join(line + '\n' for line in lines))
+    library = lib.read_library(path)
+    assert library.column_unit == ['[um]', '[mJy]', '', '[K]', '']  # nearer to lgL (3 off) than to Umin (9 off)

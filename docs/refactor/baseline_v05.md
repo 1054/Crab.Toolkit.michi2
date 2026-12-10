@@ -106,6 +106,8 @@
 
 2026-12-10（M2 完成时，库的三种格式）：`pytest` 31 个测试全部通过，约 5.4 分钟；`pytest -m "not slow"` 24 个测试通过，约 62 秒。CI 的两个作业各装上 CFITSIO 和 HDF5（Ubuntu 的 `libcfitsio-dev`、`libhdf5-dev`，macOS 的 brew 包），Python 另装 h5py，所以 FITS 和 HDF5 的测试在 CI 上也跑；CI 里设了 `MICHI2_REQUIRE_FORMATS=1`，缺依赖时这些测试算失败而不算跳过，所以绿灯就说明真的测了。
 
+2026-12-11（M3 完成时，求解器）：`pytest` 45 个测试全部通过，约 6.0 分钟；`pytest -m "not slow"` 38 个测试通过，约 93 秒。CTest 17 个（M3 新增 test_limits、test_model、test_random、test_enumerate、test_diagnostics、test_mcmc、test_nested、test_gaussian、test_marginal）。新核心在基准数据上的耗时（macOS，arm64）：LVG 演示（5576 个模板）精确枚举 0.15 秒，剖面最优 χ² 52.3793，与 v05 的相同；Arp 220 的标准配置（427 680 个组合）12 线程 1.0 秒、单线程 4.9 秒，最优 χ² 587.4495 在 (8, 2, 22, 22, 2)，而 v05 那次 600 次取点的最好是 1841.25。系数边缘化时 Arp 220 全程 3.4 秒（只有 17 个组合要积分）。对照报告在 `marginal_report.md`。
+
 ## 7. 怎样重现
 
 ```bash

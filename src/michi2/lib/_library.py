@@ -166,24 +166,72 @@ def header_pairs(lines):
 _KEYS = ('CVAR', 'CPAR', 'NPAR', 'NVAR', 'TPAR', 'TVAR')
 
 
+def _placed_words(line):
+    """The words of a line, with the place each one starts at."""
+    words = []
+    at, size = 0, len(line)
+    while at < size:
+        while at < size and line[at].isspace():
+            at += 1
+        start = at
+        while at < size and not line[at].isspace():
+            at += 1
+        if at > start:
+            words.append((start, line[start:at]))
+    return words
+
+
+def _units_under(names, units):
+    """The units of the columns by where they stand under their names: a unit
+    is the unit of the name it is most under, and -- when it is under none, in
+    a gap -- of the name next to it; a name with no unit by it has none. A
+    line of units with a word for every name is taken word by word, wherever
+    the words stand."""
+    out = [''] * len(names)
+    if not names:
+        return out
+    if len(units) == len(names):
+        return [word for _, word in units]
+    for at, word in units:
+        end = at + len(word)
+        under, overlap, distance = None, 0, None  # the name it goes with, how much of it is under it (less than none: in a gap), and how far
+        for c, (name_at, name) in enumerate(names):
+            name_end = name_at + len(name)
+            common = min(end, name_end) - max(at, name_at)
+            far = name_at - at if at < name_at else at - name_end + 1
+            # under a name: the one it is most under; under none: the one that comes nearest, then the nearest
+            most = common > 0 and common > overlap
+            nearest = overlap <= 0 and (common > overlap or (common == overlap and (distance is None or far < distance)))
+            if under is None or most or nearest:
+                under, overlap, distance = c, common, far
+        if not out[under]:
+            out[under] = word
+    return out
+
+
 def column_words(lines):
     """The names and the units of the columns as the ASCII format has them:
     the words of the last two header lines that have any. None when there are
     not two such lines.
 
+    A unit is the unit of the name it stands under (a library has lines of
+    units with nothing under the names that have none); a line of units with
+    a word for every name is taken word by word.
+
     In the libraries of michi2 v05 the last line of the header but one names
     the columns and the last gives their units. A library without a line of
     units ends with the line that names them, after a line that says a key of
-    the header ("CPAR16 = 18"): then the names are in the last line, and
-    there are no units.
+    the header ("CPAR16 = 18"): then the names are in the last line, and there
+    are no units.
     """
-    word_lines = [line.split() for line in lines if line.split()]
+    word_lines = [_placed_words(line) for line in lines if line.split()]
     if len(word_lines) < 2:
         return None
-    names, units = word_lines[-2], word_lines[-1]
-    before = word_lines[-2]
+    names = [word for _, word in word_lines[-2]]
+    units = _units_under(word_lines[-2], word_lines[-1])
+    before = names
     if len(before) >= 2 and before[1] == '=' and len(before[0]) > 2 and before[0][:4] in _KEYS:
-        names, units = word_lines[-1], []
+        names, units = [word for _, word in word_lines[-1]], []
     return names, units
 
 

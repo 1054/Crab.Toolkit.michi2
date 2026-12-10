@@ -147,7 +147,7 @@ void test_the_toy_library() {
     CHECK(lib.par_name == std::vector<std::string>({"T_{kin}", "Name_{species}", "flag"}));
     CHECK(lib.par_unit == std::vector<std::string>({"K", "", ""}));  // "---" is no unit
     CHECK(lib.column_name == std::vector<std::string>({"nu", "flux", "T_kin", "name", "flag"}));
-    CHECK(lib.column_unit == std::vector<std::string>({"GHz", "Jy", "K", "---"}));
+    CHECK(lib.column_unit == std::vector<std::string>({"GHz", "Jy", "K", "---", ""}));  // a unit for every column; the last has none
 }
 
 void test_writing_the_ascii_format() {
@@ -234,10 +234,79 @@ void test_a_header_that_does_not_fit_is_refused() {
     CHECK_THROWS(written(sizes));
 }
 
+// ---- points that are limits or are ignored
+
+void test_upper_limits_and_ignored_points() {
+    // a header line says which column holds what a point is; the words are short or long
+    const std::string text =
+        "# wave flux error band flag\n"
+        "# flag column 5\n"
+        "1 10 1 B1 d\n"
+        "2 4 0.5 B2 UPPER\n"
+        "3 7 1 B3 Ignore\n"
+        "4 <3 0.2 B4 limit\n";
+    std::istringstream stream(text);
+    const Observation obs = read_observation(stream, "memory");
+    CHECK(obs.x == std::vector<double>({1.0, 2.0, 3.0, 4.0}));
+    CHECK(obs.y == std::vector<double>({10.0, 4.0, 7.0, 3.0}));
+    CHECK(obs.yerr == std::vector<double>({1.0, 0.5, 1.0, 0.2}));
+    CHECK(obs.kind == std::vector<PointKind>({PointKind::Detection, PointKind::UpperLimit, PointKind::Ignored, PointKind::UpperLimit}));
+    // without that line the fourth column is whatever it is (a band, a molecule): every point a detection
+    std::istringstream plain("# x y err Molecule\n101001000 88458.2 2836.2 CO10\n102001000 159101.6 14105.0 CI10\n");
+    const Observation old = read_observation(plain, "memory");
+    CHECK(old.kind == std::vector<PointKind>({PointKind::Detection, PointKind::Detection}));
+    // and "<limit" says it without any flag column
+    std::istringstream smaller("# x y err\n1 <2.5 0.4\n2 3 0.1\n");
+    CHECK(read_observation(smaller, "memory").kind == std::vector<PointKind>({PointKind::UpperLimit, PointKind::Detection}));
+    // what is refused
+    const auto refused = [](const std::string& text) {
+        std::istringstream stream(text);
+        CHECK_THROWS(read_observation(stream, "memory"));
+    };
+    refused("# flag column 3\n1 10 1 d\n");                    // a column before the error
+    refused("# flag column x\n1 10 1 b d\n");                 // not a number
+    refused("# flag column 5\n1 10 1 B1\n");                  // nothing in the flag column
+    refused("# flag column 5\n1 10 1 B1 maybe\n");            // not a flag
+    refused("# flag column 5\n1 <10 1 B1 d\n");               // written as a limit, called a detection
+    refused("# x y err\n1 10 0\n");                           // an error that is not positive
+}
+
+void test_a_unit_is_the_unit_of_the_name_it_stands_under() {
+    // The line of units of the DL07 libraries has nothing under the names that have no unit.
+    const char* text =
+        "# NVAR = 2\n"
+        "# NVAR1 = 2 # NVAR2 = 1 # NPAR = 3\n"
+        "# TPAR1 = Umin\n"
+        "# TPAR2 = lgL\n"
+        "# TPAR3 = f\n"
+        "# NPAR1 = 1 # NPAR2 = 1 # NPAR3 = 1\n"
+        "# CPAR1 = 3 # CPAR2 = 4 # CPAR3 = 5\n"
+        "#        lambda     flux      Umin        lgL        f\n"
+        "#        [um]       [mJy]                 [mJy*GHz]\n"
+        "  1.000000e+00  2.000000e+00  5.000000e-01  1.500000e+00  1.000000e-01\n"
+        "  2.000000e+00  3.000000e+00  5.000000e-01  1.500000e+00  1.000000e-01\n";
+    std::istringstream stream(text);
+    const Library lib = read_ascii_library(stream, "units");
+    CHECK(lib.column_name == std::vector<std::string>({"lambda", "flux", "Umin", "lgL", "f"}));
+    CHECK(lib.column_unit == std::vector<std::string>({"[um]", "[mJy]", "", "[mJy*GHz]", ""}));
+    CHECK(lib.par_unit == std::vector<std::string>({"", "mJy*GHz", ""}));
+
+    // a unit in a gap, under no name, is the unit of the name next to it
+    std::string gap = text;
+    const std::string under = "#        [um]       [mJy]                 [mJy*GHz]\n";
+    const std::string between = "#        [um]       [mJy]             [K]             \n";
+    gap.replace(gap.find(under), under.size(), between);
+    std::istringstream apart(gap);
+    const Library nearest = read_ascii_library(apart, "units");
+    CHECK(nearest.column_unit == std::vector<std::string>({"[um]", "[mJy]", "", "[K]", ""}));  // nearer to lgL (3 off) than to Umin (9 off)
+}
+
 }  // namespace
 
 static void run_tests() {
+    test_upper_limits_and_ignored_points();
     test_header_data_and_parameters();
+    test_a_unit_is_the_unit_of_the_name_it_stands_under();
     test_bad_files_are_refused();
     test_one_template_grid();
     test_the_toy_library();

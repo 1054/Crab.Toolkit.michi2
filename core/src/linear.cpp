@@ -1,4 +1,5 @@
 #include "michi2/michi2.hpp"
+#include "michi2/gaussian.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -91,7 +92,74 @@ std::vector<double> gram_schmidt(const Problem& p, const std::vector<int>& set, 
     return s;
 }
 
+/// The Cholesky factor of a symmetric positive matrix (row by row), false when it is not positive.
+bool cholesky(const std::vector<double>& a, size_t n, std::vector<double>& l) {
+    l.assign(n * n, 0.0);
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = 0; j <= i; ++j) {
+            double sum = a[i * n + j];
+            for (size_t k = 0; k < j; ++k) sum -= l[i * n + k] * l[j * n + k];
+            if (i == j) {
+                if (!(sum > 0.0)) return false;
+                l[i * n + i] = std::sqrt(sum);
+            } else {
+                l[i * n + j] = sum / l[j * n + j];
+            }
+        }
+    }
+    return true;
+}
+
+/// The least squares over some of the points only.
+LinearSolution nnls_over(const std::vector<const double*>& columns, const std::vector<double>& y,
+                         const std::vector<double>& sigma, const std::vector<size_t>& rows) {
+    const size_t n = columns.size(), m = rows.size();
+    std::vector<double> storage(n * m, 0.0);
+    std::vector<const double*> part(n);
+    std::vector<double> part_y(m), part_sigma(m);
+    for (size_t j = 0; j < n; ++j) {
+        for (size_t k = 0; k < m; ++k) storage[j * m + k] = columns[j][rows[k]];
+        part[j] = storage.data() + j * m;
+    }
+    for (size_t k = 0; k < m; ++k) {
+        part_y[k] = y[rows[k]];
+        part_sigma[k] = sigma[rows[k]];
+    }
+    return solve_nnls(part, part_y, part_sigma);
+}
+
+/// The fit with upper limits by trying every subset of the limits as paid
+/// for: the lowest point of the chi2 is the solution for one of the subsets,
+/// so the lowest of them is it. For the rare case the loop in solve_nnls
+/// does not settle.
+LinearSolution limits_by_trying(const std::vector<const double*>& columns, const std::vector<double>& y,
+                                const std::vector<double>& sigma, const std::vector<PointKind>& kind,
+                                const std::vector<size_t>& limits, const std::vector<size_t>& fixed) {
+    LinearSolution best;
+    best.chi2 = INFINITY;
+    const size_t count = limits.size();
+    for (size_t mask = 0; mask < (size_t(1) << count); ++mask) {
+        std::vector<size_t> rows = fixed;
+        for (size_t k = 0; k < count; ++k) {
+            if (mask & (size_t(1) << k)) rows.push_back(limits[k]);
+        }
+        LinearSolution trial = nnls_over(columns, y, sigma, rows);
+        trial.chi2 = chi2_of(columns, trial.a, y, sigma, kind);
+        if (trial.chi2 < best.chi2) best = trial;
+    }
+    return best;
+}
+
 }  // namespace
+
+std::vector<double> model_of(const std::vector<const double*>& columns, const std::vector<double>& a, size_t points) {
+    if (columns.size() != a.size()) throw Error("model_of: inconsistent lengths");
+    std::vector<double> model(points, 0.0);
+    for (size_t j = 0; j < columns.size(); ++j) {
+        for (size_t i = 0; i < points; ++i) model[i] += a[j] * columns[j][i];
+    }
+    return model;
+}
 
 double chi2_of(const std::vector<const double*>& columns, const std::vector<double>& a,
                const std::vector<double>& y, const std::vector<double>& sigma) {
@@ -116,6 +184,195 @@ LinearSolution solve_ls(const std::vector<const double*>& columns, const std::ve
     solution.a = gram_schmidt(p, set, dependent);
     solution.chi2 = chi2_of(columns, solution.a, y, sigma);
     return solution;
+}
+
+double chi2_of(const std::vector<const double*>& columns, const std::vector<double>& a,
+               const std::vector<double>& y, const std::vector<double>& sigma, const std::vector<PointKind>& kind) {
+    if (kind.empty()) return chi2_of(columns, a, y, sigma);
+    if (kind.size() != y.size()) throw Error("chi2_of: y and kind differ in length");
+    const std::vector<double> model = model_of(columns, a, y.size());
+    double chi2 = 0.0;
+    for (size_t i = 0; i < y.size(); ++i) {
+        if (kind[i] == PointKind::Ignored) continue;
+        const double above = (model[i] - y[i]) / sigma[i];
+        // a limit costs nothing below it; a detection is the same with the sign of the residual kept
+        const double r = kind[i] == PointKind::UpperLimit ? std::max(0.0, above) : (y[i] - model[i]) / sigma[i];
+        chi2 += r * r;
+    }
+    return chi2;
+}
+
+LinearSolution solve_nnls(const std::vector<const double*>& columns, const std::vector<double>& y,
+                          const std::vector<double>& sigma, const std::vector<PointKind>& kind) {
+    const size_t m = y.size();
+    if (columns.empty()) throw Error("solve_nnls: no columns");
+    if (!kind.empty() && kind.size() != m) throw Error("solve_nnls: y and kind differ in length");
+    const auto is = [&](size_t i, PointKind what) { return kind.size() == m && kind[i] == what; };
+    std::vector<size_t> limits, fixed;  // the upper limits, and the detections
+    for (size_t i = 0; i < m; ++i) {
+        if (is(i, PointKind::Ignored)) continue;
+        if (is(i, PointKind::UpperLimit)) limits.push_back(i);
+        else fixed.push_back(i);
+    }
+    std::vector<char> pinned(m, 0);  // the limits paid for: treated as a target at the limit
+    const auto fit = [&]() {
+        std::vector<size_t> rows = fixed;
+        for (size_t k : limits) {
+            if (pinned[k]) rows.push_back(k);
+        }
+        return nnls_over(columns, y, sigma, rows);
+    };
+    if (limits.empty()) return fit();
+    // A limit is paid for when the model is above it, and nothing below. The
+    // chi2 is the least squares of the detections and of the limits paid for,
+    // as long as the model is above the limits paid for and below the others;
+    // so the set of limits paid for is changed until its own solution fits
+    // that: a limit the model is above is paid for, one paid for that the
+    // model is below is not.
+    for (size_t iteration = 0; iteration < 4 * limits.size() + 8; ++iteration) {
+        LinearSolution solution = fit();
+        size_t add = m, drop = m;
+        double most_above = 0.0, most_below = 0.0;
+        for (size_t k : limits) {
+            double model = 0.0, scale = std::fabs(y[k]);
+            for (size_t j = 0; j < columns.size(); ++j) {
+                model += solution.a[j] * columns[j][k];
+                scale += std::fabs(solution.a[j] * columns[j][k]);
+            }
+            const double noise = 1e-12 * scale;  // what the rounding of the model amounts to
+            const double above = (model - y[k]) / sigma[k];
+            if (!pinned[k] && model - y[k] > noise && above > most_above) {
+                add = k;
+                most_above = above;
+            }
+            if (pinned[k] && y[k] - model > noise && -above > most_below) {
+                drop = k;
+                most_below = -above;
+            }
+        }
+        if (add == m && drop == m) {
+            solution.chi2 = chi2_of(columns, solution.a, y, sigma, kind);
+            return solution;
+        }
+        if (add != m) pinned[add] = 1;
+        else pinned[drop] = 0;
+    }
+    // not settled: too many limits to try them all
+    if (limits.size() > 16) throw Error("solve_nnls: the fit with upper limits did not settle");
+    return limits_by_trying(columns, y, sigma, kind, limits, fixed);
+}
+
+Marginal marginal_of(const std::vector<const double*>& columns, const std::vector<double>& y, const std::vector<double>& sigma,
+                     const std::vector<PointKind>& kind, const std::vector<double>& prior_max, bool exact) {
+    const size_t n = columns.size(), m = y.size();
+    if (n == 0) throw Error("marginal_of: no columns");
+    if (columns.size() != prior_max.size()) throw Error("marginal_of: an upper limit of the prior for every column is needed");
+    if (y.size() != sigma.size() || (!kind.empty() && kind.size() != m)) throw Error("marginal_of: y, sigma and kind differ in length");
+    for (size_t j = 0; j < n; ++j) {
+        if (!(prior_max[j] > 0.0)) throw Error("marginal_of: the upper limit of the prior of every coefficient is above 0");
+    }
+    Marginal out;
+    // The normal equations of the unconstrained fit, A a = g, over the points that count.
+    std::vector<double> a(n * n, 0.0), g(n, 0.0), f(n, 0.0);
+    for (size_t i = 0; i < m; ++i) {
+        if (!kind.empty() && kind[i] == PointKind::Ignored) continue;
+        if (!kind.empty() && kind[i] == PointKind::UpperLimit) {
+            throw Error("marginal_of: the coefficients cannot be integrated out with an upper limit among the points (the likelihood is not Gaussian in them)");
+        }
+        if (!(sigma[i] > 0.0)) throw Error("marginal_of: every error must be positive");
+        const double w = 1.0 / sigma[i];
+        for (size_t j = 0; j < n; ++j) f[j] = columns[j][i] * w;
+        const double b = y[i] * w;
+        for (size_t j = 0; j < n; ++j) {
+            for (size_t k = 0; k <= j; ++k) a[j * n + k] += f[j] * f[k];
+            g[j] += f[j] * b;
+        }
+    }
+    // A column that is a combination of the others -- as solve_nnls sees it, within 1e-12 of its length -- leaves a direction the
+    // data do not constrain: the integral over it is the prior's volume, not a Gaussian's, and nothing is had here.
+    std::vector<double> l;
+    if (!cholesky(a, n, l)) {
+        out.degenerate = true;
+        return out;
+    }
+    for (size_t j = 0; j < n; ++j) {
+        if (!(l[j * n + j] > 1e-12 * std::sqrt(a[j * n + j]))) {
+            out.degenerate = true;
+            return out;
+        }
+    }
+    // the unconstrained least squares, and its chi2 from the residuals (not from a difference of squares)
+    std::vector<double> c(n, 0.0), at(n, 0.0);
+    for (size_t i = 0; i < n; ++i) {
+        double sum = g[i];
+        for (size_t k = 0; k < i; ++k) sum -= l[i * n + k] * c[k];
+        c[i] = sum / l[i * n + i];
+    }
+    for (size_t i = n; i-- > 0;) {
+        double sum = c[i];
+        for (size_t k = i + 1; k < n; ++k) sum -= l[k * n + i] * at[k];
+        at[i] = sum / l[i * n + i];
+    }
+    double chi2 = 0.0;
+    for (size_t i = 0; i < m; ++i) {
+        if (!kind.empty() && kind[i] == PointKind::Ignored) continue;
+        double residual = y[i];
+        for (size_t j = 0; j < n; ++j) residual -= at[j] * columns[j][i];
+        residual /= sigma[i];
+        chi2 += residual * residual;
+    }
+    if (!std::isfinite(chi2)) {
+        out.degenerate = true;  // the library has values in it that are not numbers
+        return out;
+    }
+    // the covariance, (L L^T)^-1 = M^T M with M = L^-1: its square roots on the diagonal are the errors of the coefficients, and
+    // itself over those is their correlation -- from the columns of M, each by its own length, so that it comes out positive
+    std::vector<double> inverse(n * n, 0.0), unit(n * n, 0.0), sigma_of(n, 0.0);
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = 0; j <= i; ++j) {
+            double sum = i == j ? 1.0 : 0.0;
+            for (size_t k = j; k < i; ++k) sum -= l[i * n + k] * inverse[k * n + j];
+            inverse[i * n + j] = sum / l[i * n + i];
+        }
+    }
+    for (size_t j = 0; j < n; ++j) {
+        double square = 0.0;
+        for (size_t i = j; i < n; ++i) square += inverse[i * n + j] * inverse[i * n + j];
+        sigma_of[j] = std::sqrt(square);
+        for (size_t i = j; i < n; ++i) unit[i * n + j] = inverse[i * n + j] / sigma_of[j];
+    }
+    std::vector<double> correlation(n * n, 0.0);
+    for (size_t c0 = 0; c0 < n; ++c0) {
+        for (size_t c1 = 0; c1 <= c0; ++c1) {
+            double sum = 0.0;
+            for (size_t i = c0; i < n; ++i) sum += unit[i * n + c0] * unit[i * n + c1];
+            correlation[c0 * n + c1] = correlation[c1 * n + c0] = sum;
+        }
+    }
+    // standardised: every coefficient by its error, from its least squares value
+    std::vector<double> mean(n, 0.0), upper(n, 0.0);
+    double log_gaussian = -0.5 * chi2 + 0.5 * double(n) * std::log(6.283185307179586);
+    const double doubt = 1e-6;
+    for (size_t j = 0; j < n; ++j) {
+        mean[j] = at[j] / sigma_of[j];
+        upper[j] = prior_max[j] / sigma_of[j];  // the upper end of the prior, in units of the error
+        log_gaussian -= std::log(l[j * n + j]) + std::log(prior_max[j]);
+        out.in_doubt += normal_below(-mean[j]) > 0.5 * doubt || normal_below(mean[j] - upper[j]) > 0.5 * doubt ? 1u : 0u;
+    }
+    // the bound: the Gaussian whole, times the least chance that one coefficient is within its bounds (all of them are, less often than that)
+    double least = 1.0;
+    for (size_t j = 0; j < n; ++j) {
+        const double chance = normal_below(mean[j]) - normal_below(mean[j] - upper[j]);
+        least = std::min(least, chance);
+    }
+    out.log_bound = least > 0.0 ? log_gaussian + std::log(least) : -INFINITY;
+    if (!exact) return out;
+    // exactly: the chance that all of them are within their bounds, for normal variables with these means and this correlation
+    const Orthant box = box_probability(mean, correlation, upper, doubt);
+    out.in_doubt = box.in_doubt;
+    out.method = box.method;
+    out.log_weight = box.probability > 0.0 ? log_gaussian + std::log(box.probability) : -INFINITY;
+    return out;
 }
 
 LinearSolution solve_nnls(const std::vector<const double*>& columns, const std::vector<double>& y,

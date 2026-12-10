@@ -472,3 +472,102 @@ def test_the_filter_list_of_the_standard_flow_never_applied(core_build, tmp_path
     shutil.copy(listing, tmp_path / 'filter.list')
     with pytest.raises(RuntimeError, match='59 rows for 88 points'):
         run_legacy(core_build, tmp_path, [library], 'obs.in', 1, 'fit.out', filter_list='filter.list')
+
+
+def test_upper_limits_in_the_fit(core_build, tmp_path):
+    """A point of the observation can be an upper limit -- written "<limit", or
+    said so by a flag column named in a "# flag column N" line -- or one to
+    leave out. The default solver pays nothing for a limit while the model is
+    at or below it, and ((model - limit) / error)^2 above it; it is checked
+    here against trying every set of limits with scipy. The fit of v05
+    (--solver lm, and the legacy command) knows no upper limit: it takes the
+    limit for a measurement."""
+    import itertools
+    from scipy.optimize import lsq_linear
+    x = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    flat, falling = np.ones(6), 7.0 - x
+    library_a, library_b = tmp_path / 'flat.dat', tmp_path / 'falling.dat'
+    write_ascii_library(library_a, x, [flat])
+    write_ascii_library(library_b, x, [falling])
+    write_text(tmp_path / 'obs.in', [
+        '# flag column 5',
+        '# wavelength_um  flux_mJy  error_mJy  band  flag',
+        '1  10.0  1.0  A  d',
+        '2  6.0  0.5  B  u',
+        '3  7.0  1.0  C  detection',
+        '4  1.0  0.2  D  i',
+        '5  <3.0  1.0  E  upper',
+        '6  12.0  -1.0  F  ignored',
+    ])
+    columns = np.array([flat, falling]).T
+
+    def same_as_scipy(row, fitted, slack):
+        """The chi2 and the coefficients of a row of eval are those scipy found (a
+        coefficient can be 0, which assert_printed_equal cannot look at)."""
+        values = np.append(fitted.fun @ fitted.fun, fitted.x)
+        np.testing.assert_allclose(row[2:], values, rtol=slack, atol=slack * np.max(np.abs(values)))
+
+    def lowest(y, sigma, limits, ignored):
+        """The lowest chi2 there is and its coefficients: every set of limits
+        taken for detections in turn, each fit by scipy, and the true chi2 of each."""
+        def chi2(a):
+            model = columns @ a
+            total = sum(((y[i] - model[i]) / sigma[i]) ** 2 for i in range(6) if i not in limits and i not in ignored)
+            for i, limit in limits.items():
+                if model[i] > limit:
+                    total += ((model[i] - limit) / sigma[i]) ** 2
+            return total
+
+        best, counted = None, [i for i in range(6) if i not in limits and i not in ignored]
+        for count in range(len(limits) + 1):
+            for pinned in itertools.combinations(limits, count):
+                rows = counted + list(pinned)
+                fitted = lsq_linear(columns[rows] / sigma[rows, None], y[rows] / sigma[rows], bounds=(0, np.inf), method='bvls', tol=1e-14)
+                if best is None or chi2(fitted.x) < best[0]:
+                    best = (chi2(fitted.x), fitted.x)
+        return best
+
+    y = np.array([10.0, 6.0, 7.0, 1.0, 3.0, 12.0])
+    sigma = np.array([1.0, 0.5, 1.0, 0.2, 1.0, -1.0])  # the error of an ignored point is not looked at
+    best = lowest(y, sigma, {1: 6.0, 4: 3.0}, {3, 5})
+    assert best[1][1] > 0 and best[0] > 0  # the falling component is what pays for the limits, and they cost something
+    # a row of eval: the index of each library, then the chi2, then the coefficients
+    got = evaluate(core_build, tmp_path, [library_a, library_b], tmp_path / 'obs.in', [[0, 0]])[0]
+    np.testing.assert_allclose(got[2], best[0], rtol=1e-12, atol=1e-15)
+    np.testing.assert_allclose(got[3:], best[1], rtol=1e-10, atol=0)
+
+    # v05: every point a detection, the limit for a measurement and the ignored
+    # point counted. (Its fit stops short of the optimum where it clamps a
+    # coefficient to 0, so it is compared with itself on a file of detections only.)
+    every_y, every_sigma = y, np.array([1.0, 0.5, 1.0, 0.2, 1.0, 1.0])
+    plain = lsq_linear(columns / every_sigma[:, None], every_y / every_sigma, bounds=(0, np.inf), method='bvls', tol=1e-14)
+    write_text(tmp_path / 'detections.in', ['1 10.0 1.0', '2 6.0 0.5', '3 7.0 1.0', '4 1.0 0.2', '5 3.0 1.0', '6 12.0 1.0'])
+    lm_limited = evaluate(core_build, tmp_path, [library_a, library_b], tmp_path / 'obs.in', [[0, 0]], solver='lm')[0]
+    lm_detections = evaluate(core_build, tmp_path, [library_a, library_b], tmp_path / 'detections.in', [[0, 0]], solver='lm')[0]
+    np.testing.assert_array_equal(lm_limited, lm_detections)
+    assert lm_detections[2] > best[0]  # and it is worse than the fit that knows the limits
+    every = evaluate(core_build, tmp_path, [library_a, library_b], tmp_path / 'detections.in', [[0, 0]])[0]
+    same_as_scipy(every, plain, 1e-10)
+
+    # "<limit" needs no flag column; without a flag column, and without a '<', the fourth column is free text
+    write_text(tmp_path / 'plain.in', ['1 10.0 1.0 10.0', '2 6.0 0.5 2', '3 7.0 1.0 u', '4 1.0 0.2', '5 3.0 1.0 <', '6 12.0 1.0'])
+    same_as_scipy(evaluate(core_build, tmp_path, [library_a, library_b], tmp_path / 'plain.in', [[0, 0]])[0], plain, 1e-10)
+    write_text(tmp_path / 'written.in', ['1 10.0 1.0', '2 <6.0 0.5', '3 7.0 1.0', '4 1.0 0.2', '5 3.0 1.0', '6 12.0 1.0'])
+    one_limit = lowest(every_y, every_sigma, {1: 6.0}, {})
+    got = evaluate(core_build, tmp_path, [library_a, library_b], tmp_path / 'written.in', [[0, 0]])[0]
+    np.testing.assert_allclose(got[2], one_limit[0], rtol=1e-12, atol=1e-15)
+    np.testing.assert_allclose(got[3:], one_limit[1], rtol=1e-10, atol=0)
+
+    # refused: a word that is not a flag, a row with nothing in the flag column,
+    # a flag column among x, y and the error, a point without an error
+    for bad, message in [
+        (['# flag column 4', '1 10.0 1.0 x'], 'not a flag for a point'),
+        (['# flag column 5', '1 10.0 1.0'], 'nothing in the flag column'),
+        (['# flag column 3', '1 10.0 1.0'], 'the flag column comes after x, y and the error'),
+        (['# flag column 4', '1 <10.0 1.0 d'], 'a point written as <limit is not a detection'),
+        (['1 10.0 0.0', '2 1.0 1.0'], 'every error must be positive, row 1'),
+        (['1 10.0 1.0', '2 1.0 -0.5'], 'every error must be positive, row 2'),
+    ]:
+        write_text(tmp_path / 'bad.in', bad)
+        with pytest.raises(RuntimeError, match=message):
+            evaluate(core_build, tmp_path, [library_a], tmp_path / 'bad.in', [[0]])

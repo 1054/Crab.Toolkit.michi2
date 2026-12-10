@@ -150,6 +150,16 @@ bool ConstraintSet::satisfied(bool pool_only) const {
     return true;
 }
 
+bool ConstraintSet::norms_satisfied() const {
+    Impl& impl = *impl_;
+    for (size_t i = 0; i < impl.constraints.size(); ++i) {
+        const Constraint& constraint = impl.constraints[i];
+        if (constraint.kind != Kind::Predicate || constraint.filters_pool) continue;
+        if (!(impl.value(i) > 0.0)) return false;
+    }
+    return true;
+}
+
 bool ConstraintSet::assigns_index(size_t lib) const {
     for (const Constraint& constraint : impl_->constraints) {
         if (constraint.kind == Kind::IndexAssign && size_t(constraint.lib) == lib) return true;
@@ -216,14 +226,21 @@ bool ConstraintSet::norms_are_linear(std::vector<std::vector<double>>& coefficie
             coefficient[size_t(impl.constraints[assigned[k]].lib)][j] = moved[k] - base[k];
         }
     }
-    // linear: the value for u + v is the sum of the values for u and v, less the constant
+    // linear: the value for u + v is the sum of the values for u and v, less
+    // the constant -- for two free norms, and for one free norm with itself
+    // (3a + 2a is 5a), which is what is left to show when it is the only one
     for (size_t a = 0; a < n; ++a) {
         if (is_assigned[a]) continue;
-        for (size_t b = a + 1; b < n; ++b) {
+        for (size_t b = a; b < n; ++b) {
             if (is_assigned[b]) continue;
             std::fill(at.begin(), at.end(), 0.0);
-            at[a] = 3.0;  // not 1: an error proportional to the value would cancel with 1
-            at[b] = 2.0;
+            // not 1: an error proportional to the value would cancel with 1
+            if (a == b) {
+                at[a] = 5.0;
+            } else {
+                at[a] = 3.0;
+                at[b] = 2.0;
+            }
             values_of(at, both);
             for (size_t k = 0; k < assigned.size(); ++k) {
                 const size_t lib = size_t(impl.constraints[assigned[k]].lib);
@@ -235,35 +252,45 @@ bool ConstraintSet::norms_are_linear(std::vector<std::vector<double>>& coefficie
     return true;
 }
 
-bool set_state(ConstraintSet& constraints, const std::vector<Library>& libraries, const std::vector<long>& indices) {
+bool load_state(ConstraintSet& constraints, const std::vector<Library>& libraries, const std::vector<long>& indices) {
     ConstraintState& state = constraints.state();
     if (indices.size() != libraries.size() || libraries.size() != state.index.size()) {
-        throw Error("set_state: one library and one index per component are needed");
+        throw Error("load_state: one library and one index per component are needed");
     }
     for (size_t j = 0; j < libraries.size(); ++j) {
-        if (indices[j] < 0 || indices[j] >= libraries[j].ntpl) throw Error("set_state: template index out of range");
+        if (indices[j] < 0 || indices[j] >= libraries[j].ntpl) throw Error("load_state: template index out of range");
         state.index[j] = double(indices[j]);
     }
     constraints.apply_index_assignments();
     for (size_t j = 0; j < libraries.size(); ++j) {
-        if (state.index[j] != double(indices[j])) return false;  // contradicts an index assignment
+        // A library with an index assignment has the template the assignment
+        // gives, cut towards zero as v05 does.
+        if (constraints.assigns_index(j)) {
+            if (!(state.index[j] >= 0.0) || long(state.index[j]) != indices[j]) return false;
+        } else if (state.index[j] != double(indices[j])) {
+            return false;
+        }
         const double* param = libraries[j].par(indices[j]);
         for (size_t k = 0; k < size_t(libraries[j].npar); ++k) state.param[j][k] = param[k];
     }
     std::fill(state.norm.begin(), state.norm.end(), 0.0);
-    return constraints.satisfied();
+    return true;
 }
 
-bool adopt_state(ConstraintSet& constraints, const std::vector<Library>& libraries, std::vector<long>& indices) {
+bool set_state(ConstraintSet& constraints, const std::vector<Library>& libraries, const std::vector<long>& indices) {
+    return load_state(constraints, libraries, indices) && constraints.satisfied();
+}
+
+Adopted adopt(ConstraintSet& constraints, const std::vector<Library>& libraries, std::vector<long>& indices) {
     ConstraintState& state = constraints.state();
     if (indices.size() != libraries.size() || libraries.size() != state.index.size()) {
-        throw Error("adopt_state: one library and one index per component are needed");
+        throw Error("adopt: one library and one index per component are needed");
     }
     for (size_t j = 0; j < libraries.size(); ++j) {
         // the libraries with an assigned index keep what they had, as in v05: the
         // assignments come next and set them
         if (constraints.assigns_index(j)) continue;
-        if (indices[j] < 0 || indices[j] >= libraries[j].ntpl) throw Error("adopt_state: template index out of range");
+        if (indices[j] < 0 || indices[j] >= libraries[j].ntpl) throw Error("adopt: template index out of range");
         state.index[j] = double(indices[j]);
     }
     constraints.apply_index_assignments();
@@ -272,8 +299,7 @@ bool adopt_state(ConstraintSet& constraints, const std::vector<Library>& librari
         const double value = state.index[j];
         const long assigned = long(value);  // truncated towards zero, as v05 does
         if (!(value >= 0.0) || assigned < 0 || assigned >= libraries[j].ntpl) {
-            throw Error("an index assignment gives LIB" + std::to_string(j + 1) + "_INDEX the value " + std::to_string(value) +
-                        ", but the library has " + std::to_string(libraries[j].ntpl) + " templates");
+            return Adopted::Outside;
         }
         indices[j] = assigned;
     }
@@ -282,37 +308,59 @@ bool adopt_state(ConstraintSet& constraints, const std::vector<Library>& librari
         for (size_t k = 0; k < size_t(libraries[j].npar); ++k) state.param[j][k] = param[k];
     }
     std::fill(state.norm.begin(), state.norm.end(), 0.0);
-    return constraints.satisfied(true);
+    return constraints.satisfied(true) ? Adopted::Adopted : Adopted::Failed;
+}
+
+bool adopt_state(ConstraintSet& constraints, const std::vector<Library>& libraries, std::vector<long>& indices) {
+    const Adopted adopted = adopt(constraints, libraries, indices);
+    if (adopted == Adopted::Outside) {
+        // which assignment, is known from the state: the first library whose index is not a template of its own
+        for (size_t j = 0; j < libraries.size(); ++j) {
+            if (constraints.assigns_index(j)) {
+                const double value = constraints.state().index[j];
+                const long assigned = long(value);
+                if (!(value >= 0.0) || assigned < 0 || assigned >= libraries[j].ntpl) {
+                    throw Error("an index assignment gives LIB" + std::to_string(j + 1) + "_INDEX the value " + std::to_string(value) +
+                                ", but the library has " + std::to_string(libraries[j].ntpl) + " templates");
+                }
+            }
+        }
+        throw Error("an index assignment gives a template outside its library");
+    }
+    return adopted == Adopted::Adopted;
 }
 
 LinearSolution solve_nnls(const std::vector<const double*>& columns, const std::vector<double>& y,
                           const std::vector<double>& sigma, const ConstraintSet& constraints) {
+    return solve_nnls(columns, y, sigma, constraints, {});
+}
+
+Folded fold_ties(const std::vector<const double*>& columns, const std::vector<double>& y, const ConstraintSet* constraints) {
     const size_t n = columns.size(), m = y.size();
-    if (n != constraints.state().norm.size()) throw Error("solve_nnls: one column per library is needed");
+    Folded out;
+    out.y = y;
+    for (size_t j = 0; j < n; ++j) out.free.push_back(j);
     std::vector<char> is_assigned(n, 0);
-    for (const auto& constraint : constraints.constraints()) {
-        if (constraint.kind == ConstraintSet::Kind::NormAssign) is_assigned[size_t(constraint.lib)] = 1;
+    if (constraints) {
+        for (const auto& constraint : constraints->constraints()) {
+            if (constraint.kind == ConstraintSet::Kind::NormAssign) is_assigned[size_t(constraint.lib)] = 1;
+        }
     }
-    LinearSolution solution;
     if (std::find(is_assigned.begin(), is_assigned.end(), 1) == is_assigned.end()) {  // nothing is tied
-        solution = solve_nnls(columns, y, sigma);
-        constraints.apply_norm_assignments(solution.a);
-        solution.chi2 = chi2_of(columns, solution.a, y, sigma);
-        return solution;
+        out.columns = columns;
+        return out;
     }
     std::vector<std::vector<double>> coefficient;
     std::vector<double> constant;
-    if (!constraints.norms_are_linear(coefficient, constant)) {
-        throw Error("solve_nnls: a tied norm is not linear in the others; only solve_legacy_lm can fit this");
+    if (!constraints->norms_are_linear(coefficient, constant)) {
+        throw Error("fold_ties: a tied norm is not linear in the others; only solve_legacy_lm can fit this");
     }
     // model = sum over free j of a_j (F_j + sum_k c_kj F_k) + sum_k c_k0 F_k
-    std::vector<double> y_shifted(y);
-    std::vector<double> storage(n * m, 0.0);
-    std::vector<const double*> free_columns;
-    std::vector<size_t> free;
+    out.storage.assign(n * m, 0.0);
+    out.free.clear();
     for (size_t k = 0; k < n; ++k) {
         if (is_assigned[k]) {
-            for (size_t i = 0; i < m; ++i) y_shifted[i] -= constant[k] * columns[k][i];
+            for (size_t i = 0; i < m; ++i) out.y[i] -= constant[k] * columns[k][i];
         }
     }
     for (size_t j = 0; j < n; ++j) {
@@ -322,17 +370,33 @@ LinearSolution solve_nnls(const std::vector<const double*>& columns, const std::
             for (size_t k = 0; k < n; ++k) {
                 if (is_assigned[k]) value += coefficient[k][j] * columns[k][i];
             }
-            storage[j * m + i] = value;
+            out.storage[j * m + i] = value;
         }
-        free.push_back(j);
-        free_columns.push_back(storage.data() + j * m);
+        out.free.push_back(j);
+        out.columns.push_back(out.storage.data() + j * m);
     }
-    if (free.empty()) throw Error("solve_nnls: every coefficient is tied");
-    const LinearSolution partial = solve_nnls(free_columns, y_shifted, sigma);
+    return out;
+}
+
+LinearSolution solve_nnls(const std::vector<const double*>& columns, const std::vector<double>& y,
+                          const std::vector<double>& sigma, const ConstraintSet& constraints, const std::vector<PointKind>& kind) {
+    const size_t n = columns.size();
+    if (n != constraints.state().norm.size()) throw Error("solve_nnls: one column per library is needed");
+    LinearSolution solution;
+    const Folded folded = fold_ties(columns, y, &constraints);
+    if (folded.free.size() == n) {  // nothing is tied (the columns are those given, the data not shifted)
+        solution = solve_nnls(columns, y, sigma, kind);
+        constraints.apply_norm_assignments(solution.a);
+        solution.chi2 = chi2_of(columns, solution.a, y, sigma, kind);
+        return solution;
+    }
+    if (folded.free.empty()) throw Error("solve_nnls: every coefficient is tied");
+    // in the folded problem a point has the residual it has in the real one (the constant moves from the model to y), so the limits are dealt with the same
+    const LinearSolution partial = solve_nnls(folded.columns, folded.y, sigma, kind);
     solution.a.assign(n, 0.0);
-    for (size_t j = 0; j < free.size(); ++j) solution.a[free[j]] = partial.a[j];
+    for (size_t j = 0; j < folded.free.size(); ++j) solution.a[folded.free[j]] = partial.a[j];
     constraints.apply_norm_assignments(solution.a);
-    solution.chi2 = chi2_of(columns, solution.a, y, sigma);
+    solution.chi2 = chi2_of(columns, solution.a, y, sigma, kind);
     return solution;
 }
 
