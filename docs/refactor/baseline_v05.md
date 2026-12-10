@@ -104,7 +104,7 @@
 
 2026-12-10（legacy 的多核，`--walkers` 和 `--threads`；M1 已由用户确认）：`pytest` 20 个测试全部通过，约 6.6 分钟；`pytest -m "not slow"` 14 个测试通过，约 52 秒。
 
-2026-12-10（M2 完成时，库的三种格式）：`pytest` 31 个测试全部通过，约 5.4 分钟；`pytest -m "not slow"` 24 个测试通过，约 62 秒。CI 的两个作业各装上 CFITSIO 和 HDF5（Ubuntu 的 `libcfitsio-dev`、`libhdf5-dev`，macOS 的 brew 包），Python 另装 h5py，所以 FITS 和 HDF5 的测试在 CI 上也跑。
+2026-12-10（M2 完成时，库的三种格式）：`pytest` 31 个测试全部通过，约 5.4 分钟；`pytest -m "not slow"` 24 个测试通过，约 62 秒。CI 的两个作业各装上 CFITSIO 和 HDF5（Ubuntu 的 `libcfitsio-dev`、`libhdf5-dev`，macOS 的 brew 包），Python 另装 h5py，所以 FITS 和 HDF5 的测试在 CI 上也跑；CI 里设了 `MICHI2_REQUIRE_FORMATS=1`，缺依赖时这些测试算失败而不算跳过，所以绿灯就说明真的测了。
 
 ## 7. 怎样重现
 

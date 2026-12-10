@@ -20,6 +20,7 @@ jobs:
       MPLBACKEND: Agg
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
       MICHI2_NO_TEX: '1' # the old plotting scripts label with LaTeX; the runners have none
+      MICHI2_REQUIRE_FORMATS: '1' # the tests of the FITS and HDF5 formats fail there instead of skipping
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

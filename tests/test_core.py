@@ -14,7 +14,16 @@ import legacy_commands as L
 import table_utils as T
 
 def test_cxx_tests(core_build):
-    L.run(['ctest', '--test-dir', core_build, '--output-on-failure'], L.REPO)
+    # The tests of the FITS and the HDF5 format print SKIPPED when the core was
+    # built without the library they need; in the CI that is a failure.
+    import subprocess
+    from conftest import missing_format
+    result = subprocess.run(['ctest', '--test-dir', str(core_build), '--output-on-failure'], cwd=str(L.REPO), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    print(result.stdout)
+    assert result.returncode == 0, result.stdout
+    for line in result.stdout.splitlines():
+        if 'Skipped' in line:
+            missing_format('the core was built without a library: ' + line.strip())
 
 
 def assert_printed_equal(exact, printed, slack=1e-9):

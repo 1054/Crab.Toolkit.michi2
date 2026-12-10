@@ -273,13 +273,13 @@ HDF5 是同样内容的镜像：根属性（`michifmt`、`michiver`、`ntpl`、`
 - **读的时候只认版本 1 的东西**：FITS 里多一个扩展、HDF5 里多一个数据集，都拒绝（转换会把它丢掉），不悄悄跳过。
 - 写 ASCII 时的三条：头部原样（`#` 后面留一个空格，v05 不认没有空格的）；整数照写（`101001000`，不是 `1.010010e+08`），其余的数用能逐位还原的最少位数（一般是 7 位有效数字，需要时 10、16、17 位）；每行等宽（v05 按字节偏移读数据）。有测试让 v05 读重新导出的 LVG 库，5576 个模板的表与原库的相同。
 
-实测（M2，本机；32 个 ASCII 库，含演示库）：
+实测（M2，本机；仓库里全部 35 个 ASCII 库：`data/lib_SED` 和 `data/lib_LVG` 的 32 个压缩包里的 34 个，加演示库；有几个包装着两个库）：
 
 - 每个 ASCII 库走一遍 ascii → fits → h5 → ascii → fits，最后的 FITS 与第一个逐位相同；Python 在每一站读到的都是同一个库。
-- 体积：32 个库合计 ASCII 647 MB → FITS 51.8 MB（8.0%）→ HDF5 51.4 MB；超过 1 MB 的库里 FITS 占 ASCII 的 6.2%–15.8%（中位数 8.2%）。LVG 演示库 23.4 MB → 1.5 MB。
-- 核心读入的时间：ASCII 最长 0.91 s（164 MB 的库），FITS 0.019 s，HDF5 0.007 s。
+- 体积：35 个库合计 ASCII 673 MB → FITS 54.7 MB（8.1%）→ HDF5 54.3 MB；超过 1 MB 的 27 个库里 FITS 占 ASCII 的 6.2%–15.8%（中位数 8.3%）。LVG 演示库 23.4 MB → 1.5 MB。
+- 核心读入的时间：ASCII 最长 0.92 s（164 MB 的库），FITS 0.020 s，HDF5 0.007 s。
 
-`lib check` 顺带查出了现有库的一个问题：有 4 个库的数据是**第二个参数变得最快**，而头部按"第一个参数变得最快"声明了 `NPARn`（`DL07.HiExCom.lib.SED`、`DL07.HiExCom.SPAH.lib.SED`、`lib.Radio.mm.FIR.lines.SED`、`lib_z_4.055_with_CO_and_C_atom_dV_150.lvg`）。拟合不受影响（v05 和新核心都按下标取模板），但按 `NPARn` 推出来的参数网格对这些库是错的，旧绘图脚本若用这个网格就会标错。
+`lib check` 顺带查出了现有库的一个问题：有 6 个库的数据是**第二个参数变得最快**，而头部按"第一个参数变得最快"声明了 `NPARn`：四个 DL07 库（`DL07.HiExCom.lib.SED`、`DL07.LoExCom.lib.SED`、`DL07.HiExCom.SPAH.lib.SED`、`DL07.LoExCom.SPAH.lib.SED`，头里写 Umin 22 个值、qPAH 2 或 7 个值，数据里 qPAH 变得最快）、`lib.Radio.mm.FIR.lines.SED`（头里写 linewidth 3 个值，数据里 starburst 变得最快）和 `lib_z_4.055_with_CO_and_C_atom_dV_150.lvg`（头里写 T_kin 56 个值，数据里 n_H₂ 变得最快；同系列的 dV_50 库没有这个问题）。拟合不受影响（v05 和新核心都按下标取模板），但按 `NPARn` 推出来的参数网格对这些库是错的，旧绘图脚本若用这个网格就会标错。这几个库没有动，等用户决定。
 
 CFITSIO 4.6.3（本机 Homebrew 的版本）有三个坑，代码里都绕开了并有注释：读图像时 `anynul` 传空指针遇到 NaN 会崩溃；注释过长时 `fits_write_key_longstr` 把值写坏；次正规数读回成 0（核心启动时用内存文件试一次，会丢就不让写进 FITS，HDF5 不受影响）。
 

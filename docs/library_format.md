@@ -49,7 +49,7 @@ read.
 - **The grid of the parameters**: the first parameter varies fastest. The
   template number t holds value `(t / stride) mod NPARn` of parameter n,
   where `stride` is the product of the `NPARm` of the parameters before it.
-  Four of the old libraries do not have their data in this order, and their
+  Six of the old libraries do not have their data in this order, and their
   header says they do; `michi2-core lib check` tells them (it makes no
   difference to a fit, which goes by the index of a template).
 - **A parameter that is text** (the name of a species, say) is one that is

@@ -10,6 +10,7 @@ from astropy.io import fits
 
 import legacy_commands as L
 import table_utils as T
+from conftest import missing_format
 from michi2 import lib
 from test_core import assert_printed_equal, evaluate, header_key, run_legacy
 
@@ -67,7 +68,7 @@ def core_convert(core_build, cwd, source, target, *more):
     command = [str(core_build / 'michi2-core'), 'lib', 'convert', '--in', source, '--out', target, *more]
     result = subprocess.run(command, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if 'was made without' in result.stdout:
-        pytest.skip(result.stdout.strip())
+        missing_format(result.stdout.strip())
     assert result.returncode == 0, result.stdout
     assert 'read back, it is the same library' in result.stdout
     return result.stdout
@@ -240,7 +241,7 @@ def test_the_layout_as_astropy_and_h5py_see_it(core_build, tmp_path, writer):
         np.testing.assert_array_equal(table.data['T_{kin}'], [1.5, 2.5])
         assert [_text(line) for line in hdu['HEADER'].data['LINE']] == library.header_lines
     if not lib.HAVE_HDF5:
-        pytest.skip('h5py is not installed')
+        missing_format('h5py is not installed')
     import h5py
     with h5py.File(tmp_path / 'layout.h5', 'r') as file:
         assert sorted(file.keys()) == ['channels', 'header', 'params', 'templates']

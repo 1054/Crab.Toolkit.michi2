@@ -15,6 +15,19 @@ import legacy_commands as L  # noqa: E402
 # The Python package, until it is installed (M4).
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
+# The FITS and the HDF5 formats need CFITSIO, HDF5 and h5py. Without them the
+# tests of those formats skip -- except in CI, where they are installed
+# (MICHI2_REQUIRE_FORMATS is set there) and a skip would hide that they are not.
+REQUIRE_FORMATS = os.environ.get('MICHI2_REQUIRE_FORMATS') == '1'
+
+
+def missing_format(message):
+    """A test that cannot run for want of a format of a library: skipped, or
+    failed where the formats are required (the CI)."""
+    if REQUIRE_FORMATS:
+        pytest.fail(message)
+    pytest.skip(message)
+
 
 @pytest.fixture(scope='session')
 def core_build():
