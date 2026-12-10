@@ -279,7 +279,7 @@ HDF5 是同样内容的镜像：根属性（`michifmt`、`michiver`、`ntpl`、`
 - 体积：35 个库合计 ASCII 673 MB → FITS 54.7 MB（8.1%）→ HDF5 54.3 MB；超过 1 MB 的 27 个库里 FITS 占 ASCII 的 6.2%–15.8%（中位数 8.3%）。LVG 演示库 23.4 MB → 1.5 MB。
 - 核心读入的时间：ASCII 最长 0.92 s（164 MB 的库），FITS 0.020 s，HDF5 0.007 s。
 
-`lib check` 顺带查出了现有库的一个问题：有 6 个库的数据是**第二个参数变得最快**，而头部按"第一个参数变得最快"声明了 `NPARn`：四个 DL07 库（`DL07.HiExCom.lib.SED`、`DL07.LoExCom.lib.SED`、`DL07.HiExCom.SPAH.lib.SED`、`DL07.LoExCom.SPAH.lib.SED`，头里写 Umin 22 个值、qPAH 2 或 7 个值，数据里 qPAH 变得最快）、`lib.Radio.mm.FIR.lines.SED`（头里写 linewidth 3 个值，数据里 starburst 变得最快）和 `lib_z_4.055_with_CO_and_C_atom_dV_150.lvg`（头里写 T_kin 56 个值，数据里 n_H₂ 变得最快；同系列的 dV_50 库没有这个问题）。拟合不受影响（v05 和新核心都按下标取模板），但按 `NPARn` 推出来的参数网格对这些库是错的，旧绘图脚本若用这个网格就会标错。这几个库没有动，等用户决定。
+`lib check` 顺带查出了现有库的一个问题：有 6 个库的数据是**第二个参数变得最快**，而头部按"第一个参数变得最快"声明了 `NPARn`：四个 DL07 库（`DL07.HiExCom.lib.SED`、`DL07.LoExCom.lib.SED`、`DL07.HiExCom.SPAH.lib.SED`、`DL07.LoExCom.SPAH.lib.SED`，头里写 Umin 22 个值、qPAH 2 或 7 个值，数据里 qPAH 变得最快）、`lib.Radio.mm.FIR.lines.SED`（头里写 linewidth 3 个值，数据里 starburst 变得最快）和 `lib_z_4.055_with_CO_and_C_atom_dV_150.lvg`（头里写 T_kin 56 个值，数据里 n_H₂ 变得最快；同系列的 dV_50 库没有这个问题）。拟合不受影响（v05 和新核心都按下标取模板），但按 `NPARn` 推出来的参数网格对这些库是错的，旧绘图脚本若用这个网格就会标错。这几个库没有动。你 2026-12-10 确认它们的列顺序是错的，决定先忽略，不修（需求文档第 12.5 节）。
 
 CFITSIO 4.6.3（本机 Homebrew 的版本）有三个坑，代码里都绕开了并有注释：读图像时 `anynul` 传空指针遇到 NaN 会崩溃；注释过长时 `fits_write_key_longstr` 把值写坏；次正规数读回成 0（核心启动时用内存文件试一次，会丢就不让写进 FITS，HDF5 不受影响）。
 
