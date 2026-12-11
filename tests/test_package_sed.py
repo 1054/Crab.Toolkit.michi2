@@ -4,8 +4,9 @@
   package writes is the `fit_5.in` of the Arp220 run, byte for byte;
 - on the table of that run, the tables the package writes are the tables the old plotting
   script wrote, byte for byte;
-- the same photometry fitted by the new core with one command: every solution of v05 is there
-  with its chi2, and the exhaustive fit finds what the sampling of v05 missed;
+- the same photometry fitted by the new core with one command, as v05 fitted it (`sed.filters:
+  none`) and as the package does by default (through the filter curves): every solution of v05 is
+  there with its chi2, and the exhaustive fit finds what the sampling of v05 missed;
 - every physical quantity of a SED fit is checked against a formula of its own (S2).
 """
 
@@ -35,15 +36,20 @@ needs_the_fit = pytest.mark.skipif(not (FROZEN / ('fit_5.%s.out' % L.platform_ke
                                    reason='no frozen michi2_v05 output for this platform; run tests/baseline/make_baseline.py sed')
 
 
-def a_configuration(directory, **more):
-    """The configuration of the Arp220 run as `michi2 init --sed` writes it, with `more` over it, written to `directory`/michi2.yaml and validated."""
+def a_configuration(directory, sed=None, **more):
+    """The configuration of the Arp220 run as `michi2 init --sed` writes it, with `sed` over its `sed:` block and `more` over the
+    top-level keys (a `sed` in `more` replaces the block), written to `directory`/michi2.yaml and validated."""
     path = Path(directory) / 'michi2.yaml'
     assert cli.main(['init', '--sed', '-o', str(path), '--force']) == 0
     given, _ = cli._read(path)
+    given['sed'].update(sed or {})
     given.update(more)
     with open(path, 'w') as stream:
         yaml.safe_dump(given, stream, sort_keys=False)
     return config.load(path, 'sed')
+
+
+AS_V05 = {'filters': 'none'}  # what michi2 v05 fitted in practice: every point at its wavelength
 
 
 def read_yaml(path):
@@ -225,6 +231,37 @@ def test_postprocess_without_a_redshift(sed_dir):
     assert (sed_dir / 'withz' / 'tables' / 'best-fit_param_LIR_total.txt').read_bytes() == (FROZEN / 'plot_mac' / 'best-fit_param_LIR_total.txt').read_bytes()
 
 
+@needs_libraries
+@needs_the_fit
+def test_the_agn_luminosity_of_a_table_of_v05(sed_dir):
+    """Of a table of v05, L_AGN as v05 computed it when no configuration says otherwise (the tables of the old script, byte for byte);
+    with a configuration of a new fit -- its default, `sed.agn_luminosity: template` -- by the Lbol of each solution's own type:
+    the tables of L_AGN are not those of v05, which is said, and every other table is."""
+    the_fit_of_v05(sed_dir)
+    assert cli.main(['sed', 'postprocess', str(sed_dir / L.SED_FIT_OUT), '--out', str(sed_dir / 'as_v05'), '--no-plots']) == 0
+    resolved = read_yaml(sed_dir / 'as_v05' / 'run.resolved.yaml')
+    assert resolved['sed']['agn_luminosity'] == 'v05'
+    assert any('L_AGN as michi2 v05 computed it' in note for note in resolved['provenance']['notes'])
+    assert (sed_dir / 'as_v05' / 'tables' / 'chi-square_table_LAGN.txt').read_bytes() == (FROZEN / 'plot_mac' / 'chi-square_table_LAGN.txt').read_bytes()
+    a_configuration(sed_dir)
+    assert cli.main(['sed', 'postprocess', str(sed_dir / L.SED_FIT_OUT), '--config', str(sed_dir / 'michi2.yaml'), '--out', str(sed_dir / 'own'),
+                     '--no-plots']) == 0
+    notes = read_yaml(sed_dir / 'own' / 'run.resolved.yaml')['provenance']['notes']
+    assert any('the tables of L_AGN are not those of its old plotting script' in note for note in notes)
+    tables = sed_dir / 'own' / 'tables'
+    for name in OLD_TABLES:
+        assert ((tables / name).read_bytes() == (FROZEN / 'plot_mac' / name).read_bytes()) == ('LAGN' not in name), name
+    # each solution: its L_AGN times the Lbol of its type over the Lbol of the type 2
+    indices, coefficients, chi2 = table_utils.fit_out_rows(sed_dir / L.SED_FIT_OUT)
+    had = np.array(table_utils.numeric_rows(FROZEN / 'plot_mac' / 'chi-square_table_LAGN.txt'), dtype=float)
+    got = np.array(table_utils.numeric_rows(tables / 'chi-square_table_LAGN.txt'), dtype=float)
+    nchan = sed.peek_library(sed_dir / L.SED_LIBS[1]).nchan
+    lbol = {1: 4519.702, 2: 5133.913, 3: 5627.326}  # the column of the library
+    types = np.array([int(row[1]) // nchan + 1 for row in indices])
+    np.testing.assert_array_equal(got[:, 0], had[:, 0])
+    np.testing.assert_allclose(got[:, 1], had[:, 1] * np.array([lbol[kind] for kind in types]) / sed.LBOL_OF_TYPE2, rtol=1e-8)
+
+
 # ---------------------------------------------------------------------------
 # What the libraries are
 # ---------------------------------------------------------------------------
@@ -241,29 +278,47 @@ def test_what_the_libraries_are(sed_dir):
 
 @needs_libraries
 def test_filter_curves(sed_dir, tmp_path):
-    """`sed.filters: auto`: a row a point, with the curve of the band where the package has one that runs over the wavelength."""
-    full = a_configuration(sed_dir, **{'sed': {'prepare': True, 'filters': 'auto'}})
+    """`sed.filters: auto`, the default: a row a point, with the curve of the band where the package has one that runs over the
+    wavelength; every other point is a delta function at its wavelength -- the bands whose curve is not in this filters/, and those
+    the package does not know --, and what was done is said."""
+    full = a_configuration(sed_dir)
+    assert full['sed']['filters'] == 'auto' and full['sed']['agn_luminosity'] == 'template'
     notes = []
     table = sed.prepare_photometry(sed.read_photometry(sed_dir / 'datatable_photometry.txt'), full['sed']['prepare'])
     path = tmp_path / 'filters.list'
     assert sed.filter_list(table, path, full, sed_dir, sed.components_of(full, sed_dir), notes) == str(path)
     rows = [line.split() for line in path.read_text().splitlines() if not line.startswith('#')]
     assert len(rows) == len(table) == 88
-    used = [str(band) for (wave, curve), band in zip(rows, table['phot_band']) if curve != 'none']
-    assert used == ['IRAC_I1', 'IRAC_I2', 'IRAC_I3', 'IRAC_I4', 'MIPS_M1', 'PACS_70', 'PACS_160',
-                    'SPIRE_250', 'SPIRE_250', 'SPIRE_350', 'SPIRE_350', 'SPIRE_500', 'SPIRE_500']  # the SPIRE bands twice: two references
-    assert all(Path(curve).is_file() and float(wave) > 0 for wave, curve in rows if curve != 'none')
-    assert any('13 of 88 points fitted through the filter curve' in note for note in notes)
-    absent = [note for note in notes if note.startswith('No curve file found for the band')]
-    assert len(absent) == 1 and 'wise_w4' in absent[0] and 'sdss_g' in absent[0]  # known bands whose curve is not in this filters/
-    assert sed.filter_list(table, tmp_path / 'none.list', a_configuration(sed_dir), sed_dir, [], notes) is None  # the default: none
-    # a file of one's own is added: the 100 um point through the PACS 100 curve
+    assert [float(wave) for wave, curve in rows] == list(table['wave_um'])
+    through = [str(band) for (wave, curve), band in zip(rows, table['phot_band']) if curve != 'none']
+    assert through == ['IRAC_I1', 'IRAC_I2', 'IRAC_I3', 'IRAC_I4', 'MIPS_M1', 'PACS_70', 'PACS_160',
+                       'SPIRE_250', 'SPIRE_250', 'SPIRE_350', 'SPIRE_350', 'SPIRE_500', 'SPIRE_500']  # the SPIRE bands twice: two references
+    assert all(Path(curve).is_file() for wave, curve in rows if curve != 'none')
+    # what was done is said: the bands the package knows whose curve is not in this filters/ (12 points), and those it does not (63)
+    assert notes[0] == ('13 of 88 points fitted through the filter curve of their band (sed.filters: auto); '
+                        'the others as delta functions at their wavelength.')
+    missing = [note for note in notes if note.startswith('No curve of the band')]
+    assert len(missing) == 1 and 'sdss_g' in missing[0] and 'wise_w4' in missing[0] and '2mass_j' in missing[0]
+    assert 'irac_i1' not in missing[0] and 'iras_100' not in missing[0]
+    rest = [note for note in notes if note.startswith('Fitted at the tabulated wavelength, as a delta function')]
+    assert len(rest) == 1 and 'iras_100' in rest[0] and 'galex_fuv' in rest[0] and 'sdss_g' not in rest[0]
+    assert rest[0].endswith('whose names are not in the list of the curves.')
+    # with the curves a checkout has (those `michi2 lib deploy SED` puts next to the libraries): the SDSS, 2MASS and WISE points too
+    full = a_configuration(sed_dir, sed={'filters_dir': str(L.REPO / 'data' / 'deploy_SED' / 'filters')})
+    notes = []
+    sed.filter_list(table, tmp_path / 'all.list', full, sed_dir, sed.components_of(full, sed_dir), notes)
+    rows = [line.split() for line in (tmp_path / 'all.list').read_text().splitlines() if not line.startswith('#')]
+    assert sum(1 for wave, curve in rows if curve != 'none') == 25 and notes[0].startswith('25 of 88 points')
+    assert not [note for note in notes if note.startswith('No curve of the band')]  # every band the package knows has its curve there
+    # none: every point at its wavelength, and no list is written
+    assert sed.filter_list(table, tmp_path / 'none.list', a_configuration(sed_dir, sed=AS_V05), sed_dir, [], notes) is None
+    # a file of one's own is added -- the 100 um point through the PACS 100 curve --, and a band set to null is a delta function
     mine = tmp_path / 'mine.yaml'
-    mine.write_text('iras_100: Herschel/PACS_100.dat\n')
-    full = a_configuration(sed_dir, **{'sed': {'prepare': True, 'filters': str(mine)}})
+    mine.write_text('iras_100: Herschel/PACS_100.dat\nIRAC_I1: null\n')
+    full = a_configuration(sed_dir, sed={'filters': str(mine)})
     sed.filter_list(table, tmp_path / 'mine.list', full, sed_dir, sed.components_of(full, sed_dir), notes)
     rows = [line.split() for line in (tmp_path / 'mine.list').read_text().splitlines() if not line.startswith('#')]
-    assert [str(band) for (wave, curve), band in zip(rows, table['phot_band']) if curve != 'none'] == used[:6] + ['IRAS_100'] + used[6:]
+    assert [str(band) for (wave, curve), band in zip(rows, table['phot_band']) if curve != 'none'] == through[1:6] + ['IRAS_100'] + through[6:]
 
 
 def test_the_spline_is_the_natural_cubic_spline():
@@ -278,6 +333,21 @@ def test_the_spline_is_the_natural_cubic_spline():
     with pytest.raises(ValueError):
         sed.natural_spline([0.0, 1.0, 1.0], [0.0, 1.0, 2.0], [0.5])
     assert sed.read_curve(Path(__file__).with_name('not-a-curve.dat')) is None
+
+
+def test_a_curve_printed_to_few_decimals(tmp_path):
+    """Rows of one wavelength -- a curve printed to few decimals has them -- are one row, the mean of their transmissions, as the
+    core has it, and it is said; a curve whose wavelengths decrease is refused, as the core refuses it."""
+    printed = tmp_path / 'printed.dat'
+    printed.write_text('# wavelength_um transmission\n1.0 0.0\n2.0 0.2\n2.0 0.4\n2.0 0.9\n3.0 1.0\n')
+    notes = []
+    x, y = sed.read_curve(printed, notes)
+    np.testing.assert_array_equal(x, [1.0, 2.0, 3.0])
+    np.testing.assert_allclose(y, [0.0, 0.5, 1.0], atol=1e-15)
+    assert len(notes) == 1 and 'prints 2 of its wavelengths more than once' in notes[0]
+    (tmp_path / 'down.dat').write_text('1.0 0.0\n3.0 1.0\n2.0 0.5\n')
+    with pytest.raises(ValueError, match='must not decrease'):
+        sed.read_curve(tmp_path / 'down.dat')
 
 
 # ---------------------------------------------------------------------------
@@ -350,17 +420,20 @@ def test_pdr_fraction_and_mean_radiation():
 
 @needs_libraries
 def test_the_two_definitions_of_the_agn_luminosity(sed_dir):
-    """v05 took the Lbol of the type 2 of the Mullaney library for every type; `template` takes that of the solution's own template."""
+    """v05 took the Lbol of the type 2 of the Mullaney library for every type; `template`, the default, takes that of the solution's own template."""
+    assert a_configuration(sed_dir)['sed']['agn_luminosity'] == 'template'
+
     def fitted(how):
-        full = a_configuration(sed_dir, **{'run': {'output_dir': 'run_' + how}, 'sed': {'agn_luminosity': how},
-                                           'constraints': ['stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22', 'agn_INDEX EQ 0'],
-                                           'outputs': {'old_tables': False, 'plots': False}, 'solver': {'type': 'enumerate'}})
+        full = a_configuration(sed_dir, sed={'agn_luminosity': how, 'filters': 'none'}, run={'output_dir': 'run_' + how},
+                               constraints=['stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22', 'agn_INDEX EQ 0'],
+                               outputs={'old_tables': False, 'plots': False}, solver={'type': 'enumerate'})
         return run_fit(full, base=str(sed_dir), log=lambda *a: None).fit
     v05, own = fitted('v05'), fitted('template')
     assert v05.solutions.parameter[v05.best, 1, 0] == 1.0  # the type 1, of the Lbol 4519.702: the constraint leaves only it
     lbol = v05.solutions.parameter[v05.best, 1, 1]
     assert lbol == pytest.approx(4519.702)
     assert own.quantity('LAGN').raw[own.best] / v05.quantity('LAGN').raw[v05.best] == pytest.approx(lbol / sed.LBOL_OF_TYPE2, rel=1e-12)
+    assert [note for note in v05.context.notes if note.startswith('L_AGN as michi2 v05')] and not [note for note in own.context.notes if 'L_AGN' in note]
 
 
 # ---------------------------------------------------------------------------
@@ -368,10 +441,10 @@ def test_the_two_definitions_of_the_agn_luminosity(sed_dir):
 # ---------------------------------------------------------------------------
 @needs_libraries
 def test_sed_fit_one_command(sed_dir):
-    """The Arp220 photometry, from its table. The file the core reads is the fit_5.in of v05; every solution of v05 is there with its
-    chi2 where the fit of v05 did not stop short (it did where a coefficient stood at 0: M1); and the exhaustive fit finds what the
-    sampling of v05 missed."""
-    full = a_configuration(sed_dir, **{'run': {'output_dir': 'run'}, 'outputs': {'old_tables': False}})
+    """The Arp220 photometry, from its table, as v05 fitted it (`sed.filters: none`). The file the core reads is the fit_5.in of v05;
+    every solution of v05 is there with its chi2 where the fit of v05 did not stop short (it did where a coefficient stood at 0: M1);
+    and the exhaustive fit finds what the sampling of v05 missed."""
+    full = a_configuration(sed_dir, sed=AS_V05, run={'output_dir': 'run'}, outputs={'old_tables': False})
     outcome = run_fit(full, base=str(sed_dir), log=lambda *a: None)
     fit, solutions = outcome.fit, outcome.fit.solutions
     # the constraints by the names of the components, as michi2-run-SED-fitting-v5 writes them for the core
@@ -397,7 +470,7 @@ def test_sed_fit_one_command(sed_dir):
     np.testing.assert_allclose(fit.quantity('fPDR_total').raw, sed.pdr_fraction(fit.quantity('Mdust_warm').raw, fit.quantity('Mdust_cold').raw), rtol=1e-12)
     np.testing.assert_allclose(fit.quantity('Umean_total').values, sed.mean_radiation(fit.quantity('fPDR_total').raw, fit.quantity('Umin_warm').values,
                                                                                      fit.quantity('Umin_cold').values, 1e7), rtol=1e-12)
-    assert fit.quantity('AGN_TYPE').values[k] == 3.0 and fit.quantity('LAGN').values[k] == pytest.approx(np.log10(4.5655e9), rel=1e-4)
+    assert fit.quantity('AGN_TYPE').values[k] == 3.0 and fit.quantity('LAGN').values[k] == pytest.approx(np.log10(5.0043e9), rel=1e-4)  # a type 3: its own Lbol
     assert fit.quantity('LFIR_warm').legacy is None and fit.quantity('LIR_warm').legacy == {'delta_chisq': sed.SED_DELTA}
     assert fit.quantity('SFR') is not None and fit.quantity('POWER_INDEX') is not None  # every other parameter of a template
     # what the run left
@@ -415,7 +488,7 @@ def test_the_solutions_of_v05_are_fitted_with_their_chi2(sed_dir):
     """The 601 solutions of the table of v05: the same chi2 and coefficients where its fit did not stop short, a lower chi2 where it
     did (a coefficient at 0); and none of them near the best, which the exhaustive fit finds."""
     the_fit_of_v05(sed_dir)
-    full = a_configuration(sed_dir, **{'run': {'output_dir': 'run'}, 'outputs': {'old_tables': False, 'plots': False}})
+    full = a_configuration(sed_dir, sed=AS_V05, run={'output_dir': 'run'}, outputs={'old_tables': False, 'plots': False})
     solutions = run_fit(full, base=str(sed_dir), log=lambda *a: None).fit.solutions
     indices, coefficients, chi2 = table_utils.fit_out_rows(sed_dir / L.SED_FIT_OUT)
     coefficients, chi2 = np.array(coefficients), np.array(chi2)
@@ -437,52 +510,103 @@ def test_the_solutions_of_v05_are_fitted_with_their_chi2(sed_dir):
 
 @needs_libraries
 def test_sed_fit_through_filter_curves(sed_dir):
-    """`sed.filters: auto`: the points of the bands the package has curves for are fitted through them, and the model made here is
-    the core's there too."""
-    rules = the_rules()
-    full = a_configuration(sed_dir, **{'run': {'output_dir': 'run'}, 'outputs': {'old_tables': False, 'plots': False},
-                                       'sed': {'filters': 'auto', 'prepare': rules}, 'solver': {'type': 'enumerate'},
-                                       'constraints': L.SED_CONSTRAINTS + ('stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22')})
-    outcome = run_fit(full, base=str(sed_dir), log=lambda *a: None)
+    """The default: the points of the bands the package has curves for are fitted through them, and the model made here is the core's
+    there too. `sed.filters: none`: every point at its wavelength, what michi2 v05 fitted in practice."""
+    more = {'outputs': {'old_tables': False, 'plots': False}, 'solver': {'type': 'enumerate'},
+            'constraints': L.SED_CONSTRAINTS + ('stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22')}
+    outcome = run_fit(a_configuration(sed_dir, run={'output_dir': 'run'}, **more), base=str(sed_dir), log=lambda *a: None)
     fit = outcome.fit
     given = read_json(outcome.directory / 'run.json')['observation']
     assert given['filters'] == str(outcome.directory / 'input' / 'filters.list')
     assert sum(1 for line in Path(given['filters']).read_text().splitlines()[1:] if not line.endswith('none')) == 13
-    assert any('13 of 88 points fitted through the filter curve' in note for note in fit.context.notes)
+    assert any('13 of 88 points fitted through the filter curve of their band (sed.filters: auto)' in note for note in fit.context.notes)
     assert not any('differ' in note for note in fit.context.notes)
     assert fit.best_chi2 < 587.0 and np.sum(np.asarray(fit.channels[-1][1]) ** 2) == pytest.approx(fit.best_chi2, rel=1e-9)
-    plain = a_configuration(sed_dir, **{'run': {'output_dir': 'plain'}, 'outputs': {'old_tables': False, 'plots': False}, 'solver': {'type': 'enumerate'},
-                                       'constraints': L.SED_CONSTRAINTS + ('stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22')})
-    outcome = run_fit(plain, base=str(sed_dir), log=lambda *a: None)
+    outcome = run_fit(a_configuration(sed_dir, sed=AS_V05, run={'output_dir': 'plain'}, **more), base=str(sed_dir), log=lambda *a: None)
     assert outcome.fit.best_chi2 == pytest.approx(587.4494541190669, rel=1e-9)
     assert 'filters' not in read_json(outcome.directory / 'run.json')['observation']
+    # with every curve a checkout has -- 25 points go through one, and 2MASS J is printed to few decimals --: still the core's model
+    shipped = a_configuration(sed_dir, sed={'filters_dir': str(L.REPO / 'data' / 'deploy_SED' / 'filters')}, run={'output_dir': 'shipped'}, **more)
+    outcome = run_fit(shipped, base=str(sed_dir), log=lambda *a: None)
+    fit = outcome.fit
+    assert not any('differ' in note for note in fit.context.notes)
+    assert any('filter_curve_2MASS_J.dat prints 4 of its wavelengths more than once' in note for note in fit.context.notes)
+    assert any('25 of 88 points fitted through the filter curve' in note for note in fit.context.notes)
+    assert fit.best_chi2 == pytest.approx(586.6098296413292, rel=1e-9)
+
+
+@needs_libraries
+def test_the_default_fit(sed_dir):
+    """`michi2 init --sed` and nothing changed: through the filter curves, L_AGN by the Lbol of each template, and every combination."""
+    full = a_configuration(sed_dir, solver={'type': 'enumerate'}, outputs={'old_tables': False, 'plots': False})
+    assert full['sed']['filters'] == 'auto' and full['sed']['agn_luminosity'] == 'template'
+    fit = run_fit(full, base=str(sed_dir), log=lambda *a: None).fit
+    assert fit.solutions.complete and len(fit.solutions) == 60 * 3 * 396 * 6
+    assert list(fit.solutions.index[fit.best]) == [8, 0, 22, 22, 2] and fit.best_chi2 == pytest.approx(575.707994625, rel=1e-9)
+    assert fit.solutions.coefficient[fit.best, 1] == 0.0 and fit.quantity('LAGN').values[fit.best] == -np.inf  # no AGN in the best solution
+    kept = fit.solutions.chi2 <= fit.best_chi2 + sed.SED_DELTA
+    assert 1 < kept.sum() < 20  # the solutions within the delta chi2 of the tables of v05: a handful
+
+
+def test_prior_max_auto():
+    """`prior_max: auto` from a fit of the profile: ten times the coefficient of the best solution, None for a tied one; where the best
+    solution has 0 -- the component is not needed there --, ten times the largest coefficient the fit has for the component, and said."""
+    from types import SimpleNamespace
+    from michi2.fit import _prior_max
+    fit = SimpleNamespace(best=0, context=SimpleNamespace(components=[SimpleNamespace(name=name) for name in 'abc']),
+                          solutions=SimpleNamespace(coefficient=np.array([[5.0, 0.0, 2.0], [1.0, 3.0, 1.0], [2.0, 7.0, np.nan]])))
+    assert _prior_max(fit, set()) == ([50.0, 70.0, 20.0], {'b': 7.0})
+    assert _prior_max(fit, {2}) == ([50.0, 70.0, None], {'b': 7.0})
+    assert _prior_max(fit, {0, 1}) == ([None, None, 20.0], {})
+    fit.solutions.coefficient[:, 1] = 0.0
+    with pytest.raises(RuntimeError, match='the coefficient of b is 0 in every solution of the profile fit'):
+        _prior_max(fit, set())
 
 
 @needs_libraries
 def test_sed_fit_marginal(sed_dir):
-    """The coefficients integrated out, with the prior from the profile's best coefficients: a fit of few combinations, so that it is quick."""
+    """The coefficients integrated out, `prior_max: auto`: ten times the best coefficients of the profile, fitted first -- a fit of few
+    combinations, so that it is quick. Through the filter curves (the default) the best solution needs no AGN: its coefficient there is
+    0, and the prior of the AGN is ten times the largest coefficient the profile fit has for it."""
+    from michi2.adapters.base import CoreRun
     extra = ('stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22')
-    full = a_configuration(sed_dir, **{'run': {'output_dir': 'run'}, 'coefficients': {'mode': 'marginal'}, 'constraints': L.SED_CONSTRAINTS + extra,
-                                       'outputs': {'old_tables': False, 'plots': False}, 'solver': {'type': 'enumerate'}})
-    outcome = run_fit(full, base=str(sed_dir), log=lambda *a: None)
+
+    def fitted(name, sed):
+        full = a_configuration(sed_dir, sed=sed, run={'output_dir': 'run_' + name}, coefficients={'mode': 'marginal'},
+                               constraints=L.SED_CONSTRAINTS + extra, outputs={'old_tables': False, 'plots': False}, solver={'type': 'enumerate'})
+        return run_fit(full, base=str(sed_dir), log=lambda *a: None)
+    outcome = fitted('plain', AS_V05)
     assert outcome.run.marginal and (outcome.directory / 'profile' / 'core' / 'bestfit.json').is_file()
     profile = read_json(outcome.directory / 'profile' / 'core' / 'bestfit.json')
     given = read_json(outcome.directory / 'run.json')['coefficients']
     assert given['prior_max'] == [pytest.approx(10.0 * profile['components'][k]['coefficient']) for k in range(4)] + [1.0]  # the radio: tied
     assert outcome.fit.log_z is not None and outcome.fit.log_z < -250
     assert (outcome.directory / 'tables' / 'parameters.txt').is_file()
+    assert 'from_the_largest_coefficient' not in read_yaml(outcome.directory / 'run.resolved.yaml')['coefficients_auto']
+    outcome = fitted('curves', {})
+    profile = read_json(outcome.directory / 'profile' / 'core' / 'bestfit.json')
+    assert profile['components'][1]['coefficient'] == 0.0
+    coefficients = np.asarray(CoreRun(outcome.directory / 'profile' / 'core').samples['coefficient'], dtype=float)
+    largest = float(coefficients[:, 1].max())
+    assert largest > 0.0
+    given = read_json(outcome.directory / 'run.json')['coefficients']
+    assert [given['prior_max'][k] for k in (0, 2, 3)] == [pytest.approx(10.0 * profile['components'][k]['coefficient']) for k in (0, 2, 3)]
+    assert given['prior_max'][1] == pytest.approx(10.0 * largest) and given['prior_max'][4] == 1.0
+    assert read_yaml(outcome.directory / 'run.resolved.yaml')['coefficients_auto']['from_the_largest_coefficient'] == {'agn': pytest.approx(largest)}
+    assert outcome.fit.log_z is not None and outcome.run.marginal
 
 
 @needs_libraries
 def test_the_command_line_fits(sed_dir, capsys):
     path = sed_dir / 'michi2.yaml'
-    a_configuration(sed_dir)
+    full = a_configuration(sed_dir)
     more = L.SED_CONSTRAINTS + ('stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22')
     assert cli.main(['sed', 'fit', str(path), '--out', str(sed_dir / 'cli'), '--set', 'outputs.old_tables=false', '--set', 'outputs.plots=false',
                      '--set', 'constraints=[%s]' % ', '.join('"%s"' % c for c in more)]) == 0
     out = capsys.readouterr().out
-    assert 'chi2 = 587.449' in out and 'Mstar' in out and 'LIR_total' in out and 'Umean_total' in out
+    assert 'chi2 = 575.708' in out and 'Mstar' in out and 'LIR_total' in out and 'Umean_total' in out  # through the filter curves, the default
     assert (sed_dir / 'cli' / 'tables' / 'parameters.txt').is_file()
+    assert read_yaml(sed_dir / 'cli' / 'run.resolved.yaml')['sed'] == full['sed']  # what the run was told, kept
     # what is wrong is told
     assert cli.main(['sed', 'fit', str(path), '--set', 'observation.redshift=null', '--out', str(sed_dir / 'noz')]) == 1
     assert 'needs observation.redshift' in capsys.readouterr().err

@@ -714,8 +714,25 @@ FilterCurve read_filter_curve(std::istream& stream, const std::string& name) {
             curve.y.push_back(number(tokens[1]));
         }
     });
-    if (curve.x.size() < 2) throw Error(name + ": a filter curve needs at least two rows of two numbers");
-    return curve;
+    // Rows of one wavelength -- a curve printed to few decimals has them -- are one row, the mean of their transmissions; the
+    // spline needs its wavelengths strictly increasing.
+    FilterCurve merged;
+    std::vector<double> count;
+    for (size_t i = 0; i < curve.x.size(); ++i) {
+        if (!merged.x.empty() && curve.x[i] < merged.x.back()) {
+            throw Error(name + ": the wavelengths of a filter curve must not decrease (data row " + std::to_string(i + 1) + ")");
+        }
+        if (!merged.x.empty() && curve.x[i] == merged.x.back()) {
+            count.back() += 1.0;
+            merged.y.back() += (curve.y[i] - merged.y.back()) / count.back();
+        } else {
+            merged.x.push_back(curve.x[i]);
+            merged.y.push_back(curve.y[i]);
+            count.push_back(1.0);
+        }
+    }
+    if (merged.x.size() < 2) throw Error(name + ": a filter curve needs at least two rows of two numbers");
+    return merged;
 }
 
 FilterCurve read_filter_curve(const std::string& path) {

@@ -25,7 +25,8 @@ constraints:                           # a component by its name, a parameter by
   # - 'stellar_EBV GE 0.0'
 
 coefficients: {non_negative: true, mode: profile}    # marginal: integrate the coefficients out over a flat prior
-                                                    # (prior_max: auto by default, ten times the profile's best coefficients)
+                                                    # (prior_max: auto by default, ten times the profile's best coefficients; of a
+                                                    #  component whose best coefficient is 0, ten times its largest over that fit)
 solver: {type: auto, budget_seconds: 60}             # auto: every combination when it costs less than the budget, else chains;
                                                     # evidence: true for nested sampling; or type: enumerate, mcmc, nested
 outputs: {tables: [ascii, fits], plots: true, legacy_compat: false}   # legacy_compat: the table of michi2 v05 for the old scripts
@@ -40,10 +41,13 @@ sed:
     radio:      {snr: 2.0, low: upper_limit}    # 10000 um and above
     max_snr: 10                                 # the error is not below the flux over 10
     average_duplicates: true                    # points of one wavelength are averaged
-  filters: none                     # none: each point at its wavelength (what michi2 v05 fitted unless its list had one row a point);
-                                    # auto: through the curve of its band where the package has one; or a YAML file of curves of one's own
+  filters: auto                     # the bands the package knows are fitted through their filter curves; a point of another
+                                    # band, or whose curve does not cover its wavelength, is a delta function at its wavelength.
+                                    # none: every point at its wavelength (what michi2 v05 fitted in practice); or a YAML file
+                                    # mapping band names to curves of one's own (a band set to null there is a delta function)
   # filters_dir: filters           # where the curves are; not given: the filters/ next to the libraries, then a checkout's
-  # agn_luminosity: v05            # L_AGN of a Mullaney library: v05 (the Lbol of its type 2 for every type) or template (each one's own)
+  agn_luminosity: template          # L_AGN of a Mullaney library: the Lbol of the solution's own template;
+                                    # v05: the Lbol of its type 2 for every type (what michi2 v05 computed)
 
 # many pixels with this configuration: `michi2 batch <this file>`. A table with a row a pixel
 # (ASCII or FITS), or cubes (band, y, x) of the fluxes and of the errors; every pixel a fit, as many
@@ -52,7 +56,8 @@ sed:
 # batch:
 #   file: pixels.txt                    # its columns: x, y, and for every band the flux and its error
 #   bands: [{wave: 3.6, flux: F360, error: E360, band: IRAC_I1}, {wave: 4.5, flux: F450, error: E450, band: IRAC_I2}]
-#   # or cubes: {flux: flux.fits[0], error: error.fits[0], wave: [3.6, 4.5, 5.8, 8.0]}
+#   # or cubes: {flux: flux.fits[0], error: error.fits[0], wave: [3.6, 4.5, 5.8, 8.0], band: [IRAC_I1, IRAC_I2, IRAC_I3, IRAC_I4]}
+#   #                                band: the name of every band of the cubes -- without it their points are delta functions
 #   processes: 8
 """
 
@@ -73,6 +78,8 @@ constraints: []                        # e.g. 'cloud2_PAR1 LE cloud_PAR1' (the s
                                        # -- a parameter by PAR<number> in the order of the library's header
 
 coefficients: {non_negative: true, mode: profile}    # marginal: integrate the coefficients out over a flat prior
+                                                    # (prior_max: auto by default, ten times the profile's best coefficients; of a
+                                                    #  component whose best coefficient is 0, ten times its largest over that fit)
 solver: {type: auto, budget_seconds: 60}             # auto: every template when it costs less than the budget, else chains
 outputs: {tables: [ascii, fits], plots: true, legacy_compat: false}
 

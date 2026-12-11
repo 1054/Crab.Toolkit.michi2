@@ -263,9 +263,14 @@ class Quantity:
 
     @property
     def varied(self):
-        """The quantity is not the same in every solution."""
-        values = self.values[np.isfinite(self.values)]
-        return values.size > 1 and not np.allclose(np.diff(values), 0.0, rtol=0.0, atol=1e-10 * max(1e-300, abs(values[0])))
+        """The quantity is not the same in every solution. A nan is no value; -inf is one -- the logarithm of a quantity
+        that is 0 --, so that a quantity that is 0 in some solutions and not in others varies."""
+        values = self.values[~np.isnan(self.values)]
+        if values.size < 2:
+            return False
+        if not np.all(np.isfinite(values)):
+            return np.isfinite(values).any() or not np.all(values == values[0])
+        return not np.allclose(np.diff(values), 0.0, rtol=0.0, atol=1e-10 * max(1e-300, abs(values[0])))
 
 
 @dataclass
@@ -420,6 +425,9 @@ def legacy_setup(fit_type, fit_out, config, info_path, base='.'):
     config['components'] = components
     observation = config.setdefault('observation', {})
     observation.setdefault('file', info.get('OBS') or 'the table of the fit')
+    if fit_type == 'sed':
+        # from a table of v05 what v05 computed is the default; sed.agn_luminosity in the configuration says otherwise
+        config.setdefault('sed', {}).setdefault('agn_luminosity', 'v05')
     if observation.get('redshift') is None and 'REDSHIFT' in info:
         observation['redshift'] = float(info['REDSHIFT'])
     if observation.get('distance_mpc') is None and 'DISTANCE' in info:

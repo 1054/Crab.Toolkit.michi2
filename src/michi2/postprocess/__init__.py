@@ -177,11 +177,16 @@ def weighted_quantile(values, weights, q):
     """The quantile `q` (0 to 1) of `values` under `weights`: where the
     weights running up (over the values sorted) cross q times their sum,
     between one value and the next in proportion -- as the core does it for
-    the parameters of a library. nan when nothing is had."""
+    the parameters of a library. nan when nothing is had.
+
+    A nan is no value and is left out. -inf is a value -- the logarithm of a
+    quantity that is 0, a component the solution does without -- and counts:
+    where most of the weight is on it, the quantile is -inf. There is no way
+    from it to the next value, so it is not interpolated."""
     values, weights = np.asarray(values, dtype=float), np.asarray(weights, dtype=float)
     if weights.ndim == 0:  # none given: every value counts once
         weights = np.ones(values.shape)
-    good = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
+    good = ~np.isnan(values) & np.isfinite(weights) & (weights > 0)
     if not good.any():
         return np.nan
     values, weights = values[good], weights[good]
@@ -192,7 +197,7 @@ def weighted_quantile(values, weights, q):
     at = int(np.searchsorted(running, q * total, side='left'))
     at = min(at, len(values) - 1)
     before = running[at] - weights[at]
-    if at + 1 == len(values) or q * total <= before:
+    if at + 1 == len(values) or q * total <= before or not (np.isfinite(values[at]) and np.isfinite(values[at + 1])):
         return float(values[at])
     # the share of the way from this value to the next that the running weights went past q
     return float(values[at] + (values[at + 1] - values[at]) * (q * total - before) / weights[at])

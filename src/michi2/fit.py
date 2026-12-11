@@ -163,9 +163,37 @@ def run_fit(config, base='.', core=None, log=print, solver=None):
         if best < 0:
             raise RuntimeError('the profile fit found nothing: the prior of the coefficients cannot be set')
         tied = assigned(outcome.fit.context.constraints, 'norm')
-        coefficients['prior_max'] = [None if k in tied else PRIOR_MAX_TIMES * float(value) for k, value in enumerate(outcome.fit.solutions.coefficient[best])]
+        coefficients['prior_max'], largest = _prior_max(outcome.fit, tied)
         config['coefficients_auto'] = {'times': PRIOR_MAX_TIMES, 'profile_chi2': float(outcome.fit.solutions.chi2[best])}
+        if largest:
+            config['coefficients_auto']['from_the_largest_coefficient'] = largest
+            for name, value in largest.items():
+                log('  The coefficient of %s is 0 in the best solution of the profile fit: its prior goes to %g, ten times its largest '
+                    'coefficient over the solutions of that fit.' % (name, PRIOR_MAX_TIMES * value))
     return _fit_once(config, adapter, base, core, directory, log, True)
+
+
+def _prior_max(fit, tied):
+    """The upper limit of the flat prior of every coefficient from a fit of the profile (`prior_max: auto`): ten times the coefficient
+    of the best solution; None for a tied coefficient. A coefficient that is 0 in the best solution -- the component is not needed
+    there -- says nothing of the others: for it ten times the largest coefficient the fit has for the component, that the prior cuts
+    no solution. Returns (the limits, {the name of such a component: that largest coefficient})."""
+    coefficients = np.asarray(fit.solutions.coefficient, dtype=float)
+    limits, largest = [], {}
+    for k, component in enumerate(fit.context.components):
+        at_best = coefficients[fit.best, k]
+        if k in tied:
+            limits.append(None)
+        elif at_best > 0.0:
+            limits.append(float(PRIOR_MAX_TIMES * at_best))
+        else:
+            anywhere = float(np.nanmax(coefficients[:, k]))
+            if not anywhere > 0.0:
+                raise RuntimeError('the coefficient of %s is 0 in every solution of the profile fit: the upper limit of its prior cannot '
+                                   'be had from the fit (coefficients.prior_max)' % component.name)
+            largest[component.name] = anywhere
+            limits.append(float(PRIOR_MAX_TIMES * anywhere))
+    return limits, largest
 
 
 def postprocess_legacy(fit_type, fit_out, config=None, base='.', info_path=None, directory=None, log=print):

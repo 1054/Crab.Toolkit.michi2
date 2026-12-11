@@ -160,7 +160,7 @@ def _postprocess(args, log):
     """The configuration is optional here: the libraries and the observation
     are those the .info of the table names, and a configuration adds what it
     says (the names of the components, the distance, the redshift, ...)."""
-    from .config import apply_overrides, set_value, validate
+    from .config import apply_overrides, set_value
     from .fit import postprocess_legacy
     given, path = _read(args.config or CONFIG_FILE)
     if path is None and args.config is not None:
@@ -170,14 +170,9 @@ def _postprocess(args, log):
                        ('outputs.plots', False if args.no_plots else None)):
         if value is not None:
             set_value(given, key, value)
-    if not given:
-        config = None
-    else:
-        # what only the .info of the table knows (the libraries, the observation) stands in for now
-        for component in given.setdefault('components', [{}]):
-            component.setdefault('library', PLACEHOLDER)
-        given.setdefault('observation', {}).setdefault('file', PLACEHOLDER)
-        config = validate(given, args.fit_type)
+    # given as it is, unchecked: what only the .info of the table knows (the libraries, the observation) is put in there, and the
+    # defaults filled in there are, from a table of v05, those of v05
+    config = given or None
     info = args.info
     if info is None and not Path(str(args.fit_out) + '.info').is_file():
         for candidate in (str(args.fit_out) + '.out.info', Path(args.fit_out).with_suffix('.info')):  # fit.mac keeps its .info
@@ -239,7 +234,7 @@ def _summary(fit, log):
         best = quantity.values[fit.best]
         interval = '%.4g, %.4g' % (low - best, high - best) if np.isfinite(low) and np.isfinite(best) else '-'
         spread = postprocess.posterior_interval(quantity.values, weights) if weights is not None else None
-        middle = '%.4g, %.4g' % (spread['p16'], spread['p84']) if spread and np.isfinite(spread['p16']) else '-'
+        middle = '%.4g, %.4g' % (spread['p16'], spread['p84']) if spread and not np.isnan(spread['p16']) else '-'
         log('%-16s %12.4g %18s %18s%s' % (quantity.name, best, interval, middle, '   (log10)' if quantity.log else ''))
     if fit.log_z is not None:
         log('log evidence = %.4f%s (%s)' % (fit.log_z, ' +/- %.4f' % fit.log_z_error if fit.log_z_error is not None else '', fit.solver))

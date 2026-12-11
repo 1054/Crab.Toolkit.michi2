@@ -216,15 +216,33 @@ def filters_directory(config, base, components):
     return root / 'data' / 'deploy_SED' / 'filters' if root is not None else None
 
 
-def read_curve(path):
-    """A filter curve: (the wavelength in um, the transmission), or None when the file is not a curve of two numbers a row."""
+def read_curve(path, notes=None):
+    """A filter curve: (the wavelength in um, the transmission), or None when the file is not a curve of two numbers a row. Rows of
+    one wavelength -- a curve printed to few decimals has them -- are one row, the mean of their transmissions (said in `notes`), as
+    the core reads it; a curve whose wavelengths decrease is refused, as the core refuses it."""
     try:
         rows = np.loadtxt(str(path), comments='#', ndmin=2, usecols=(0, 1))
     except (OSError, ValueError, IndexError):
         return None
     if rows.shape[0] < 2 or not np.all(np.isfinite(rows)):
         return None
-    return rows[:, 0], rows[:, 1]
+    if np.any(np.diff(rows[:, 0]) < 0.0):
+        raise ValueError('%s: the wavelengths of a filter curve must not decrease' % path)
+    wavelengths, transmissions, count = [], [], []
+    for wavelength, transmission in rows[:, :2].tolist():  # the same mean, step by step, as the core's
+        if wavelengths and wavelength == wavelengths[-1]:
+            count[-1] += 1.0
+            transmissions[-1] += (transmission - transmissions[-1]) / count[-1]
+        else:
+            wavelengths.append(wavelength)
+            transmissions.append(transmission)
+            count.append(1.0)
+    if len(wavelengths) < 2:
+        return None
+    if notes is not None and len(wavelengths) < len(rows):
+        notes.append('The curve %s prints %d of its wavelengths more than once: one row of each, the mean of their transmissions.'
+                     % (path, len(rows) - len(wavelengths)))
+    return np.array(wavelengths), np.array(transmissions)
 
 
 def natural_spline(x, y, at):
@@ -265,41 +283,64 @@ FILTERS = {}  # of a list of filter curves written: the curve of every point of 
 
 def filter_list(table, path, config, base, components, notes):
     """The list of filter curves the core takes: one row a point of the photometry, with the file of the curve of its band or
-    `none` (`sed.filters`: auto, the curves the package knows; or a YAML file of one's own, added to them). None when no curve
-    is to be taken. A band that is not known, or whose curve does not run over its wavelength, is fitted at its wavelength, and said.
-    The curve of every point is kept (FILTERS) for the model made here."""
+    `none` (`sed.filters`: auto, the curves the package knows; or a YAML file of one's own, added to them -- a band set to null
+    there is a delta function). None when no curve is to be taken. A band that is not known, or whose curve does not run over its
+    wavelength, is fitted at its wavelength, and said. The curve of every point is kept (FILTERS) for the model made here."""
     how = config['sed']['filters']
     if not how or how == 'none':
         return None
     mapping = known_filters()
     if how != 'auto':
         with open(resolved(how, base)) as stream:
-            mapping.update({str(band).lower(): curve for band, curve in (yaml.safe_load(stream) or {}).items()})
+            for band, curve in (yaml.safe_load(stream) or {}).items():
+                if curve is None:
+                    mapping.pop(str(band).lower(), None)  # said to be a delta function
+                else:
+                    mapping[str(band).lower()] = curve
     where = filters_directory(config, base, components)
     names = table.colnames
     bands = [str(band).strip().lower() for band in table[names[3]]] if len(names) > 3 else [''] * len(table)
     waves = np.asarray(table[names[0]], dtype=float)
-    rows, curves, used, absent, short = [], [], 0, [], []
+    rows, curves, used, no_band = [], [], 0, 0
+    listed, unlisted = set(), set()  # the bands fitted at the tabulated wavelength: their name in the list of the curves or not
+    read, of_curves = {}, []  # the curves read here, a file once; what was said of them
     for band, wave in zip(bands, waves):
         curve = mapping.get(band) if band else None
         file = Path(where) / curve if curve and where is not None else None
-        points = read_curve(file) if file is not None else None
+        if file is not None and str(file) not in read:
+            read[str(file)] = read_curve(file, of_curves)
+        points = read.get(str(file)) if file is not None else None
         if points is not None and points[0].min() <= wave <= points[0].max():
             rows.append('%s %s\n' % (wave, file))
             curves.append(points)
             used += 1
-        else:
+        else:  # a delta function at the wavelength of the point
             rows.append('%s none\n' % wave)
             curves.append(None)
-            if curve:
-                (absent if points is None else short).append(band)
+            if not band:
+                no_band += 1
+            elif curve is None:
+                unlisted.add(band)
+            else:
+                listed.add(band)
     Path(path).write_text('# wavelength_um filter_curve\n' + ''.join(rows))
     FILTERS[str(path)] = curves
-    notes.append('%d of %d points fitted through the filter curve of their band (%s).' % (used, len(table), 'sed.filters: ' + how))
-    if absent:
-        notes.append('No curve file found for the band %s: fitted at the tabulated wavelength.' % ', '.join(sorted(set(absent))))
-    if short:
-        notes.append('No curve running over the wavelength for the band %s: fitted at the tabulated wavelength.' % ', '.join(sorted(set(short))))
+    notes.append('%d of %d points fitted through the filter curve of their band (%s); the others as delta functions at their wavelength.'
+                 % (used, len(table), 'sed.filters: ' + how))
+    notes.extend(of_curves)
+    if where is None:
+        notes.append('No directory of filter curves was found (sed.filters_dir; or the filters/ next to the libraries; or the '
+                     'data/deploy_SED/filters of a checkout): every point is a delta function at its wavelength.')
+    elif listed:
+        notes.append('No curve of the band %s in %s that runs over the wavelength of its point: fitted at the tabulated wavelength.'
+                     % (', '.join(sorted(listed)), where))
+    said = []
+    if unlisted:
+        said.append('the band %s, whose names are not in the list of the curves' % ', '.join(sorted(unlisted)))
+    if no_band:
+        said.append('%d points that have no band' % no_band)
+    if said:
+        notes.append('Fitted at the tabulated wavelength, as a delta function: %s.' % '; '.join(said))
     return str(path)
 
 
@@ -364,7 +405,15 @@ def context_of(config, components, base, observation, notes=None):
                      '(observation.redshift, or observation.distance_mpc).')
     config['constraints'] = translate_constraints(config['constraints'], [component.name for component in components],
                                                    [component.info.par_name for component in components])
+    if config['sed']['agn_luminosity'] == 'v05' and with_lbol(components):
+        notes.append('L_AGN as michi2 v05 computed it: the Lbol of the type 2 of the Mullaney library for every type; sed.agn_luminosity: '
+                     'template takes the Lbol of the own template of each solution (the default of a new fit).')
     return Context('sed', config, components, redshift if redshift is not None else 0.0, distance, config['constraints'], observation, notes)
+
+
+def with_lbol(components):
+    """The AGN components whose library has a Lbol column: theirs is the L_AGN of two definitions (sed.agn_luminosity)."""
+    return [component for component in components if component.kind == 'agn' and 'Lbol' in component.values()[0]]
 
 
 def observation_of(config, base, notes):
@@ -436,8 +485,10 @@ def quantities_of(solutions, context, varying=True):
                 add('Mdust_' + role, dust[role]['mass'], component, True, dict(told), r'$\log_{10} M_{\mathrm{dust}}$ (%s) [$\mathrm{M}_\odot$]' % role, 'Msun', 'the mass of dust')
         elif kind == 'agn':
             if 'Lbol' in names:
-                # v05: the Lbol of the type 2 of the Mullaney library for every type; else that of the solution's own template
-                lbol = np.full(len(a), LBOL_OF_TYPE2) if config['sed']['agn_luminosity'] == 'v05' and 'mullaneyagn' in text.lower() else par('Lbol')
+                # v05: the Lbol of the type 2 of the Mullaney library for every type; else that of the solution's own template, as the
+                # library has it (the table of a fit of v05 prints the parameters of a solution to six digits)
+                own = component.values()[2][solutions.index[:, k], names.index('Lbol')]
+                lbol = np.full(len(a), LBOL_OF_TYPE2) if config['sed']['agn_luminosity'] == 'v05' and 'mullaneyagn' in text.lower() else own
                 add('LAGN', agn_luminosity(a, lbol, dL, z), component, True, dict(told), r'$\log_{10} L_{\mathrm{AGN}}$ [$\mathrm{L}_\odot$]', 'Lsun',
                     'the bolometric luminosity of the AGN')
                 taken.add('Lbol')
@@ -634,6 +685,10 @@ class SedAdapter(Adapter):
             observation['file'] = str(fitted)
             observation['table'] = read_photometry(fitted)  # the points as they were fitted
         context = context_of(config, components, base, observation)
+        if config['sed']['agn_luminosity'] == 'template' and with_lbol(components):
+            context.notes.append('L_AGN by the Lbol of the own template of each solution (sed.agn_luminosity: template). From the table of a fit '
+                                 'of michi2 v05, which computed it with the Lbol of its type 2 for every type: the tables of L_AGN are not '
+                                 'those of its old plotting script.')
         solutions = solutions_from_fit_out(fit_out, components)
         fit = FitResult(context, solutions, quantities_of(solutions, context))
         fit.channels = channels_of(fit)

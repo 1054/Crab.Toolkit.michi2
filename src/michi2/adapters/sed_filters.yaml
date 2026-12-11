@@ -4,8 +4,9 @@
 # wavelength in um and the transmission.
 #
 # A file of one's own is given the same way (`sed.filters: my_filters.yaml`); its entries are
-# added to these, and replace those of the same name. A band that is not here, or whose curve
-# does not cover its wavelength, is fitted at its tabulated wavelength.
+# added to these, and replace those of the same name; a band set to null there is a delta
+# function. A band that is not here, or whose curve does not cover its wavelength, is fitted
+# at its tabulated wavelength, as a delta function.
 #
 # The wavelength of a curve must be in um: some of the curves of a checkout are not (the JWST
 # ones are in Angstrom), and those are not used here.

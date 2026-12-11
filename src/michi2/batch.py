@@ -118,8 +118,13 @@ def read_pixels(spec, base='.'):
         wave = np.asarray(wave, dtype=float)
         if wave.shape != (flux.shape[0],):
             raise ValueError('batch: %d wavelengths for the %d bands of the cubes' % (wave.size, flux.shape[0]))
+        named = None
+        if spec.get('band') is not None:  # the points of the cubes are without a band, so delta functions, unless the bands are named
+            named = [str(name) for name in np.asarray(spec['band']).ravel()]
+            if len(named) != flux.shape[0]:
+                raise ValueError('batch: %d names of bands for the %d bands of the cubes' % (len(named), flux.shape[0]))
         _, ny, nx = flux.shape
-        tables = [points_table(wave, flux[:, iy, ix], error[:, iy, ix]) for iy in range(ny) for ix in range(nx)]
+        tables = [points_table(wave, flux[:, iy, ix], error[:, iy, ix], named) for iy in range(ny) for ix in range(nx)]
         return Pixels([ix for _ in range(ny) for ix in range(nx)], [iy for iy in range(ny) for _ in range(nx)], tables,
                       [iy for iy in range(ny) for _ in range(nx)], [ix for _ in range(ny) for ix in range(nx)], (ny, nx), header,
                       '%s (cubes of %s)' % (spec['flux'], 'x'.join(map(str, flux.shape))))
@@ -230,6 +235,8 @@ def fit_pixels(config, base='.', directory=None, core=None, log=print, processes
     first.mkdir(parents=True, exist_ok=True)
     components = adapter.components(config, base)
     path, extra, _ = adapter.points(config, pixels.tables[kept[0]], first, base, components, notes)
+    for note in notes:  # what is done with the points of a pixel, told once for all of them
+        log('Note: ' + note)
     given = copy.deepcopy(config)
     given['observation']['file'] = path
     given['sed']['prepare'] = False  # the points are prepared already
@@ -261,8 +268,10 @@ def fit_pixels(config, base='.', directory=None, core=None, log=print, processes
                     None if pixels.col is None else [pixels.col[k] for k in kept], pixels.shape, pixels.header, pixels.source)
     written = write_results(table, fitted, directory, config['outputs']['tables'])
     failed = [row['error'].split(':')[0] for row in rows if 'error' in row]
-    notes.append('%d pixels fitted and %d not (%s), with %d process%s.' % (
-        len(rows) - len(failed), len(failed), ', '.join(sorted(set(failed))) or 'none', processes, 'es' if processes > 1 else ''))
+    told = '%d pixels fitted and %d not (%s), with %d process%s.' % (
+        len(rows) - len(failed), len(failed), ', '.join(sorted(set(failed))) or 'none', processes, 'es' if processes > 1 else '')
+    notes.append(told)
+    log(told)
     from .fit import provenance
     source = config['batch']['file'] or config['batch']['flux']
     files = [resolved(source, base)] if source else []
@@ -317,8 +326,9 @@ def write_results(table, pixels, directory, formats=('ascii', 'fits')):
         for name in table.colnames:
             if name in ('x', 'y', 'error'):
                 continue
+            values = np.asarray(table[name], dtype=float)
             image = np.full(pixels.shape, np.nan)
-            image[pixels.row, pixels.col] = np.asarray(table[name], dtype=float)
+            image[pixels.row, pixels.col] = np.where(np.isfinite(values), values, np.nan)  # a quantity of 0 is -inf in a logarithm: no value on a map
             hdu = fits.ImageHDU(image, name=name.upper())
             if pixels.header is not None:
                 hdu.header.update(spatial_header(pixels.header))

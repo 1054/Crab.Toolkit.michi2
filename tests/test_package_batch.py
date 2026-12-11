@@ -138,16 +138,23 @@ def test_a_batch_of_pixels_from_cubes(tmp_path):
     fits.PrimaryHDU(flux, header=header).writeto(tmp_path / 'flux.fits')
     fits.PrimaryHDU(error, header=header).writeto(tmp_path / 'error.fits')
     fits.PrimaryHDU(np.asarray(points[points.colnames[0]], dtype=float)).writeto(tmp_path / 'wave.fits')
+    names = [str(name) for name in points[points.colnames[3]]]  # the bands of fit_5.in: by them the filter curves are found
     full = write_config(tmp_path / 'michi2.yaml', 'sed', run={'output_dir': 'batch'}, outputs={'old_tables': False},
-                        batch={'flux': 'flux.fits', 'error': 'error.fits', 'wave': 'wave.fits', 'processes': 2, 'draws': 200},
+                        batch={'flux': 'flux.fits', 'error': 'error.fits', 'wave': 'wave.fits', 'band': names, 'processes': 2, 'draws': 200},
                         constraints=list(L.SED_CONSTRAINTS) + ['stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22'])
-    table, pixels, directory = fit_pixels(full, base=str(tmp_path), log=lambda *a: None)
+    said = []
+    table, pixels, directory = fit_pixels(full, base=str(tmp_path), log=said.append)
     assert len(pixels) == 6 and pixels.shape == (2, 3)
     assert list(zip(table['x'], table['y'])) == [(0, 0), (1, 0), (0, 1), (1, 1)] and 'error' not in table.colnames
     assert list(table['n_points']) == [88] * 4
-    # the points of a pixel are those of fit_5.in: the chi2 of the fit of one observation
-    np.testing.assert_allclose(table['chi2'], [587.4494541190669] * 4, rtol=1e-9)
-    assert table['Mstar'][0] == pytest.approx(10.82, abs=0.01) and table['AGN_TYPE'][0] == 3.0
+    # the points of a pixel are those of fit_5.in, through the filter curves of their bands: the chi2 of the fit of one observation
+    np.testing.assert_allclose(table['chi2'], [575.707994625] * 4, rtol=1e-9)
+    assert any('13 of 88 points fitted through the filter curve' in line for line in said)
+    assert table['AGN_TYPE'][0] == 1.0 and table['AGN_TYPE_p84'][0] == 3.0
+    # the best solution has no AGN, and neither has any solution the pixels kept: log L_AGN is -inf in the table of the pixels, in
+    # ASCII and in FITS -- and there are no intervals of it --; NaN on the map
+    assert table['LAGN'][0] == -np.inf and 'LAGN_p16' not in table.colnames
+    assert Table.read(tmp_path / 'batch' / 'pixels.fits')['LAGN'][0] == -np.inf and asciitable.read(tmp_path / 'batch' / 'pixels.txt')['LAGN'][0] == -np.inf
     # the fluxes and the errors times s: the luminosities times s, the rest the same
     # (the rows are in the order (y, x): the pixels of the scales 1.0, 0.3, 1.7 and 1.0)
     for k, scale in ((1, 0.3), (2, 1.7)):
@@ -166,7 +173,18 @@ def test_a_batch_of_pixels_from_cubes(tmp_path):
         assert maps['CHI2'].header[keyword] == header[keyword]
     assert 'CTYPE3' not in maps['CHI2'].header and 'CD1_3' not in maps['CHI2'].header and maps['CHI2'].header['NAXIS'] == 2
     assert (tmp_path / 'batch' / 'pixels.txt').is_file()
+    assert np.isnan(maps['LAGN'].data).all()  # no AGN in the best solution of any pixel
     assert any('4 pixels fitted and 0 not' in note for note in yaml.safe_load((directory / 'run.resolved.yaml').read_text())['provenance']['notes'])
+    # without the names of the bands the points of the cubes have none: delta functions, and the chi2 of the fit at the tabulated wavelengths
+    full['batch'].pop('band')
+    said = []
+    table, _, _ = fit_pixels(full, base=str(tmp_path), log=said.append, limit=1, directory=tmp_path / 'unnamed')
+    assert table['chi2'][0] == pytest.approx(587.4494541190669, rel=1e-9)
+    assert any('88 points that have no band' in line for line in said)
+    with pytest.raises(ValueError, match='2 names of bands for the 88 bands'):
+        read_pixels(dict(full['batch'], band=names[:2]), str(tmp_path))
+    with pytest.raises(config.ConfigError, match='batch.band: a list'):
+        config.validate(dict(full, batch=dict(full['batch'], band='wave.fits')), 'sed')
 
 
 def test_what_a_batch_needs(tmp_path):

@@ -147,6 +147,28 @@ void test_spline() {
     for (size_t k = 0; k < got.size(); ++k) CHECK_CLOSE(got[k], expected[k], 1e-12);
 }
 
+void test_reading_a_curve() {
+    // Rows of one wavelength -- a curve printed to few decimals has them -- are
+    // one row, the mean of their transmissions.
+    std::istringstream printed(
+        "# wavelength_um transmission\n"
+        "1.0  0.0\n"
+        "2.0  0.2\n"
+        "2.0  0.4\n"
+        "2.0  0.9\n"
+        "3.0  1.0\n");
+    const FilterCurve curve = read_filter_curve(printed, "printed.dat");
+    CHECK((curve.x == std::vector<double>({1.0, 2.0, 3.0})));
+    CHECK_CLOSE(curve.y[0], 0.0, 0.0);
+    CHECK_CLOSE(curve.y[1], 0.5, 1e-15);
+    CHECK_CLOSE(curve.y[2], 1.0, 0.0);
+    // the wavelengths must not decrease, and there must be two of them
+    std::istringstream down("1.0 0.0\n3.0 1.0\n2.0 0.5\n"), one("2.0 0.0\n2.0 1.0\n"), none("# nothing\n1.0\n");
+    CHECK_THROWS(read_filter_curve(down, "down.dat"));
+    CHECK_THROWS(read_filter_curve(one, "one.dat"));
+    CHECK_THROWS(read_filter_curve(none, "none.dat"));
+}
+
 }  // namespace
 
 void test_filter_list() {
@@ -179,6 +201,7 @@ static void run_tests() {
     test_redshift_moves_the_observation_onto_the_grid();
     test_filter_curve();
     test_filter_curve_is_scaled_like_the_observation();
+    test_reading_a_curve();
     test_spline();
     test_filter_list();
 }

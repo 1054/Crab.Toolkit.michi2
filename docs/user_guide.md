@@ -76,33 +76,39 @@ michi2 sed fit michi2.yaml
 ```
 
 The last command does everything: the points of the table are prepared as the
-SED fitting script of v05 prepared them (section 4), every combination of the
-templates is fitted (the 427 680 of the five libraries in 1.4 s on a laptop;
-every fitted combination is kept in the tables up to two millions of them),
-and the run directory has the tables and the plots. On the screen:
+SED fitting script of v05 prepared them (section 4), the bands the package
+knows are fitted through their filter curves and the others at their
+wavelengths (section 4), every combination of the templates is fitted (the
+427 680 of the five libraries in 1.3 s on a laptop; every fitted combination
+is kept in the tables up to two millions of them), and the run directory has
+the tables and the plots. On the screen:
 
 ```
-chi2 = 587.449; 427680 combinations, every one there is.
-quantity                 best      chi2+1 [-, +]  16 to 84 per cent
-Mstar                   10.82        0, 0.001318       10.82, 10.82   (log10)
-Age                       0.9               0, 0               0.9, 0.9   (log10)
+chi2 = 586.61; 427680 combinations, every one there is.
+Note: 25 of 88 points fitted through the filter curve of their band (sed.filters: auto); the others as delta functions at their wavelength.
 ...
-LAGN                    9.659        -0.1193, 0         9.541, 9.66   (log10)
-AGN_TYPE                    3              -2, 0               1, 3
+quantity                 best      chi2+1 [-, +]  16 to 84 per cent
+Mstar                   10.83               0, 0       10.83, 10.83   (log10)
+Age                       0.9               0, 0           0.9, 0.9   (log10)
+...
+LAGN                     -inf                  -           -inf, -inf   (log10)
+AGN_TYPE                    1               0, 2               1, 3
 ...
 ```
 
 Anything in the configuration can be changed for one run on the command line,
 as many times as needed: `--set solver.type=mcmc`, `--set lvg.distance_mpc=...`,
-`--set 'constraints=[stellar_INDEX EQ 8]'`. `--out DIR` says where the run
-goes, `--threads N` how many threads the core uses, `--no-plots` leaves the
-plots out.
+`--set 'constraints=[stellar_INDEX EQ 8]'`, `--set sed.filters=none` (every
+point at its tabulated wavelength, as michi2 v05 fitted). `--out DIR` says
+where the run goes, `--threads N` how many threads the core uses, `--no-plots`
+leaves the plots out.
 
 Two more ways of treating the coefficients are a switch away:
 `--marginal` integrates them out over a flat prior whose upper ends are ten
 times the best coefficients of the profile fit (a profile fit is run first,
-and left in `profile/`); `--evidence` has nested sampling give the Bayesian
-evidence with its error.
+and left in `profile/`; of a component whose best coefficient is 0, ten times
+its largest coefficient in that fit); `--evidence` has nested sampling give
+the Bayesian evidence with its error.
 
 ## 3. A fit of line ladders in one command
 
@@ -148,7 +154,7 @@ The file says whether it is a `sed` fit or an `lvg` fit (`fit_type`), so that
 | `observation` | `file`; `redshift`; `distance_mpc` (instead of the luminosity distance the redshift gives); `stretch` |
 | `components` | a list: `name`, `library` (a file in any of the three formats), and for a library whose header does not tell what it is `kind` (stellar, agn, dust, radio, graybody) and, of dust, `role` (warm or cold) |
 | `constraints` | expressions the core checks (below) |
-| `coefficients` | `non_negative` (true); `mode`: `profile` or `marginal`; `prior_max`: `auto` (ten times the profile's best coefficients), a number, or one number (or null, for a tied coefficient) per component |
+| `coefficients` | `non_negative` (true); `mode`: `profile` or `marginal`; `prior_max`: `auto` (ten times the profile's best coefficients; of a component whose best coefficient is 0, ten times its largest over that fit), a number, or one number (or null, for a tied coefficient) per component |
 | `solver` | `type`: `auto`, `enumerate`, `mcmc`, `nested`; `budget_seconds` (what the enumeration may cost before chains are run instead; 60); `evidence`; and the parameters of each: `enumerate` (`samples`, `minima`, `keep_states`), `mcmc` (`chains`, `burn_in`, `draws`, `thin`, `jump`, `target`, `rhat_max`, `ess_min`), `nested` (`live_points`, `runs`, `samples`, `tolerance`, `steps`) |
 | `outputs` | `tables` (`ascii`, `fits`); `plots`; `plot_format` (`pdf` or `png`); `old_tables` (the two tables of v05 by name; true); `legacy_compat` (the fit table of v05 for the old plotting scripts; false) |
 | `sed` | `prepare` (below); `filters` (below); `filters_dir`; `agn_luminosity` (section 5) |
@@ -181,16 +187,23 @@ the error is not below the flux over `max_snr` (10; `false` for no floor). A
 point of an invalid wavelength or error (`1e10` or more) is left out. With
 `prepare: false` the file is fitted as it is.
 
-**Filter curves (`sed.filters`).** By default (`none`) every point is fitted at
-its tabulated wavelength — which is what michi2 v05 did in practice, since its
-standard `filter.list` never had one row per point and was ignored without a
-word. With `auto`, the bands the package knows are fitted through their curves
-(`michi2/adapters/sed_filters.yaml` lists them: Spitzer, WISE, 2MASS, SDSS,
-Herschel, CFHT, UKIDSS, VISTA; the curves are in `data/deploy_SED/filters` of
-a checkout, or next to the libraries), and a YAML file of one's own adds bands
-to them. A band without a curve, or whose curve does not run over its
-wavelength, is fitted at its wavelength, and it is said in the notes of the
-run. A curve gives the wavelength in um.
+**Filter curves (`sed.filters`).** By default (`auto`) the bands the package
+knows are fitted through their filter curves: `michi2/adapters/sed_filters.yaml`
+lists them (Spitzer IRAC and MIPS, WISE, 2MASS, SDSS, Herschel PACS and SPIRE,
+CFHT, UKIDSS, VISTA). The curves are in `data/deploy_SED/filters` of a
+checkout, and `michi2 lib deploy SED` puts them next to the libraries;
+`sed.filters_dir` says where else they are. Every other point — a band that is
+not in the list, or whose curve does not run over its wavelength — is a delta
+function at its tabulated wavelength, and the notes of the run say which. A
+YAML file of one's own adds bands to the list, or replaces the curve of a band
+of it; a band set to `null` there is a delta function. With `none` every point
+is fitted at its tabulated wavelength — which is what michi2 v05 did in
+practice, since its standard `filter.list` never had one row per point and was
+ignored without a word. A curve gives the wavelength in um and the
+transmission; rows of one wavelength (a curve printed to few decimals) are one
+row, the mean of their transmissions. The model through a curve is
+Σ(Y·R)/ΣR over the wavelength grid of the library, the curve interpolated by
+a natural cubic spline — the definition of v05, on a standard spline.
 
 ## 5. What a run leaves
 
@@ -263,11 +276,16 @@ the redshift, tabulated as log10 where they say so:
 `LAGN` is where v05 and the library's header disagree: the header says a
 solution's luminosity is its coefficient times the `Lbol` of its own template,
 and the three types of the Mullaney library have 4519.7, 5133.9 and 5627.3;
-v05 took 5133.9 for every type: 14 per cent high for type 1 and 9 per cent
-low for type 3. The default (`sed.agn_luminosity: v05`) is what v05
-computed, so that its tables are reproduced; `template` is the luminosity of
-each solution's own template. Every other parameter of the libraries that is a
-property of a template (the metallicity, the SFR, the power-law index, ...)
+v05 took 5133.9 for every type — 14 per cent high for type 1 and 9 per cent
+low for type 3. (The number is typed into the plotting script of v05, with a
+comment saying the type 2 template was integrated by hand from 1 to 1000 um;
+the `Lbol` column of the library is dated the same day as the first commit
+that has that number, and the script was never changed to read it.) The
+default (`sed.agn_luminosity: template`) is the luminosity of each solution's
+own template. From the table of a fit that v05 made (section 7) what v05
+computed is the default instead, so that its tables are reproduced, unless a
+configuration says `template`. Every other parameter of the libraries that is
+a property of a template (the metallicity, the SFR, the power-law index, ...)
 is a quantity too, under the name the library gives it.
 
 **The quantities of a line-ladder fit:** `Tkin`, `nH2`, `N_H2`, `MH2`,
@@ -290,7 +308,11 @@ others left free — 1 sigma for one parameter of interest; and the quantiles
 under the posterior, which is the only one that accounts for the others being
 uncertain. The models are on a grid, so the second is often the one grid point
 of the best solution; the third, and the corner plot, are the ones to read
-then.
+then. A quantity that is 0 in a solution — a component that solution does
+without — has -inf for its logarithm, and that counts as a value: where most
+of the posterior does without the component, its quantiles are -inf. (On the
+Arp 220 photometry fitted through the filter curves no AGN is needed in 99
+per cent of the posterior.)
 
 **A redshift and a distance.** The luminosities and the masses need the
 luminosity distance of the redshift (flat Lambda-CDM, H0 = 70, Om0 = 0.27).
@@ -306,11 +328,14 @@ batch:
   flux: flux.fits          # cubes (band, y, x) of the fluxes and of the errors, and the
   error: error.fits        # wavelengths: a FITS file (FILE[HDU]), or a list
   wave: [3.6, 4.5, 5.8, 8.0, 24, 100, 160, 250, 350, 500]
+  band: [IRAC_I1, IRAC_I2, IRAC_I3, IRAC_I4, MIPS_M1, PACS_100, PACS_160, SPIRE_250, SPIRE_350, SPIRE_500]
+                           # a SED fit: the name of every band, as `sed.filters` knows it;
+                           # a point whose band is not named is a delta function
   processes: 8             # how many pixels are fitted at a time
   draws: 1000              # the draws of a pixel's posterior kept for its intervals; 0: every solution
 ```
 
-or a table with a row a pixel:
+or a table with a row a pixel (`band`: the column of the names of the bands):
 
 ```yaml
 batch:
@@ -321,19 +346,23 @@ batch:
 A pixel is fitted when it has `batch.min_points` points with a flux and an
 error above 0; its points are dealt with as one observation's (`sed.prepare`,
 `sed.filters`). Every pixel is a run of the core of its own — the libraries
-are read again for each, so FITS libraries are worth it here (a fraction of
-the time to read) — as many at a time as `processes`, with one thread each
-when `run.threads` is 0. The run directory has `pixels.txt`
+are read again for each, 0.6 s of the time of a pixel with the ASCII ones, so
+FITS libraries save little here — as many at a time as `processes`, with one
+thread each when `run.threads` is 0. The run directory has `pixels.txt`
 and `pixels.fits` (a row a pixel: its coordinates, its chi2, its evidence, and
-for every quantity its value at the best solution, the ends of its interval of
-chi2 + 1 and its 16, 50 and 84 per cent under the posterior) and `maps.fits`
-(an image a column, NaN where a pixel was not fitted; with the header of the
+for every quantity that varies from solution to solution its value at the best
+solution, the ends of its interval of chi2 + 1 and its 16, 50 and 84 per cent
+under the posterior) and `maps.fits` (an image a column; NaN where a pixel was
+not fitted, and where the quantity has no finite value — the logarithm of a
+quantity that is 0 is -inf in the tables of the pixels; with the header of the
 cube, its celestial WCS). A pixel that could not be fitted has the reason in
 the `error` column, and the batch goes on.
 
 A pixel with the exhaustive enumeration of the Arp 220 configuration takes
-about 2 s on one core, much of it reading the ASCII libraries; a thousand
-pixels take four or five minutes on 8 processes.
+about 6 s on one core: the core's own run is 5 s of it — reading the ASCII
+libraries 0.6 s, looking at the 427 680 combinations the rest — and Python
+adds the start of the process and the reading of the result. On 8 processes a
+hundred pixels take a little over a minute, a thousand about 12 minutes.
 
 ## 7. Fits made by michi2 v05
 
@@ -347,7 +376,8 @@ michi2 lvg postprocess output/fit.out --distance 450e-6
 
 The libraries and the observation are those the `.info` names (next to the
 table, in the directories above it, or in the working directory); a
-configuration (`--config`) names the components and says the rest. The output
+configuration (`--config`) names the components and says the rest — what it
+does not say is as v05 had it, `LAGN` included. The output
 goes to `results_<name>` next to the table, or to `--out`. The tables of v05
 are those the old plotting scripts wrote, byte for byte: the ten of the LVG
 demo, the 36 of the Arp 220 run (`tests/test_package_lvg.py`,
@@ -359,18 +389,21 @@ from the best solution's templates here.
 
 - Every combination is looked at where it costs less than `budget_seconds`,
   instead of a sample of them. For the Arp 220 configuration the 600 trials of
-  the frozen run of v05 came no nearer than chi2 = 1841 to the best chi2,
-  587.4 — none of the 601 solutions is within 5.89 of it —; the exhaustive fit
-  finds it in 1.4 s.
+  the frozen run of v05 came no nearer than chi2 = 1841 to the best chi2 —
+  586.6 through the filter curves, 587.4 at the tabulated wavelengths as v05
+  fitted —; none of the 601 solutions is within 5.89 of it, and the
+  exhaustive fit takes 1.3 s.
 - Where a coefficient stood at 0, the Levenberg-Marquardt fit of v05 stopped
   short of the optimum (526 of its 601 Arp 220 solutions, by 0.2 per cent in
   chi2 as a rule and by 2.1 per cent at most); the core solves the least
   squares with a >= 0 itself.
 - The chi2 and the coefficients are not rounded to six digits in the tables.
-- A list of filter curves has to have one row a point; v05 fitted on without
-  the curves when it had not, and said nothing.
-- `LAGN` and the preparation of the points are as v05 had them by default; the
-  sections 4 and 5 say what else there is.
+- The points go through the filter curves where the package has them; v05
+  fitted at the tabulated wavelengths, and went on without the curves when its
+  list had not one row a point, saying nothing (section 4).
+- `LAGN` is the luminosity of each solution's own template; v05 took the Lbol
+  of the type 2 for every type (section 5). The preparation of the points is
+  as v05 had it (section 4).
 
 ## 8. The libraries
 

@@ -122,8 +122,8 @@ SCHEMA = {'type': 'object', 'keys': {
     'coefficients': {'type': 'object', 'keys': {
         'non_negative': {'type': 'boolean', 'default': True},
         'mode': {'type': 'text', 'default': 'profile', 'options': ['profile', 'marginal']},
-        # marginal: 'auto' (ten times the best-fit coefficients of the profile) or one number per component
-        # (null for a component whose coefficient is tied to another's)
+        # marginal: 'auto' (ten times the best coefficients of the profile; of a component whose best coefficient is 0, ten times
+        # its largest over the profile fit) or one number per component (null for a component whose coefficient is tied to another's)
         'prior_max': {'type': 'any', 'default': 'auto'},
     }},
     'solver': {'type': 'object', 'keys': {
@@ -166,14 +166,16 @@ SCHEMA = {'type': 'object', 'keys': {
     'sed': {'type': 'object', 'keys': {
         # what is done with the points of a photometry table before the fit (PREPARE_SCHEMA); false: nothing, the file is taken as it is
         'prepare': {'type': 'any', 'default': False},
-        # the filter curves: none (each point at its wavelength -- what michi2 v05 fitted when its list did not match the points),
-        # auto (the curves the package has, for the bands it knows), or a YAML file mapping band names to curves of one's own
-        'filters': {'type': 'text', 'default': None},
+        # the filter curves: auto (the curves the package knows, for the bands it knows; a point of another band, or without a curve
+        # that runs over its wavelength, is a delta function at its wavelength), none (every point at its wavelength -- what michi2
+        # v05 fitted when its list did not match the points), or a YAML file mapping band names to curves of one's own
+        'filters': {'type': 'text', 'default': 'auto'},
         # where the curves are; none: the filters/ directory next to the libraries, then a checkout's data/deploy_SED/filters
         'filters_dir': {'type': 'text', 'default': None},
-        # the luminosity of an AGN component of a Mullaney library: v05 (its Lbol of type 2 for every type), or template (the Lbol of
-        # the solution's own template, as the library's header says)
-        'agn_luminosity': {'type': 'text', 'default': 'v05', 'options': ['v05', 'template']},
+        # the luminosity of an AGN component of a Mullaney library: template (the Lbol of the solution's own template, as the
+        # library's header says), or v05 (its Lbol of type 2 for every type). From a table of a fit of v05 the default is v05, so
+        # that its tables are reproduced.
+        'agn_luminosity': {'type': 'text', 'default': 'template', 'options': ['template', 'v05']},
     }},
     # `michi2 batch`: many pixels, one configuration (michi2.batch)
     'batch': {'type': 'object', 'keys': {
@@ -190,6 +192,7 @@ SCHEMA = {'type': 'object', 'keys': {
         'flux': {'type': 'text', 'default': None},  # or cubes (band, y, x): FILE or FILE[HDU] of the values, and of the errors
         'error': {'type': 'text', 'default': None},
         'wave': {'type': 'any', 'default': None},  # the x of the bands of the cubes: a list, or FILE[HDU]
+        'band': {'type': 'any', 'default': None},  # the names of the bands of the cubes, that sed.filters knows them by: a list, as many as wave
         'min_points': {'type': 'integer', 'default': 1, 'min': 1},  # a pixel is fitted with at least so many points
         'processes': {'type': 'integer', 'default': 1, 'min': 1},  # how many pixels are fitted at a time
         'draws': {'type': 'integer', 'default': 1000, 'min': 0},  # the draws of the posterior kept a pixel; 0: every fitted solution
@@ -348,7 +351,9 @@ def validate(config, fit_type=None):
         raise ConfigError('batch: either a table (file, with its bands) or cubes (flux, error, wave)')
     if batch['wave'] is not None and not isinstance(batch['wave'], list) and not isinstance(batch['wave'], str):
         raise ConfigError('batch.wave: a list of the x of the bands, or FILE[HDU]')
-    if out['sed']['filters'] is not None and out['sed']['filters'].strip().lower() in ('none', 'auto'):
+    if batch['band'] is not None and not isinstance(batch['band'], list):
+        raise ConfigError('batch.band: a list of the names of the bands of the cubes, as many as batch.wave')
+    if isinstance(out['sed']['filters'], str) and out['sed']['filters'].strip().lower() in ('none', 'auto'):
         out['sed']['filters'] = out['sed']['filters'].strip().lower()
     return out
 

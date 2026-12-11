@@ -57,7 +57,10 @@ michi2 sed fit michi2.yaml         # the fit, the tables, the plots
 `michi2 lvg fit` fits molecular line ladders, `michi2 batch` many pixels (a
 table or cubes: parameter maps and error maps), and `michi2 sed|lvg
 postprocess` makes the new tables and plots from a fit made by the v05 scripts
-below. The guide is [`docs/user_guide.md`](docs/user_guide.md). The old
+below. A SED fit goes by default through the filter curves the package has
+for the bands of the photometry, and fits every other point at its wavelength
+(`sed.filters: none` fits them all there, as the v05 scripts did). The guide
+is [`docs/user_guide.md`](docs/user_guide.md). The old
 scripts keep working as they are.
 
 ---
