@@ -10,3 +10,7 @@ demo/**/run_*/
 
 # C++ build directory
 build/
+# the core as the Python package carries it, and what building the package leaves
+src/michi2/_core_bin/
+src/michi2.egg-info/
+dist/

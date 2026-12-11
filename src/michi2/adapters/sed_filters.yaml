@@ -1,0 +1,109 @@
+# The filter curves the package knows for `sed.filters: auto`: the name of a band as a
+# photometry table spells it (the case does not matter), and the file of its curve under the
+# filters/ directory -- what a checkout has in data/deploy_SED/filters. A curve file gives the
+# wavelength in um and the transmission.
+#
+# A file of one's own is given the same way (`sed.filters: my_filters.yaml`); its entries are
+# added to these, and replace those of the same name. A band that is not here, or whose curve
+# does not cover its wavelength, is fitted at its tabulated wavelength.
+#
+# The wavelength of a curve must be in um: some of the curves of a checkout are not (the JWST
+# ones are in Angstrom), and those are not used here.
+
+# Spitzer
+irac_i1: filter_curve_irac_ch1.dat
+irac_ch1: filter_curve_irac_ch1.dat
+irac_3.6: filter_curve_irac_ch1.dat
+irac1: filter_curve_irac_ch1.dat
+irac_i2: filter_curve_irac_ch2.dat
+irac_ch2: filter_curve_irac_ch2.dat
+irac_4.5: filter_curve_irac_ch2.dat
+irac2: filter_curve_irac_ch2.dat
+irac_i3: filter_curve_irac_ch3.dat
+irac_ch3: filter_curve_irac_ch3.dat
+irac_5.8: filter_curve_irac_ch3.dat
+irac3: filter_curve_irac_ch3.dat
+irac_i4: filter_curve_irac_ch4.dat
+irac_ch4: filter_curve_irac_ch4.dat
+irac_8.0: filter_curve_irac_ch4.dat
+irac4: filter_curve_irac_ch4.dat
+mips_24: filter_curve_24um.dat
+mips24: filter_curve_24um.dat
+mips_m1: filter_curve_24um.dat
+mips1: filter_curve_24um.dat
+24um: filter_curve_24um.dat
+
+# WISE
+wise_w1: filter_curve_WISE1.dat
+wise1: filter_curve_WISE1.dat
+wise_w2: filter_curve_WISE2.dat
+wise2: filter_curve_WISE2.dat
+wise_w3: filter_curve_WISE3.dat
+wise3: filter_curve_WISE3.dat
+wise_w4: filter_curve_WISE4.dat
+wise4: filter_curve_WISE4.dat
+wise_w42: filter_curve_WISE4.dat
+
+# 2MASS
+2mass_j: filter_curve_2MASS_J.dat
+2mass_h: filter_curve_2MASS_H.dat
+2mass_ks: filter_curve_2MASS_Ks.dat
+
+# SDSS
+sdss_u: filter_curve_SDSS_uprime.dat
+sdss_uprime: filter_curve_SDSS_uprime.dat
+sdss_g: filter_curve_SDSS_gprime.dat
+sdss_gprime: filter_curve_SDSS_gprime.dat
+sdss_r: filter_curve_SDSS_rprime.dat
+sdss_rprime: filter_curve_SDSS_rprime.dat
+sdss_i: filter_curve_SDSS_iprime.dat
+sdss_iprime: filter_curve_SDSS_iprime.dat
+sdss_z: filter_curve_SDSS_zprime.dat
+sdss_zprime: filter_curve_SDSS_zprime.dat
+
+# Herschel
+pacs_70: Herschel/PACS_70.dat
+pacs_100: Herschel/PACS_100.dat
+pacs_160: Herschel/PACS_160.dat
+herschel_pacs_70: Herschel/PACS_70.dat
+herschel_pacs_100: Herschel/PACS_100.dat
+herschel_pacs_160: Herschel/PACS_160.dat
+spire_250: Herschel/SPIRE_250.dat
+spire_350: Herschel/SPIRE_350.dat
+spire_500: Herschel/SPIRE_500.dat
+herschel_spire_250: Herschel/SPIRE_250.dat
+herschel_spire_350: Herschel/SPIRE_350.dat
+herschel_spire_500: Herschel/SPIRE_500.dat
+
+# CFHT
+cfht_megaprime_u: filter_curve_CFHT_MegaPrime_u.dat
+cfht_megaprime_g: filter_curve_CFHT_MegaPrime_g.dat
+cfht_megaprime_r: filter_curve_CFHT_MegaPrime_r.dat
+cfht_megaprime_i: filter_curve_CFHT_MegaPrime_i.dat
+cfht_megaprime_z: filter_curve_CFHT_MegaPrime_z.dat
+cfht_wircam_h: filter_curve_CFHT_wircam_H.dat
+cfht_wircam_ks: filter_curve_CFHT_wircam_Ks.dat
+cfht_kpno_newfirm_j1: filter_curve_KPNO_NEWFIRM_J1.dat
+cfht_kpno_newfirm_j2: filter_curve_KPNO_NEWFIRM_J2.dat
+cfht_kpno_newfirm_j3: filter_curve_KPNO_NEWFIRM_J3.dat
+cfht_kpno_newfirm_h1: filter_curve_KPNO_NEWFIRM_H1.dat
+cfht_kpno_newfirm_h2: filter_curve_KPNO_NEWFIRM_H2.dat
+cfht_kpno_newfirm_ks: filter_curve_KPNO_NEWFIRM_Ks.dat
+kpno_newfirm_j1: filter_curve_KPNO_NEWFIRM_J1.dat
+kpno_newfirm_j2: filter_curve_KPNO_NEWFIRM_J2.dat
+kpno_newfirm_j3: filter_curve_KPNO_NEWFIRM_J3.dat
+kpno_newfirm_h1: filter_curve_KPNO_NEWFIRM_H1.dat
+kpno_newfirm_h2: filter_curve_KPNO_NEWFIRM_H2.dat
+kpno_newfirm_ks: filter_curve_KPNO_NEWFIRM_Ks.dat
+kpno_flamingos_ks: filter_curve_KPNO_flamingos_Ks.dat
+
+# UKIDSS, VISTA
+ukidss_z: filter_curve_UKIDSS_Z.dat
+ukidss_y: filter_curve_UKIDSS_Y.dat
+ukidss_j: filter_curve_UKIDSS_J.dat
+ukidss_h: filter_curve_UKIDSS_H.dat
+ukidss_k: filter_curve_UKIDSS_K.dat
+uvista_y: filter_curve_UVISTA_Y.dat
+uvista_j: filter_curve_UVISTA_J.dat
+uvista_h: filter_curve_UVISTA_H.dat
+uvista_ks: filter_curve_UVISTA_Ks.dat

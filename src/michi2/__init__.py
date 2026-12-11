@@ -1,5 +1,13 @@
-"""MiChi2: fitting a sum of templates from a library to an observation.
+"""michi2: fitting a sum of templates from libraries to an observation.
 
-The formats of a library are in `michi2.lib`. The rest of the package comes
-with the later milestones of the refactor (docs/refactor/design.md).
+The core (C++) does the fitting: `michi2.core` finds and runs it. The
+adapters (`michi2.adapters`) prepare an observation and the libraries for one
+kind of fit -- a spectral energy distribution or a molecular line ladder --
+and turn what the core found into physical quantities, tables and plots.
+`michi2.config` reads the YAML file that describes a fit, and `michi2.lib`
+reads and writes the formats of a library.
 """
+
+__version__ = '1.0.0.dev0'
+
+__all__ = ['__version__']

@@ -1,6 +1,42 @@
-# Milestone M0 of the refactor: only the configuration of the tests lives here.
-# The metadata of the Python package and its build system are added in M4
-# (see docs/refactor/design.md).
+# The Python package of michi2 and the configuration of its tests.
+#
+# The package carries the compiled core: installing it runs CMake (setup.py)
+# and puts michi2-core next to the Python modules. The formats of a library
+# are in `michi2.lib`; the adapters for SED fitting and for line ladders in
+# `michi2.adapters` (docs/refactor/design.md, sections 3.8 and 4).
+
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "michi2"
+version = "1.0.0.dev0"
+description = "Fitting a sum of templates from libraries to an observation: spectral energy distributions and molecular line ladders, with a C++ core"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = [
+    "numpy>=1.22",
+    "pyyaml>=6.0",
+    "astropy>=5.0",
+    "matplotlib>=3.5",
+]
+
+[project.optional-dependencies]
+hdf5 = ["h5py>=3.0"]
+
+[project.scripts]
+michi2 = "michi2.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"michi2.adapters" = ["**/*.yaml", "**/*.dat"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

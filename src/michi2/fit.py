@@ -1,0 +1,193 @@
+"""Running a fit: the configuration to the core, what the core found to
+tables and plots; and the same tables and plots from a table of michi2 v05.
+
+A run directory is laid out so (docs/refactor/design.md, section 4.5):
+
+    run.resolved.yaml   the configuration as it was used, and where it all
+                        came from: the version of michi2 and of the core, the
+                        commit, the checksums of the libraries and of the
+                        observation, the time
+    run.json            the run specification the core was given
+    core/               what the core wrote (its spec.json, bestfit.json,
+                        posterior.json, samples.json and samples.bin,
+                        evidence.json, diagnostics.json, and legacy/ on request)
+    tables/             the tables: those of michi2 v05 by name, and the new
+                        ones in ASCII and in FITS
+    plots/              the SED or the line ladder, the corner plot, the
+                        chains, the chi2 distributions
+    profile/            only when the coefficients are integrated out with
+                        prior_max auto: the fit of the profile its
+                        coefficients are taken from
+"""
+
+import copy
+import datetime
+import hashlib
+import os
+import platform
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from . import __version__
+from .adapters import base as adapters_base
+from .adapters.base import CoreRun, assigned, get_adapter
+from .core import CoreNotFound, locate, run as run_core, write_spec
+from .config import dump
+
+PRIOR_MAX_TIMES = 10.0  # prior_max auto: so many times the best coefficients of the profile
+
+
+@dataclass
+class FitOutcome:
+    """What a run left: the fit, its directory, and the run of the core when there is one."""
+    fit: object
+    directory: Path
+    run: CoreRun = None
+    files: dict = None
+
+
+def _resolved(path, base):
+    """A path of a configuration, absolute (relative to `base`: the directory of the configuration file)."""
+    return Path(path) if Path(path).is_absolute() else (Path(base) / path).resolve()
+
+
+def _checksum(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        for block in iter(lambda: stream.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _git(root):
+    """The commit of the checkout `root` and whether it has changes not committed; (None, None) when that is not had."""
+    try:
+        commit = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=20).stdout.strip()
+        dirty = bool(subprocess.run(['git', '-C', str(root), 'status', '--porcelain'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=60).stdout.strip())
+        return commit or None, dirty
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+
+
+def provenance(files, core=None, extra=None):
+    """Where a run comes from: the versions, the core, the commit of the
+    checkout when michi2 runs from one, and the SHA-256 of the files it read."""
+    from .core import repository_root
+    root = repository_root()
+    commit, dirty = _git(root) if root is not None else (None, None)
+    import astropy
+    import yaml
+    info = {
+        'michi2_version': __version__,
+        'time_utc': datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(),
+        'python': platform.python_version(),
+        'platform': '%s %s %s' % (platform.system(), platform.release(), platform.machine()),
+        'numpy': np.__version__,
+        'astropy': astropy.__version__,
+        'yaml': yaml.__version__,
+    }
+    if core is not None:
+        info['core'] = str(core)
+        info['core_sha256'] = _checksum(core)
+    if commit is not None:
+        info['git_commit'] = commit
+        info['git_dirty'] = dirty
+    if extra:
+        info.update(extra)
+    info['files'] = {str(path): _checksum(path) for path in files if Path(path).is_file()}
+    return info
+
+
+def _fit_once(config, adapter, base, core, directory, log, want):
+    """One call of the core with everything written around it. `want` says
+    whether the tables and the plots are written."""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    preparation = adapter.prepare(config, directory / 'input', base)
+    spec = copy.deepcopy(preparation.spec)
+    spec['run']['output_dir'] = str(directory.resolve() / 'core')
+    write_spec(spec, directory / 'run.json')
+    core = locate(core)
+    log('Running %s on %s ...' % (core.name, directory / 'run.json'))
+    output = run_core(['run', '--spec', str(directory / 'run.json')], cwd=str(directory), core=core)
+    log('  ' + output.strip().splitlines()[-1] if output.strip() else '')
+    run = CoreRun(directory / 'core')
+    fit = adapter.interpret(run, preparation)
+    files = {}
+    read = [preparation.context.observation.get('file')] + [str(component.library) for component in preparation.context.components]
+    # the configuration as it was used -- the constraints as the core reads them, the prior of the coefficients --, and where it all came from
+    dump(preparation.context.config, directory / 'run.resolved.yaml', provenance=provenance([path for path in read if path], core, {'notes': fit.context.notes}))
+    if want:
+        files = write_outputs(fit, directory, config, run, log)
+    return FitOutcome(fit, directory, run, files)
+
+
+def write_outputs(fit, directory, config, run=None, log=print):
+    """The tables and the plots of a fit into its directory."""
+    from . import tables
+    directory = Path(directory)
+    formats = config['outputs']['tables']
+    files = {}
+    files['old_tables'] = tables.write_old_tables(fit, directory / 'tables') if config['outputs']['old_tables'] else []
+    files['tables'] = tables.write_tables(fit, directory / 'tables', formats, run)
+    count = sum(len(paths) for paths in files['tables'].values()) + len(files['old_tables'])
+    log('  %d tables written to %s' % (count, directory / 'tables'))
+    if config['outputs']['plots']:
+        adapter = get_adapter(config['fit_type'])
+        files['plots'] = adapter.plot(fit, directory / 'plots', config, (config['outputs']['plot_format'],))
+        log('  %d plots written to %s' % (len(files['plots']), directory / 'plots'))
+    return files
+
+
+def run_fit(config, base='.', core=None, log=print, solver=None):
+    """Fit by a configuration (as `michi2.config.validate` gives it). The
+    paths in it are taken relative to `base`; `solver` overrides the solver
+    of the configuration. Returns a FitOutcome."""
+    config = copy.deepcopy(config)
+    adapter = get_adapter(config['fit_type'])
+    if solver is not None:
+        config['solver']['type'] = solver
+    directory = _resolved(config['run']['output_dir'] or ('run_' + config['run']['name']), base)
+    coefficients = config['coefficients']
+    if coefficients['mode'] == 'marginal' and coefficients['prior_max'] == 'auto':
+        # the prior of the coefficients: so many times the best coefficients of the profile
+        log('The coefficients are to be integrated out with prior_max auto: fitting the profile first.')
+        first = copy.deepcopy(config)
+        first['coefficients'] = dict(coefficients, mode='profile')
+        first['run'] = dict(config['run'], output_dir=str(directory / 'profile'))
+        outcome = _fit_once(first, adapter, base, core, directory / 'profile', log, False)
+        best = outcome.fit.best
+        if best < 0:
+            raise RuntimeError('the profile fit found nothing: the prior of the coefficients cannot be set')
+        tied = assigned(outcome.fit.context.constraints, 'norm')
+        coefficients['prior_max'] = [None if k in tied else PRIOR_MAX_TIMES * float(value) for k, value in enumerate(outcome.fit.solutions.coefficient[best])]
+        config['coefficients_auto'] = {'times': PRIOR_MAX_TIMES, 'profile_chi2': float(outcome.fit.solutions.chi2[best])}
+    return _fit_once(config, adapter, base, core, directory, log, True)
+
+
+def postprocess_legacy(fit_type, fit_out, config=None, base='.', info_path=None, directory=None, log=print):
+    """The tables and the plots of the new version from a fit made by michi2
+    v05 (its fit.out, with the .info next to it), or from the legacy table
+    the core writes. The output goes to `directory`, or to results_<name>
+    next to the table."""
+    adapter = get_adapter(fit_type)
+    fit_out = Path(fit_out)
+    fit = adapter.interpret_legacy(fit_out, config, info_path, base)
+    directory = Path(directory) if directory else fit_out.parent / ('results_' + fit_out.name.replace('.out', '').replace('.mac', ''))
+    directory.mkdir(parents=True, exist_ok=True)
+    files = write_outputs(fit, directory, fit.context.config, None, log)
+    read = [str(component.library) for component in fit.context.components] + [str(fit_out), fit.context.observation.get('file')]
+    dump(fit.context.config, directory / 'run.resolved.yaml',
+         provenance=provenance([path for path in read if path], None, {'source': 'a fit table of michi2 v05: %s' % fit_out, 'notes': fit.context.notes}))
+    return FitOutcome(fit, directory, None, files)
+
+
+def combinations_of(config, base='.'):
+    """How many combinations of templates a configuration has: what decides
+    between enumerating them and sampling."""
+    adapter = get_adapter(config['fit_type'])
+    preparation = adapter.prepare(config, Path(base) / '.michi2-look', base)
+    return adapters_base.combinations(preparation.context.components, preparation.context.constraints)

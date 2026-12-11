@@ -1,0 +1,86 @@
+"""The libraries the toolkit ships: the `data/` directory of a checkout. They
+are not installed with the package (they are large), so `michi2 lib deploy`
+unpacks them from the checkout into a working directory."""
+
+from pathlib import Path
+import shutil
+import zipfile
+
+from .core import repository_root
+
+# the five components of a SED fit by default: the file of each, as `michi2 lib deploy SED` (with no names) unpacks them
+SED_DEFAULT = (
+    'lib.FSPS.CSP.tau.1Gyr.Padova.BaSeL.Z0.0190.EBV.SED',
+    'lib.MullaneyAGN.SED',
+    'lib.DL07.2010.03.18.spec.2.0.HiExCom.SED',
+    'lib.DL07.2010.03.18.spec.2.0.LoExCom.SED',
+    'lib.RadioPowerlaw.Varied.Slope.SED',
+)
+
+# where the archives of a kind of library are, in a checkout: under data/, and for LVG the demo has one of its own
+DIRECTORIES = {'SED': ('data/lib_SED',), 'LVG': ('data/lib_LVG', 'demo/LVG_fitting_michi2/lvg_demo')}
+
+
+def data_directory():
+    """The `data/` directory of the checkout, or None when michi2 does not run from one."""
+    root = repository_root()
+    return root / 'data' if root is not None else None
+
+
+def archives(kind):
+    """Every archive of a kind of library: {the name of a file in it: the archive}, and {the name of the archive: the archive}."""
+    root = repository_root()
+    if root is None:
+        return {}
+    found = {}
+    paths = [path for directory in DIRECTORIES[kind.upper()] for path in sorted((root / directory).glob('*.zip'))]
+    for archive in paths:
+        if archive.name.startswith('ZZ.'):
+            continue
+        found[archive.name[:-4]] = archive
+        with zipfile.ZipFile(archive) as zipped:
+            for name in zipped.namelist():
+                if not name.endswith('/'):
+                    found.setdefault(name, archive)
+    return found
+
+
+def deploy(kind, names, directory='.'):
+    """Unpack the libraries `names` (files, or archives, by name) into `directory`; a SED fit gets the filter curves too. The files written."""
+    if kind.upper() not in DIRECTORIES:
+        raise ValueError('%r: SED or LVG' % kind)
+    if repository_root() is None:
+        raise RuntimeError('the libraries are in a checkout of Crab.Toolkit.michi2, and michi2 does not run from one here')
+    data = data_directory()
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    known = archives(kind)
+    if not names:
+        if kind.upper() != 'SED':
+            raise ValueError('michi2 lib deploy %s <the file or the archive>: there is no default' % kind.upper())
+        names = list(SED_DEFAULT)
+    wanted = []
+    for name in names:
+        key = name[:-4] if name.endswith('.zip') else name
+        if key not in known:
+            raise ValueError('there is no %s among the libraries of the checkout (%s)' % (name, ', '.join(sorted(set(known)))))
+        archive = known[key]
+        if archive not in wanted:
+            wanted.append(archive)
+    written = []
+    for archive in wanted:
+        with zipfile.ZipFile(archive) as zipped:
+            for name in zipped.namelist():
+                if name.endswith('/') or '__MACOSX' in name or name.startswith('.'):
+                    continue
+                zipped.extract(name, directory)
+                written.append(directory / name)
+    if kind.upper() == 'SED':
+        shipped = data / 'deploy_SED'
+        if (shipped / 'filters').is_dir():
+            shutil.copytree(shipped / 'filters', directory / 'filters', dirs_exist_ok=True)
+            written.append(directory / 'filters')
+        if not (directory / 'filter.list').exists() and (shipped / 'filter.list').is_file():
+            shutil.copy2(shipped / 'filter.list', directory / 'filter.list')
+            written.append(directory / 'filter.list')
+    return written

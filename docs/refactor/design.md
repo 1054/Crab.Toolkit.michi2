@@ -205,57 +205,66 @@ michi2-core selftest                    不读任何文件的内部检查
 
 ### 4.1 适配层的接口（设计 8 的另一半）
 
+M4 实现的接口（`src/michi2/adapters/base.py`）：
+
 ```python
-class FitType:
-    name: str                                  # "sed" 或 "lvg"
-    def prepare(self, obs, config) -> CoreSpec  # 生成通道库、约束、求解器的设置
-    def interpret(self, results, spec) -> FitResult  # 下标 → 物理参数和导出量
-    def plot(self, fit, outdir, config) -> list[Path]
-    def register_cli(self, subparsers)         # michi2 sed …、michi2 lvg …
+class Adapter:
+    name: str                 # "sed" 或 "lvg"
+    def prepare(self, config, directory, base) -> Preparation      # 运行规格（给核心的 spec），读回结果时要的上下文，写给核心的文件
+    def interpret(self, run, preparation) -> FitResult            # 核心的结果 → 每个解的 χ²、权重、系数、模板的参数，和每个解的物理量
+    def interpret_legacy(self, fit_out, config, info_path, base)  # v05 的 fit.out 和 .info → 同样的一套表和图
+    def points(self, config, table, directory, base, components, notes)  # 一组观测点（批量里的一个像素）→ 给核心的观测文件
+    def components(self, config, base)                           # 各成分的库、库头说的参数
+    def quantities(self, solutions, context, varying=True)       # 物理量
+    def plot(self, fit, directory, config, formats) -> list[Path]
 ```
 
-通用的部分（调用核心、后处理、画 corner 图和链、读表写表、库的读写与转换）对所有拟合类型共享。以后加一种新的拟合，只需要实现这四个函数。
+通用的部分（调用核心、配置的校验、后处理、画图、读表写表、库的读写与转换）对所有拟合类型共享。以后加一种新的拟合，只需要实现这样一个类并登记它；命令行由一个循环为每种拟合生成 `michi2 <fit_type> fit|postprocess`。
+
+与最初设想的差别：测光积分不在适配层里做，也不缓存到磁盘——核心自己读滤光片曲线并算通道（M1），适配层只为画图和"观测对模型"的表在 Python 里再算一遍（带曲线时用同样的自然三次样条，与核心一致到 10⁻¹⁵）。
 
 ### 4.2 包的结构
 
 ```
-michi2/
-  cli.py            命令行：michi2 sed|lvg|lib|makelib|web|data
-  config.py         YAML 的读入、校验、默认值、michi2 init
+src/michi2/
+  cli.py            命令行：michi2 init|sed|lvg|batch|lib|core
+  config.py         YAML 的读入、严格的校验、默认值、约束按名字翻译、--set
+  templates.py      michi2 init 写出的两种配置
+  fit.py            一次拟合的流程：准备、调用核心、写表和图；从 v05 的表做后处理
+  tables.py         表：v05 的两种表（名字和列不变），和新的五种
+  batch.py          逐像素：读表或立方体，进程池，pixels 表和 maps.fits
+  libraries.py      仓库 data/ 里的库：michi2 lib deploy
   core/             找到并调用 michi2-core，读回结果
-  adapters/sed/     观测、滤光片映射、合成测光（带缓存）、物理量、画图
-  adapters/lvg/     观测、谱线表、物理量、画图
-  postprocess/      分位数、Δχ² 区间（与旧脚本等价）、多峰
-  plotting/         取代 CrabPlot
-  tables.py         取代 CrabTable
+  adapters/base.py  适配层的基类和两种拟合共用的东西
+  adapters/sed.py   观测的准备、滤光片曲线、物理量、画图（sed_filters.yaml 是它认识的波段）
+  adapters/lvg.py   谱线表、物理量、画图
+  postprocess/      v05 定义的分箱剖面（CrabBin 的移植）、Δχ² 区间、分位数、多峰
+  plotting/         取代 CrabPlot（只用 Matplotlib 的公开接口，不用 pyplot）
   lib/              ASCII、FITS、HDF5 的读写、转换、校验
-  makelib/          造库：lvg/（RADEX）、sed/；配方是 YAML
-  batch/            逐像素：观测集的构建、并行调度、写成图
-  webui/            Web 界面，只调用上面的 API
+  makelib/          造库：lvg/（RADEX）、sed/；配方是 YAML（M5）
+  webui/            Web 界面，只调用上面的 API（M6）
 ```
 
-包的源码在仓库的 `src/michi2/`。M2 先做了其中的 `lib/`（三种格式的读写、转换、校验）；打包（`pyproject.toml` 的元数据和构建）到 M4，在那之前测试把 `src/` 加进 `sys.path`。
+包的源码在仓库的 `src/michi2/`。`pip install .` 用 CMake 编核心并把可执行文件放进包里（第 8 节）。
 
 ### 4.3 配置
 
-一个 YAML 描述一次拟合。示意（字段名在设计实现时还可以调）：
+一个 YAML 描述一次拟合。`michi2 init --sed` 和 `michi2 init --lvg` 各写出一份带全部键、默认值和注释的配置（`src/michi2/templates.py`）；键的说明在 `docs/user_guide.md` 第 4 节。要点：
 
-```yaml
-run: {name: lvg_demo, output_dir: output/lvg_demo, seed: 42, threads: 4}
-fit_type: lvg
-observation: {file: demo/lines.txt, redshift: 0.0}
-components:
-  - {name: cloud, library: lib_z_0.000_CO_CI_dV_5.fits}
-constraints: ["cloud_PAR1 GE 0"]
-coefficients: {non_negative: true, mode: profile}
-solver: {type: auto, budget_seconds: 60, mcmc: {chains: 8, steps: 20000}, nested: {live_points: 1000}}
-outputs: {tables: [ascii, fits], plots: true, legacy_compat: false}
-lvg: {distance_mpc: 0.00045, helium_factor: 1.36}
-```
-
-吸收 `MiChi2-SED-Fitting` 的配置形态（按成分分组、`method` 字段），代码重写。
+- 顶层七块：`fit_type`、`run`、`observation`、`components`、`constraints`、`coefficients`、`solver`，另有 `outputs` 和每种拟合自己的一块（`sed`、`lvg`、`batch`）。
+- 读入后严格校验（`config.validate`）：不认识的键拒绝，类型不对拒绝；没给的键补上默认值。校验后的配置是一个普通的字典，只含认识的键。
+- 路径相对于配置文件。
+- 约束可以写成分分的名字和参数的名字（`warm_dust_INDEX = cold_dust_INDEX`、`cold_dust_Umin GE 5`），在库头读进来之后翻译成 `LIB1_INDEX`、`LIB4_PAR1`。
+- 命令行的 `--set key=value` 改任意一个键，和文件一起校验。
+- `coefficients.prior_max` 可以是 `auto`：剖面拟合的最优系数的 10 倍（先做一次剖面拟合，放在 `profile/`，得到的上限写进 `run.resolved.yaml`）。
+- `sed.filters` 默认 `none`：每个点按表里的波长拟合（v05 实际上就是这样，见第 4.1 节和附录 A）；`auto` 用包里认识的波段曲线。
+- `sed.agn_luminosity` 默认 `v05`（Mullaney 库的 L_AGN 用 2 型的常数），`template` 用每个解自己的 Lbol（待你决定，需求文档 12.6 节）。
 
 ### 4.4 一个进程处理多个观测（设计 7）
+
+**M4 做到的（2026-12-11）。** 批量在 Python 层实现（`src/michi2/batch.py`，`michi2 batch CONFIG`）：输入是一张表（一行一个像素）或立方体（流量和误差各一个，(波段, y, x)）；每个像素是一次独立的 `michi2-core run`（各写各的目录，读完结果就删，除非 `batch.keep`），像素之间用进程池并行（`batch.processes`，每个像素默认一个线程）；结果汇成 `pixels.txt`/`pixels.fits`（每个像素的 χ²、证据，每个物理量的最佳值、Δχ² = 1 的两端、后验的 16/50/84 分位）和 `maps.fits`（一列一张图，带立方体的 WCS）。一个像素失败只记在它的行里，批量继续。每个像素都要重读一遍库，这是主要的开销：Arp 220 的配置（427 680 个组合）约 2 秒一个像素（单核），其中读 ASCII 库约占一半；换成 FITS 库会快得多。核心级的观测集（库只读一次、观测之间并行，下面的设计）没有做，留作后续。
+
+**设计（核心级，未做）。**
 
 - **观测集**是一张表，每行是：观测编号、像素坐标（可省）、通道、值、误差、标志。格式是 FITS 表（推荐）或 ASCII。
 - 一个观测集里的所有观测共用同一组通道和同一套库。
@@ -268,11 +277,23 @@ lvg: {distance_mpc: 0.00045, helium_factor: 1.36}
 
 ```
 <output_dir>/
-  run.resolved.yaml        实际使用的全部配置，加代码版本和库文件的校验和
-  core/                    核心的输入（run.json）和 3.8 节的结果
-  tables/                  参数表、每个通道的数据和模型（ASCII 和 FITS）
-  plots/                   SED 或 SLED 及成分分解、corner、链、χ² 分布
+  run.resolved.yaml        实际使用的全部配置（翻译后的约束、系数先验的上限），加来源：
+                           michi2、核心（路径和 SHA-256）、numpy 等的版本、所在仓库的提交、
+                           读过的每个文件的 SHA-256、对测光点做了什么、备注
+  run.json                 给核心的运行规格
+  input/                   给核心的观测文件（准备之后的）、滤光片曲线的列表
+  core/                    核心写的文件（3.8 节）
+  tables/                  v05 的两种表（best-fit_param_<名>.txt、chi-square_table_<名>.txt，
+                           名字、列、数值与旧脚本逐字节相同），和新的五种（parameters、
+                           templates、samples、channels、minima），新的每种 ASCII 和 FITS 各一份
+  plots/                   sed 或 sled（观测、最佳模型及其成分、Δχ² 内的模型）、chisq
+                           （每两个量的 χ² 分布图）、corner（后验足够展宽时才有）、chains
+  profile/                 只有 prior_max auto 时有：取系数先验的那次剖面拟合
 ```
+
+`outputs.old_tables: false` 不写 v05 的那两种表（穷举时每个 χ² 表有全部的解，Arp 220 的配置下 18 张共 330 MB）。
+
+三种区间同时给出，表里注明是哪一种：v05 的定义（分箱的 χ² 剖面，整个拟合一个 Δχ²）；某个量自己的 Δχ² = 1（其余量任取）；后验的分位数（系数和其余的量都积分掉）。
 
 ## 5. Web 前端（设计 6）
 
@@ -349,6 +370,15 @@ M3 的测试（2026-12-11；C++ 的由 CTest 跑，17 个；Python 的 `tests/te
 - 随机数：`test_random` 钉住了一组数值，CI 的两个平台都要对上。
 - 真实数据：LVG 演示的全部 5576 个模板和 Arp 220 的 427 680 个组合走一遍 `run`。
 
+M4 的测试（2026-12-11；`tests/test_package_lvg.py` 17 个、`test_package_sed.py` 20 个、`test_package_batch.py` 4 个、`test_package_install.py` 1 个，共 42 个，约 1 分钟）：
+
+- "适配层"一行：v05 的 LVG 演示表（10 张）和 Arp 220 表（36 张）经 `postprocess` 写出的 `best-fit_param_*` 和 `chi-square_table_*`，与旧绘图脚本在同一份表上写出的文件逐字节相同（比旧测试的比较更严）。
+- "端到端"一行：LVG 演示和 Arp 220 各一条命令。Arp 220 从原始测光表开始：准备出来的观测文件与 2019 年的 `fit_5.in` 逐字节相同；核心穷举 427 680 个组合；v05 冻结表里的 601 个解都在其中，χ² 和系数在 v05 没有提前停步的行上一致到它打印的六位有效数字，在停步的行上核心更低（M1 的结论）；v05 的 601 个解没有一个在最佳 χ² 的 5.89 之内。
+- "物理量"一行：每个导出量一条独立公式的测试。其中 L_IR 是把库里的模板在频率上数值积分、用 astropy 的单位换算成 L☉，与 `a·10^lgLTIR·4πdL²/(1+z)` 对照（差 1.8%，来自库里积分时的网格）；M_H₂ 的常数用 astropy 的单位重算。
+- 滤光片曲线：Python 这边用自然三次样条算出的带曲线的模型与核心一致到 10⁻¹⁵；样条与 scipy 的对照。
+- 批量：表（两个进程）和立方体；一个像素失败不影响其余；像素的流量和误差同乘 s 时 χ² 不变、光度移动 log₁₀s。
+- 安装：`pip wheel` 构建（核心在 wheel 里），装进一个干净的环境，在仓库之外运行并完成一次拟合。
+
 基准数据（M0 冻结）：
 
 - LVG：演示数据脱敏之后放进 demo；v05 对它跑出全部 5576 个状态的输出；旧绘图脚本在这份输出上的表和图。
@@ -358,7 +388,8 @@ M3 的测试（2026-12-11；C++ 的由 CTest 跑，17 个；Python 的 `tests/te
 ## 8. 构建、打包与 HPC
 
 - CMake 的预设：默认、Release、最小（不带 FITS 和 HDF5）。
-- Python 包用 scikit-build-core 构建：`pip install .` 会用 CMake 编译核心，并把可执行文件放进包里。HPC 上没有外网时，内嵌的单头文件库不需要下载，只有 CFITSIO 和 HDF5（可选）需要系统里有。
+- Python 包用 setuptools 构建（`pyproject.toml` 加一个 `setup.py`，其中 `build_ext` 调 CMake）：`pip install .` 会用 CMake 编译核心，并把可执行文件放进包里的 `michi2/_core_bin/`。构建时只需要 `setuptools` 和 `wheel`（离线时用 `--no-build-isolation`）；最初设想的 scikit-build-core 构建时要另外下载，所以没有用它，要换也容易。HPC 上没有外网时，内嵌的单头文件库不需要下载，只有 CFITSIO 和 HDF5（可选）需要系统里有。
+- 预编译的 wheel【后续】。
 - 预编译的 wheel【后续】。
 
 ## 9. 仓库迁移
@@ -425,7 +456,7 @@ M3 的测试（2026-12-11；C++ 的由 CTest 跑，17 个；Python 的 `tests/te
 
 **M3 求解器。** 精确枚举、MCMC、嵌套采样、自动选择；剖面与边缘化的对照报告（`marginal_report.md`）。已完成并由你确认（2026-12-11）。
 
-**M4 Python 包与命令行。** 新的包、配置、两个适配层、后处理、物理量（依据附录里的清单）、绘图；过渡期的旧脚本兼容。
+**M4 Python 包与命令行。** 新的包、配置、两个适配层、后处理、物理量（依据附录里的清单）、绘图、逐像素批量的第一版、用户指南；过渡期的旧脚本兼容。已完成（2026-12-11），等你确认。
 
 **M5 造库并入。** RADEX 的 Python 驱动；首批配方；SED 库组装的 Python 化。
 

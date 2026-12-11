@@ -41,9 +41,24 @@ coefficients are either at their best-fit values or integrated out over a
 flat prior. The specification and the files are described in
 `docs/refactor/design.md` (section 3.8), and the comparison of the two ways of
 treating the coefficients on the Arp 220 and LVG demo data in
-`docs/refactor/marginal_report.md`. The Python command line of the new
-version comes with milestone M4; until then the old scripts below work as
-they are.
+`docs/refactor/marginal_report.md`.
+
+### The Python package
+
+The `refactor` branch also has the Python package that drives the core:
+
+```bash
+pip install .                      # builds the core with CMake and puts it in the package
+michi2 lib deploy SED              # the libraries and the filter curves, into the working directory
+michi2 init --sed                  # michi2.yaml: every key, its default, and what it means
+michi2 sed fit michi2.yaml         # the fit, the tables, the plots
+```
+
+`michi2 lvg fit` fits molecular line ladders, `michi2 batch` many pixels (a
+table or cubes: parameter maps and error maps), and `michi2 sed|lvg
+postprocess` makes the new tables and plots from a fit made by the v05 scripts
+below. The guide is [`docs/user_guide.md`](docs/user_guide.md). The old
+scripts keep working as they are.
 
 ---
 

@@ -1,0 +1,410 @@
+# michi2: the user guide
+
+michi2 fits a sum of templates, taken from libraries, to one observation: the
+spectral energy distribution (SED) of a galaxy by a stellar population, an
+AGN, dust and a radio power law, or a ladder of molecular lines by clouds of
+large-velocity-gradient (LVG) models. The combinations of templates are looked
+at exhaustively where that is cheap and by sampling where it is not; the
+normalisation coefficients are at their best-fit values, or integrated out.
+
+This guide is for the Python package: installing it, fitting, and reading what
+a fit left. The formats of a library are in [`library_format.md`](library_format.md);
+the formulas and conventions behind the derived quantities are listed in
+[`refactor/derived_quantities.md`](refactor/derived_quantities.md); the design
+is in [`refactor/design.md`](refactor/design.md). The scripts of michi2 v05
+keep working as they are; section 7 says how the new version differs from them.
+
+## Contents
+
+1. [Install](#1-install)
+2. [A SED fit in one command](#2-a-sed-fit-in-one-command)
+3. [A fit of line ladders in one command](#3-a-fit-of-line-ladders-in-one-command)
+4. [The configuration](#4-the-configuration)
+5. [What a run leaves](#5-what-a-run-leaves)
+6. [Many pixels](#6-many-pixels)
+7. [Fits made by michi2 v05](#7-fits-made-by-michi2-v05)
+8. [The libraries](#8-the-libraries)
+9. [The command line](#9-the-command-line)
+
+## 1. Install
+
+The package carries the compiled core. Installing it from a checkout builds
+the core with CMake, so it needs CMake (3.16 or later) and a C++20 compiler.
+CFITSIO and HDF5 are optional: CMake uses them when they are on the machine
+(FITS and HDF5 libraries), and the package is built without them otherwise.
+
+```bash
+git clone https://github.com/1054/Crab.Toolkit.michi2
+cd Crab.Toolkit.michi2
+pip install .            # or: pip install -e .   to work on the package itself
+michi2 --version
+```
+
+Python 3.10 or later, with `numpy`, `pyyaml`, `astropy` and `matplotlib` (put
+on by `pip`); `h5py` for HDF5 libraries (`pip install ".[hdf5]"`).
+
+The core is looked for where the environment variable `MICHI2_CORE` says, then
+in the `build/` directory of a checkout, then next to the Python modules (the
+one the package carries), then on the `PATH`. `--core PATH` says where it is
+for one command.
+
+The model libraries are not installed with the package (they are large): they
+are in the `data/` directory of a checkout, and `michi2 lib deploy` unpacks
+them into a working directory (section 8).
+
+## 2. A SED fit in one command
+
+In an empty working directory, with the photometry of one galaxy in it as
+`datatable_photometry.txt`:
+
+```
+#  wave_um    flux_mJy          fluxerr_mJy            phot_band                         ref_bibcode
+    0.1531   0.0937562            0.0103623            GALEX_FUV        "Brown,2014ApJS..212...18B"
+    0.2026    0.237684             0.0218915           Swift_UVW2        "Brown,2014ApJS..212...18B"
+    ...
+```
+
+The first three columns are the wavelength in um, the flux density in mJy and
+its error; what follows is kept and written on (the band and the reference, as
+a rule). Then:
+
+```bash
+michi2 lib deploy SED                 # the five libraries and the filter curves, into this directory
+michi2 init --sed                     # writes michi2.yaml: every key, its default, and what it means
+${EDITOR} michi2.yaml                 # the redshift, at least; the libraries, the constraints
+michi2 sed fit michi2.yaml
+```
+
+The last command does everything: the points of the table are prepared as the
+SED fitting script of v05 prepared them (section 4), every combination of the
+templates is fitted (the 427 680 of the five libraries in 1.4 s on a laptop;
+every fitted combination is kept in the tables up to two millions of them),
+and the run directory has the tables and the plots. On the screen:
+
+```
+chi2 = 587.449; 427680 combinations, every one there is.
+quantity                 best      chi2+1 [-, +]  16 to 84 per cent
+Mstar                   10.82        0, 0.001318       10.82, 10.82   (log10)
+Age                       0.9               0, 0               0.9, 0.9   (log10)
+...
+LAGN                    9.659        -0.1193, 0         9.541, 9.66   (log10)
+AGN_TYPE                    3              -2, 0               1, 3
+...
+```
+
+Anything in the configuration can be changed for one run on the command line,
+as many times as needed: `--set solver.type=mcmc`, `--set lvg.distance_mpc=...`,
+`--set 'constraints=[stellar_INDEX EQ 8]'`. `--out DIR` says where the run
+goes, `--threads N` how many threads the core uses, `--no-plots` leaves the
+plots out.
+
+Two more ways of treating the coefficients are a switch away:
+`--marginal` integrates them out over a flat prior whose upper ends are ten
+times the best coefficients of the profile fit (a profile fit is run first,
+and left in `profile/`); `--evidence` has nested sampling give the Bayesian
+evidence with its error.
+
+## 3. A fit of line ladders in one command
+
+An observation is a table of lines: the code of the line (as the library codes
+it: the species times a million, plus the upper level times a thousand, plus
+the lower level), its flux and its error:
+
+```
+# X_species  S_species  E_S_species   Molecule
+#
+101001000  88458.248  2836.2273  CO10
+101002001 416666.091  2504.2895  CO21
+101004003 631833.817 39042.3997  CO43
+102001000 159101.627 14105.0384  CI10
+```
+
+```bash
+michi2 init --lvg                     # michi2.yaml: put the LVG library next to it
+${EDITOR} michi2.yaml                 # the library, the distance
+michi2 lvg fit michi2.yaml
+```
+
+Every component is one cloud. With two, the second can be told to be the
+cooler one: `constraints: ['cloud2_PAR1 LE cloud_PAR1']` — a parameter of an
+LVG library is named `PAR<number>` in the order of the library's header when
+its name is not an identifier (`T_{kin}`); `michi2 lib info FILE` lists them.
+
+The distance enters M_H2 and A_eff only (`lvg.distance_mpc`, or
+`observation.distance_mpc`; 10 Mpc, at which the LVG libraries are normalised,
+when neither is given, and it is said).
+
+## 4. The configuration
+
+A YAML file with one key for each part of the fit. `michi2 init` writes one
+with every key and its default; whatever is not known is refused, as is a key
+that is not a number where one is needed. Paths are relative to the file.
+The file says whether it is a `sed` fit or an `lvg` fit (`fit_type`), so that
+`michi2 sed fit` refuses a line-ladder configuration.
+
+| Key | What it says |
+|---|---|
+| `run` | `name`; `output_dir` (`run_<name>` when not given); `seed`; `threads` (0: every thread there is) |
+| `observation` | `file`; `redshift`; `distance_mpc` (instead of the luminosity distance the redshift gives); `stretch` |
+| `components` | a list: `name`, `library` (a file in any of the three formats), and for a library whose header does not tell what it is `kind` (stellar, agn, dust, radio, graybody) and, of dust, `role` (warm or cold) |
+| `constraints` | expressions the core checks (below) |
+| `coefficients` | `non_negative` (true); `mode`: `profile` or `marginal`; `prior_max`: `auto` (ten times the profile's best coefficients), a number, or one number (or null, for a tied coefficient) per component |
+| `solver` | `type`: `auto`, `enumerate`, `mcmc`, `nested`; `budget_seconds` (what the enumeration may cost before chains are run instead; 60); `evidence`; and the parameters of each: `enumerate` (`samples`, `minima`, `keep_states`), `mcmc` (`chains`, `burn_in`, `draws`, `thin`, `jump`, `target`, `rhat_max`, `ess_min`), `nested` (`live_points`, `runs`, `samples`, `tolerance`, `steps`) |
+| `outputs` | `tables` (`ascii`, `fits`); `plots`; `plot_format` (`pdf` or `png`); `old_tables` (the two tables of v05 by name; true); `legacy_compat` (the fit table of v05 for the old plotting scripts; false) |
+| `sed` | `prepare` (below); `filters` (below); `filters_dir`; `agn_luminosity` (section 5) |
+| `lvg` | `distance_mpc`; `helium_factor` (1.36; 1.0 for H2 only) |
+| `batch` | section 6 |
+
+**Constraints.** A component is named by its name, a parameter by its name or
+by `PAR<number>`: `warm_dust_INDEX = cold_dust_INDEX` (the warm and the cold
+dust share one grid point), `cold_dust_Umin GE 5`,
+`radio_NORM = ((warm_dust_NORM*(10^warm_dust_lgLTIR))+(cold_dust_NORM*(10^cold_dust_lgLTIR)))*40.31970/3750/10^2.4`
+(the radio follows the infrared with qIR = 2.4, as `michi2-run-SED-fitting-v5`
+constrains it by default). `LIB1`, `LIB2`, ... number the components in the
+order of `components`, `INDEX` is the template, `NORM` the coefficient; the
+operators are `EQ`, `NE`, `LT`, `LE`, `GT`, `GE`, with `+ - * / ^` and
+parentheses.
+
+**The photometry, before a SED fit (`sed.prepare`).** What the SED fitting
+script of v05 did with the points of a table, and what it told of them:
+
+| Wavelength | A point under `snr` | By default |
+|---|---|---|
+| below 8 um (`optical`) | `drop`: left out | 3 sigma |
+| 8 to 1000 um (`infrared`) | `upper_limit`: the flux + 1 error from 1 to 2 sigma, + 2 errors under 1 sigma | 2 sigma |
+| 1000 to 10000 um (`millimeter`) | as the infrared | 2 sigma |
+| 10000 um and above (`radio`) | as the infrared | 2 sigma |
+
+The points of one wavelength are averaged with the inverse-variance weights
+(`average_duplicates`), a point with no error gets a third of its flux, and
+the error is not below the flux over `max_snr` (10; `false` for no floor). A
+point of an invalid wavelength or error (`1e10` or more) is left out. With
+`prepare: false` the file is fitted as it is.
+
+**Filter curves (`sed.filters`).** By default (`none`) every point is fitted at
+its tabulated wavelength — which is what michi2 v05 did in practice, since its
+standard `filter.list` never had one row per point and was ignored without a
+word. With `auto`, the bands the package knows are fitted through their curves
+(`michi2/adapters/sed_filters.yaml` lists them: Spitzer, WISE, 2MASS, SDSS,
+Herschel, CFHT, UKIDSS, VISTA; the curves are in `data/deploy_SED/filters` of
+a checkout, or next to the libraries), and a YAML file of one's own adds bands
+to them. A band without a curve, or whose curve does not run over its
+wavelength, is fitted at its wavelength, and it is said in the notes of the
+run. A curve gives the wavelength in um.
+
+## 5. What a run leaves
+
+```
+run.resolved.yaml   the configuration as it was used (the constraints as the core reads
+                    them, the prior of the coefficients), and where it all came from: the
+                    versions, the commit of the checkout, the checksums of the libraries and
+                    of the observation, what was done with the points, the notes
+run.json            the run specification the core was given
+input/              the observation file for the core (prepared), the list of filter curves
+core/               what the core wrote: spec.json, bestfit.json, posterior.json,
+                    samples.json and samples.bin, evidence.json, diagnostics.json
+tables/             below
+plots/              sed or sled (the observation, the best model and its components, the
+                    models within chi2_min + delta), chisq (the chi2 distribution of every
+                    pair of quantities), corner (when the posterior is spread over enough
+                    solutions for it to show anything), chains (after chains or nested
+                    sampling)
+profile/            with --marginal: the fit of the profile the prior is taken from
+```
+
+**The tables of michi2 v05**, with their names and columns, so that what reads
+them keeps working:
+
+- `best-fit_param_<name>.txt`: the median, the best value, sigma, L68 and H68
+  in the definition of v05 — the binned chi2 profile of the quantity, and the
+  first and the last place where it crosses chi2_min + delta (5.89 for a SED
+  fit, 3.505883 for a line-ladder fit; one delta for the whole fit), the
+  "median" being the middle of that interval and "sigma" half its width;
+- `chi-square_table_<name>.txt`: the chi2 and the quantity itself (not its
+  logarithm) of every fitted solution.
+
+They are written for the quantities v05 made them for (18 for the five
+libraries of a SED fit, 8 for a line-ladder fit), and only when the quantity
+varies. A chi-square table has a row for every fitted solution, so with the
+exact enumeration they are large (18 × 427 680 rows, 330 MB, for the Arp 220
+configuration): `outputs.old_tables: false` leaves them out.
+
+**The new tables**, in ASCII (IPAC) and FITS:
+
+- `parameters.txt`: a row a quantity: its value at the best solution, its
+  interval of chi2 + 1 (this quantity alone, the others left free), how many
+  separate ranges that interval has, its quantiles under the posterior (2.5,
+  16, 50, 84 and 97.5 per cent; the coefficients and the other quantities
+  integrated out), and the five numbers of v05;
+- `templates.txt`: a row a template of every component: whether a solution has
+  it, its lowest chi2 among those, its share in the posterior;
+- `samples.txt`: a row a solution or a draw (chi2, weight, coefficients,
+  templates, quantities) — in ASCII when there are at most 20 000 rows;
+- `channels.txt`: what was observed against the model of the best solution,
+  its components, the residuals;
+- `minima.txt`: the local minima of chi2, when the solver looked for them.
+
+**The quantities of a SED fit**, with dL the luminosity distance in Mpc and z
+the redshift, tabulated as log10 where they say so:
+
+| Quantity | Definition | |
+|---|---|---|
+| `Mstar` | a / (Lsun 1e26 / (4 pi dL^2 9.52140e48)) * Mass / (1 + z) | log |
+| `Age`, `Tau`, `EBV` | the parameters of the stellar library (`Age` is written `Tau` when the library has `Tau`) | log, log, linear |
+| `LIR_warm`, `LIR_cold`, `LIR_total` | a * 10^lgLTIR * 4 pi dL^2 / (1 + z) | log |
+| `LIR_total_40_400`, `LIR_total_40_122` | the same of `lgLFIR`, `lgLFIR122` (libraries that have them) | log |
+| `Mdust_warm`, `Mdust_cold`, `Mdust_total` | a * dL^2 / (1 + z) | log |
+| `Umin_warm`, `Umin_cold`, `qPAH_warm`, `qPAH_cold` | the parameters of the dust libraries | linear |
+| `fPDR_total` | Mdust_warm / (Mdust_warm + Mdust_cold) | log |
+| `Umean_total` | (1 - fPDR) Umin_cold + fPDR Umin_warm ln(Umax / Umin_warm) / (1 - Umin_warm / Umax), Umax = 1e6 (1e7 for the `DL07.2010.03.18` libraries) | linear |
+| `LAGN` | a * Lbol * 4 pi dL^2 / (1 + z) | log |
+| `AGN_TYPE` | the type of the Mullaney library | linear |
+
+`LAGN` is where v05 and the library's header disagree: the header says a
+solution's luminosity is its coefficient times the `Lbol` of its own template,
+and the three types of the Mullaney library have 4519.7, 5133.9 and 5627.3;
+v05 took 5133.9 for every type: 14 per cent high for type 1 and 9 per cent
+low for type 3. The default (`sed.agn_luminosity: v05`) is what v05
+computed, so that its tables are reproduced; `template` is the luminosity of
+each solution's own template. Every other parameter of the libraries that is a
+property of a template (the metallicity, the SFR, the power-law index, ...)
+is a quantity too, under the name the library gives it.
+
+**The quantities of a line-ladder fit:** `Tkin`, `nH2`, `N_H2`, `MH2`,
+`XCICO` (and `XCSCO`, `XHCNCO`, `XHCOPCO` when the library has them), `Aeff`,
+and the other properties of the templates:
+
+| Quantity | Definition | |
+|---|---|---|
+| `MH2` | a * N_H2 * (dL / 10 Mpc)^2 / (1 + z) * 1.602e-14 * helium_factor | log |
+| `Aeff` | a * (dL / 10 Mpc)^2 / (1 + z) | log |
+
+1.602e-14 is 1 kpc^2 in cm^2 times the mass of an H2 molecule in solar masses,
+the library being normalised to 1 kpc^2 at 10 Mpc. With more than one cloud
+every quantity has the number of its cloud (`Tkin_1`, `Tkin_2`), and `MH2_total`
+is the mass of them all.
+
+**Three intervals.** The tables give three, and say which is which: the
+interval of v05 (above); chi2 + 1 around the best value of the quantity, the
+others left free — 1 sigma for one parameter of interest; and the quantiles
+under the posterior, which is the only one that accounts for the others being
+uncertain. The models are on a grid, so the second is often the one grid point
+of the best solution; the third, and the corner plot, are the ones to read
+then.
+
+**A redshift and a distance.** The luminosities and the masses need the
+luminosity distance of the redshift (flat Lambda-CDM, H0 = 70, Om0 = 0.27).
+Without a redshift and without a distance they are not computed, the fit
+itself is, and the notes say so.
+
+## 6. Many pixels
+
+`michi2 batch CONFIG` fits every pixel of a map with one configuration:
+
+```yaml
+batch:
+  flux: flux.fits          # cubes (band, y, x) of the fluxes and of the errors, and the
+  error: error.fits        # wavelengths: a FITS file (FILE[HDU]), or a list
+  wave: [3.6, 4.5, 5.8, 8.0, 24, 100, 160, 250, 350, 500]
+  processes: 8             # how many pixels are fitted at a time
+  draws: 1000              # the draws of a pixel's posterior kept for its intervals; 0: every solution
+```
+
+or a table with a row a pixel:
+
+```yaml
+batch:
+  file: pixels.txt
+  bands: [{wave: 101001000, flux: CO10, error: eCO10}, {wave: 101002001, flux: CO21, error: eCO21}]
+```
+
+A pixel is fitted when it has `batch.min_points` points with a flux and an
+error above 0; its points are dealt with as one observation's (`sed.prepare`,
+`sed.filters`). Every pixel is a run of the core of its own — the libraries
+are read again for each, so FITS libraries are worth it here (a fraction of
+the time to read) — as many at a time as `processes`, with one thread each
+when `run.threads` is 0. The run directory has `pixels.txt`
+and `pixels.fits` (a row a pixel: its coordinates, its chi2, its evidence, and
+for every quantity its value at the best solution, the ends of its interval of
+chi2 + 1 and its 16, 50 and 84 per cent under the posterior) and `maps.fits`
+(an image a column, NaN where a pixel was not fitted; with the header of the
+cube, its celestial WCS). A pixel that could not be fitted has the reason in
+the `error` column, and the batch goes on.
+
+A pixel with the exhaustive enumeration of the Arp 220 configuration takes
+about 2 s on one core, much of it reading the ASCII libraries; a thousand
+pixels take four or five minutes on 8 processes.
+
+## 7. Fits made by michi2 v05
+
+The tables and the plots of the new version can be made from a fit that v05
+made long ago, from its `fit.out` and the `.info` next to it:
+
+```bash
+michi2 sed postprocess fit_5.out [--redshift Z] [--distance MPC]
+michi2 lvg postprocess output/fit.out --distance 450e-6
+```
+
+The libraries and the observation are those the `.info` names (next to the
+table, in the directories above it, or in the working directory); a
+configuration (`--config`) names the components and says the rest. The output
+goes to `results_<name>` next to the table, or to `--out`. The tables of v05
+are those the old plotting scripts wrote, byte for byte: the ten of the LVG
+demo, the 36 of the Arp 220 run (`tests/test_package_lvg.py`,
+`tests/test_package_sed.py`). What is drawn from the table beyond them has no
+model from the core, so the model at the points of the observation is made
+from the best solution's templates here.
+
+**What is different from v05 in a new fit.**
+
+- Every combination is looked at where it costs less than `budget_seconds`,
+  instead of a sample of them. For the Arp 220 configuration the 600 trials of
+  the frozen run of v05 came no nearer than chi2 = 1841 to the best chi2,
+  587.4 — none of the 601 solutions is within 5.89 of it —; the exhaustive fit
+  finds it in 1.4 s.
+- Where a coefficient stood at 0, the Levenberg-Marquardt fit of v05 stopped
+  short of the optimum (526 of its 601 Arp 220 solutions, by 0.2 per cent in
+  chi2 as a rule and by 2.1 per cent at most); the core solves the least
+  squares with a >= 0 itself.
+- The chi2 and the coefficients are not rounded to six digits in the tables.
+- A list of filter curves has to have one row a point; v05 fitted on without
+  the curves when it had not, and said nothing.
+- `LAGN` and the preparation of the points are as v05 had them by default; the
+  sections 4 and 5 say what else there is.
+
+## 8. The libraries
+
+A library is a set of templates that all give a value at the same channels,
+with a parameter for each; it can be kept in ASCII (the format of v05), FITS or
+HDF5, and it is the same library in all three ([library_format.md](library_format.md)).
+`michi2 lib` deals with them:
+
+```bash
+michi2 lib deploy SED [NAMES ...] [--into DIR]   # unpack the libraries of a checkout's data/ (and the filter curves)
+michi2 lib deploy LVG NAME [--into DIR]
+michi2 lib info FILE ...                         # what a library is: its shape, its parameters
+michi2 lib check --lib FILE                      # given to michi2-core lib check
+michi2 lib convert --in FILE --out FILE [...]    # given to michi2-core lib convert
+```
+
+## 9. The command line
+
+```
+michi2 init (--sed | --lvg) [-o FILE] [--force]     a configuration to begin with
+michi2 sed fit [CONFIG] [options]                   a SED fit: tables and plots
+michi2 lvg fit [CONFIG] [options]                   a fit of line ladders
+michi2 sed|lvg postprocess FIT_OUT [options]        the same, from a fit of michi2 v05
+michi2 batch CONFIG [options]                       many pixels: parameter maps
+michi2 lib deploy|info|check|convert ...            the libraries
+michi2 core ARGS ...                                the core itself (its usage: michi2 core help)
+```
+
+`CONFIG` is `michi2.yaml` unless said. The options of `fit`: `--out DIR`,
+`--threads N`, `--set KEY=VALUE` (as many times as needed),
+`--solver auto|enumerate|mcmc|nested`, `--evidence`, `--marginal`,
+`--budget SECONDS`, `--no-plots`. Of `postprocess`: `--config YAML`,
+`--info FILE`, `--out DIR`, `--distance MPC` (a line-ladder fit),
+`--redshift Z` (a SED fit), `--set`, `--no-plots`. Of `batch`: `--out DIR`,
+`--processes N`, `--set`. Of `michi2` itself: `--core PATH`, `--quiet`.
+What is wrong with what was given is told in one line and the exit code is 1;
+`--debug` shows the traceback instead.
