@@ -1,0 +1,10 @@
+# Simple stellar populations of FSPS (Padova isochrones, BaSeL spectra, a Chabrier IMF) at the solar metallicity,
+# at three ages, on a grid of E(B-V) from 0 to 0.8: the library
+# lib.FSPS.SSP.Padova.BaSeL.Z0.0190.EBV.SED of michi2 v05.
+kind: sed.fsps_ssp
+name: lib.FSPS.SSP.Padova.BaSeL.Z0.0190.EBV
+formats: [ascii, fits]
+spectra:
+  - {file: FSPS_SSP/SSP_Padova_BaSeL_Chabrier_Z0.0190.out.spec, metallicity: 0.0190}
+ages: {every: 11, keep: [0.0075, 0.63096, 1.1885]}  # of one age in 11 of the run, the three nearest to these (Gyr)
+ebv: {first: 0.0, last: 0.8, step: 0.1}

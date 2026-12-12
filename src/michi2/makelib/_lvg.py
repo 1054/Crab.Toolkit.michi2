@@ -335,7 +335,9 @@ def load(path, overrides=()):
     if not isinstance(given, dict):
         raise ConfigError('%s: the recipe is not a mapping' % path)
     apply_overrides(given, overrides)
-    return Recipe(given, text=text, base=path.parent), path
+    recipe = Recipe(given, text=text, base=path.parent)
+    recipe.overrides = [str(option) for option in overrides]  # what --set changed: said in the record of the library
+    return recipe, path
 
 
 def recipes():
@@ -432,6 +434,7 @@ def _record(recipe, driver, jobs, of, runs, processes, when, failed, not_converg
             'PROVENANCE: made with michi2 %s, `michi2 makelib lvg`' % __version__,
             'RECIPESHA = %s' % hashlib.sha256(recipe.text.encode('utf-8')).hexdigest()]
     lines += ['RECIPE> ' + text for text in recipe.text.rstrip('\n').split('\n')]
+    lines += ['SET = %s' % option for option in getattr(recipe, 'overrides', [])]  # what the command line changed in the recipe
     lines += ['RADEXSHA = %s' % driver.sha256,
               'RADEXVER = %s' % (driver.version or 'not said'),
               'RUNS = %d runs of RADEX, %d at a time; %d failed, %d did not converge' % (len(runs), processes, len(failed), len(not_converged)),

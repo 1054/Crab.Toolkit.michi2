@@ -25,7 +25,8 @@ keep working as they are; section 7 says how the new version differs from them.
 7. [Fits made by michi2 v05](#7-fits-made-by-michi2-v05)
 8. [The libraries](#8-the-libraries)
 9. [Making a library of line ladders](#9-making-a-library-of-line-ladders)
-10. [The command line](#10-the-command-line)
+10. [Making a library of SED templates](#10-making-a-library-of-sed-templates)
+11. [The command line](#11-the-command-line)
 
 ## 1. Install
 
@@ -602,7 +603,149 @@ demo was made with another build of RADEX: there a quarter of them differ in
 the last digits, by at most 1e-9 K. With the build that made a library, a
 recipe gives it back row for row.
 
-## 10. The command line
+## 10. Making a library of SED templates
+
+A library of SED templates is what the models printed, read as a *recipe*
+says: the spectra of BC03 and FSPS dimmed by the law of Calzetti et al. (2000)
+on a grid of E(B−V), the dust emission of Draine & Li (2007), the AGN spectra
+of Mullaney et al. (2011), power laws of the radio continuum. A library is
+rest-frame (the `(1+z)` of the formula in its header is applied in the fit),
+so nothing of a redshift goes into it. The recipes of the package are in
+`michi2/makelib/recipes/sed/`: each is one of the libraries that came with
+michi2 v05 -- but `fsps_csp_tau_varying`, the library of 2025 --, and gives it
+back (the last subsection but one).
+
+| recipe | what it makes |
+|---|---|
+| `bc03_const_sfh_age200myr`, `bc03_const_sfh_age400myr` | BC03, constant star formation at one age; E(B−V) from 0 to 1 |
+| `bc03_const_sfh_multiage` | BC03 at ten ages from 0.1 to 1 Gyr; E(B−V) from 0 to 1.3; keeps the flux before the attenuation (section 8) |
+| `fsps_csp_tau_1gyr`, `fsps_csp_tau_0p1gyr` | FSPS, star formation declining with a time scale, at ten ages |
+| `fsps_csp_const_50myr` | FSPS, constant star formation up to 0.05 Gyr, at half the solar metallicity |
+| `fsps_csp_tau_varying` | FSPS at 15 time scales τ from 0.1 to 1.5 Gyr, 20 ages each; the library of 2025, its fluxes in units of 1e10 L☉/Hz |
+| `fsps_ssp` | FSPS, simple stellar populations at three ages |
+| `dl07_duocom` | Draine & Li (2007), their original files: `lib.DL07.HiExCom` and `lib.DL07.LoExCom` |
+| `dl07_up2010_duocom` | Draine & Li, their files updated in 2014: `lib.DL07UPD2010.HiExCom` and `lib.DL07UPD2010.LoExCom` |
+| `mullaney_agn` | the three types of AGN of Mullaney et al. (2011) |
+| `radio_powerlaw`, `radio_powerlaw_single` | power laws of the radio continuum, the slope on a grid or one |
+
+```bash
+michi2 makelib sed dl07_up2010_duocom --models /path/to/the/models
+michi2 makelib sed my_recipe.yaml --out DIR --formats ascii,fits,hdf5 --set ebv.last=2.0
+```
+
+**The models do not come with michi2.** They are what their authors
+distributed -- BC03 (Bruzual & Charlot 2003; Charlot & Bruzual 2016) and FSPS
+(Conroy, Gunn & White 2009; Conroy & Gunn 2010) have to be run once and their
+output kept, the files of Draine & Li (2007) and table 3 of Mullaney et al.
+(2011) are downloaded --, and they are put in one directory as the recipes name
+them:
+
+| in the directory of the models | what is in it | in `make.libs` it is |
+|---|---|---|
+| `BC03/` | a spectrum of constant star formation at each age (`out_constant_SFH_wave_flux_at_*.txt`) and the table of the ages and masses | `BC03_output_files.zip` in `02_Make_Lib_SED/BC03_Constant_SFH_at_multiple_ages/`, unpacked |
+| `FSPS/` | the runs of FSPS with composite populations, a directory a run, with `CSP*.out.spec` in it | `01_SED_Models/FSPS/fsps_csp/` |
+| `FSPS_SSP/` | the runs with simple stellar populations (`SSP_*.out.spec`) | `SSP_Padova_BaSeL_Chabrier_allZ.tar.gz` in `01_SED_Models/FSPS/fsps_ssp/`, unpacked |
+| `DL07_2014/` | the files of Draine & Li updated in 2014: `U0.100_0.100_MW3.1_000/spec_1.0.dat`, … | `01_SED_Models/DL07_2014_updates/dl2014/` |
+| `DL07_2007/` | their original files: `U0.100/U0.100_0.100_MW3.1_00.txt`, … | `DL07spec.tgz` in `01_SED_Models/DL07/`, unpacked |
+| `MullaneyAGNspec/` | `Mullaney_AGN_table3.txt` | `01_SED_Models/MullaneyAGNspec/` |
+
+That directory is `--models DIR`, or `$MICHI2_SED_MODELS`, or `models:` in the
+recipe; a relative one is relative to where it is given (the recipe, or the
+command line), and a file named in a recipe is relative to it. Only the radio
+power laws need nothing.
+
+What is written, into `--out` (`makelib_output` unless said): `<name>.SED`,
+`<name>.fits`, `<name>.fits.gz` or `<name>.h5`, by `formats` of the recipe
+(`--formats` in its place). It is the same library in all of them, to the
+digit: every number is written as the ASCII format prints it, and the other
+formats hold that. The thirteen recipes take 40 seconds together on a
+laptop; the largest library, `fsps_csp_tau_varying` (1800 spectra of 1963
+wavelengths), is 417 MB in ASCII and 28 MB in FITS or HDF5. The first lines of
+the header are the record, as for a library of line ladders (section 9): the
+date, the version of michi2, the recipe as it was read and its SHA-256, a
+`SET =` line for every `--set`, and an `INPUTSHA =` line for every file that
+was read, its SHA-256 and its path in the directory of the models.
+
+### The recipe
+
+The recipe of each kind is in the table above; these are its parts. `kind` is
+`sed.` and one of the six below, `name` is the name of the files, `formats`
+and `models` as in section 9. A list of values can be written out, or as
+`first`, `last`, `step`; a number that YAML does not read as one (`2e5`: it
+wants a sign, `2.0e+5`) is a number all the same.
+
+- `sed.bc03`: `metallicity`; `spectra`, a list of the files of BC03, each with
+  its `age_myr` -- or all of them by a `table` with, a row a spectrum, the age
+  in yr, the stellar mass, the SFR and the mass returned to the gas; `sfr`
+  (1 M☉/yr) when there is no table; `ebv`; `flux_unattenu`, to keep the flux
+  before the attenuation as a parameter of every wavelength.
+- `sed.fsps_csp`: `metallicity`; `spectra`, the runs of FSPS, each with its
+  `tau` in Gyr when there are several; `ages`: `every` (one age in so many of
+  a run, from the first), `last` (the last age too; true), and `until`, the age
+  of the system in Gyr, of the ages taken none beyond it but the first one past
+  it; `ebv`; `scale`, what everything is multiplied by (1).
+- `sed.fsps_ssp`: `spectra`, a run of FSPS with its `metallicity` each;
+  `ages`: `every`, and `keep`, the ages in Gyr wanted, each taken as the one
+  of the run nearest to it (within a per mil); `ebv`.
+- `sed.dl07`: `layout` (2014 or 2007) and `directory`; `umin`, as text, as the
+  directories are named; `qpah` and `dust_to_gas`, as many of one as of the
+  other; `codes`, how the original directories name the qPAH (00 to 60);
+  `alpha` (2.0), the exponent of the distribution of the radiation fields of
+  the high-excitation component; `bands`, named as their parameter, the flux
+  integrated over two wavelengths as log10; `step` of that integral (0.005);
+  `dgr_column`, whether `fGDR` is a column (true for the files of 2014). Two
+  libraries are made, `<name>.HiExCom` and `<name>.LoExCom`.
+- `sed.mullaney_agn`: `table`; `types`, the column of the table for each type
+  of the library (3, 2, 4); `prepend`, the three points at shorter wavelengths;
+  `band` over which Lbol is integrated; `step`.
+- `sed.radio_powerlaw`: `slopes`; `wavelength`, the grid in log10 of the
+  wavelength in µm; `normalised_at`, where every power law is 1 mJy.
+
+### What is kept of the old scripts
+
+The libraries are made as the IDL programs and the SuperMongo macros of
+`make.libs` made them, in double precision:
+
+- The law of Calzetti et al. (2000) as the macros wrote it: one polynomial
+  below 0.63 µm, the other from 0.63 µm to 1 cm, none beyond and where the law
+  would be negative (beyond 3.1 µm, where it is not measured); no flux below
+  1e-30. At 0.63 µm itself it is the second polynomial, as the macros had it
+  written; the libraries that were shipped have the first one there, because
+  SuperMongo reads the literal `0.63` a hair above 0.63 (decided 2026-12-12).
+- `lgLTIR`, `lgLFIR` and `Lbol` as the macro `calc_ltir` gave them: νf_ν put on
+  a grid equally spaced in log10 ν by a natural cubic spline, summed with the
+  step -- each point standing for a whole step, not a trapezoid --, and
+  divided by 40.31970, the mJy GHz per Mpc² that are one L☉ per Mpc². Being
+  such a sum, the result depends on the step: with the 0.0001 of the files
+  updated in 2014 it is within a part in 1e4 of the integral (4e-5 in
+  log10); with the 0.005 of the original files of Draine & Li and of the AGN
+  it is off it by up to 0.3% (0.0013 in log10) and by 0.006%. The recipes
+  keep the steps the old libraries were made with, so that their values come
+  back; `step: 0.0001` in a recipe gives the integral.
+- Three mistakes of the old headers are corrected in the text, not in the
+  numbers: the MultiAge library of BC03 said `*(1+z)` where the fit has
+  `/(1+z)`; the libraries of Draine & Li said that `lgLTIR` was in mJy·GHz
+  where it is in L☉ per Mpc²; the libraries of FSPS said `PAR4` for the
+  sixth parameter. The other comments of the header are the same in every
+  library now (`the column of this parameter`, `values on the grid`), where
+  the old ones had their own wording each.
+
+### Against the libraries that exist
+
+`MICHI2_SED_MODELS=/path/to/the/models python -m pytest tests/test_makelib_sed.py`
+makes the twelve libraries of `data/lib_SED` again and compares every row
+with them (without the variable, these tests are skipped):
+
+| libraries | rows the same to the digit | what differs |
+|---|---|---|
+| the two of the radio, Mullaney AGN, the four of Draine & Li | all | nothing: SuperMongo alone made them |
+| the three of BC03 | 77% – 82% | at 0.63 µm the flux, by 2.3% at E(B−V) = 1 and 3% at 1.3 (the law above); everything else in the last digit printed (3% of the numbers), IDL having read the models in single precision |
+| the three of FSPS with composite populations | 40% – 79% | in the last digit printed (3% – 8% of the numbers): the wavelength as IDL kept it in single precision, 745 Å being 0.07449999 µm, which the law turns into a part in 1e5 of the flux in the far ultraviolet at the highest E(B−V); and the SFR of ages past the star formation, less than single precision holds (0 there, 1e-70 here) |
+| the simple stellar populations | 66% | the first age, typed in as 0.0075 Gyr where FSPS says 0.0074989; everything else in the last digit printed, as above (IDL read the spectrum itself in single precision too) |
+
+The library of 2025 with every τ is made too, and is checked for its shape.
+
+## 11. The command line
 
 ```
 michi2 init (--sed | --lvg) [-o FILE] [--force]     a configuration to begin with
@@ -611,8 +754,9 @@ michi2 lvg fit [CONFIG] [options]                   a fit of line ladders
 michi2 sed|lvg postprocess FIT_OUT [options]        the same, from a fit of michi2 v05
 michi2 batch CONFIG [options]                       many pixels: parameter maps
 michi2 lib deploy|info|check|convert ...            the libraries
-michi2 makelib list [DIR]                           the recipes of line ladders
+michi2 makelib list [DIR]                           the recipes of the package (of line ladders and of SEDs)
 michi2 makelib lvg RECIPE [options]                 a library of line ladders: RADEX over a grid
+michi2 makelib sed RECIPE [options]                 a library of SED templates: what the models printed
 michi2 core ARGS ...                                the core itself (its usage: michi2 core help)
 ```
 
@@ -624,6 +768,7 @@ michi2 core ARGS ...                                the core itself (its usage: 
 `--redshift Z` (a SED fit), `--set`, `--no-plots`. Of `batch`: `--out DIR`,
 `--processes N`, `--set`. Of `makelib lvg`: `--out DIR`, `--processes N`,
 `--radex PATH`, `--data-dir PATH`, `--formats LIST`, `--set`, `--keep`
-(section 9). Of `michi2` itself: `--core PATH`, `--quiet`.
+(section 9). Of `makelib sed`: `--out DIR`, `--models PATH`, `--formats LIST`,
+`--set` (section 10). Of `michi2` itself: `--core PATH`, `--quiet`.
 What is wrong with what was given is told in one line and the exit code is 1;
 `--debug` shows the traceback instead.

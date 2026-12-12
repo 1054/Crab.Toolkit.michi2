@@ -255,11 +255,12 @@ def test_the_luminosity_distance_of_the_macro():
 
 def test_the_recipes_of_the_package():
     found = makelib.recipes()
-    assert [name for name, _, _ in found] == ['co_ci', 'co_ci_varying_abundance']
-    for _, path, first in found:
-        recipe, where = makelib.load(path)
-        assert where == path and 'CO and C I' in first
-        assert recipe.name.endswith(('CICO_1p0', 'XCICO'))
+    assert [name for name, _, _, kind in found if kind == 'lvg'] == ['co_ci', 'co_ci_varying_abundance']
+    for _, path, first, kind in found:
+        if kind == 'lvg':  # those of the SED libraries: tests/test_makelib_sed.py
+            recipe, where = makelib.load(path)
+            assert where == path and 'CO and C I' in first
+            assert recipe.name.endswith(('CICO_1p0', 'XCICO'))
     varying = makelib.load(RECIPES / 'co_ci_varying_abundance.yaml')[0]
     assert [len(axis) for _, axis in varying.axes] == [8, 41, 17] and varying.distance_mpc == 10.0
     fixed = makelib.load(RECIPES / 'co_ci.yaml')[0]
@@ -402,7 +403,7 @@ def test_the_command_line(radex, tmp_path, capsys, monkeypatch, core_build):
     monkeypatch.delenv('MICHI2_RADEX', raising=False)
     assert main(['makelib', 'list']) == 0
     printed = capsys.readouterr().out
-    assert 'co_ci ' in printed and 'co_ci_varying_abundance ' in printed and '2 recipes' in printed
+    assert 'co_ci ' in printed and 'co_ci_varying_abundance ' in printed and '15 recipes' in printed  # 2 of line ladders, 13 of SEDs
     recipe = tmp_path / 'toy.yaml'
     recipe.write_text(TOY)
     out = tmp_path / 'out'

@@ -1,0 +1,8 @@
+# A power law of the radio continuum with a slope of 0.8, from 31.6 um to 3.16 mm, 1 mJy at 20 cm: the library
+# RadioPowerlaw.Single.lib.SED of michi2 v05.
+kind: sed.radio_powerlaw
+name: lib.RadioPowerlaw.Single
+formats: [ascii, fits]
+slopes: [0.8]
+wavelength: {first: 1.5, last: 6.5, step: 0.05}
+normalised_at: 2.0e5

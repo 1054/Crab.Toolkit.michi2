@@ -1,0 +1,17 @@
+# The dust emission of Draine & Li (2007) as published, on a grid of the minimum radiation field Umin (22 values)
+# and of seven mixtures of PAHs (the fraction of the mass in PAHs, qPAH), in two components: the high-excitation one
+# over fields up to 1e6, and the low-excitation one at Umin alone: the libraries lib.DL07.HiExCom.SED and
+# lib.DL07.LoExCom.SED of michi2 v05 (shipped together as lib.DL07.DuoCom.SED). The files are those of DL07spec.tgz,
+# unpacked.
+kind: sed.dl07
+name: lib.DL07
+formats: [ascii, fits]
+layout: 2007
+directory: DL07_2007
+umin: ['0.10', '0.15', '0.20', '0.30', '0.40', '0.50', '0.70', '0.80', '1.00', '1.20', '1.50', '2.00', '2.50', '3.00',
+       '4.00', '5.00', '7.00', '8.00', '12.0', '15.0', '20.0', '25.0']
+qpah: [0.47, 1.12, 1.77, 2.50, 3.19, 3.90, 4.58]
+codes: ['00', '10', '20', '30', '40', '50', '60']  # what the files of Draine and Li call the seven mixtures, a qPAH
+dust_to_gas: [0.0100, 0.0100, 0.0101, 0.0102, 0.0102, 0.0103, 0.0104]
+bands: {lgLTIR: [8.0, 1000.0]}
+step: 0.005

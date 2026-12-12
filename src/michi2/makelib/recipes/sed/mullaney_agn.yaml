@@ -1,0 +1,11 @@
+# The mean spectra of AGN of Mullaney et al. (2011), their table 3 -- the luminous AGN, the mean of all, and the
+# less luminous -- with three points at 0.1, 0.344 and 0.65 in log10 of the wavelength in um before them, and Lbol
+# the flux integrated from 1 to 1000 um: the library lib.MullaneyAGN.SED of michi2 v05.
+kind: sed.mullaney_agn
+name: lib.MullaneyAGN
+formats: [ascii, fits]
+table: MullaneyAGNspec/Mullaney_AGN_table3.txt
+prepend: {wavelength: [0.1, 0.344, 0.65], flux: [0.01, 0.1208, 0.4898]}
+types: [3, 2, 4]  # the column of the table for type 1, 2 and 3: HiLum, Mean, LoLum
+band: [1.0, 1000.0]
+step: 0.005

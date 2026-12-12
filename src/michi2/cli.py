@@ -10,6 +10,7 @@
     michi2 lib check|convert ...               the library tools of the core
     michi2 makelib list                        the recipes of the package, and one's own
     michi2 makelib lvg RECIPE [options]        a library of line ladders: RADEX over the grid of a recipe
+    michi2 makelib sed RECIPE [options]        a library of SED templates: what BC03, FSPS, DL07 or Mullaney printed
     michi2 core ARGS ...                       the core itself
 
 A configuration is a YAML file. Whatever it says can be changed on the
@@ -114,6 +115,13 @@ def _parser():
     lvg.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='any key of the recipe, as many times as needed: --set redshift=0.05')
     lvg.add_argument('--keep', action='store_true', help='keep the directory RADEX ran in')
     lvg.set_defaults(function=_makelib_lvg, out='makelib_output')
+    sed = inner.add_parser('sed', help='a library of SED templates: what the models printed, read as a recipe says')
+    sed.add_argument('recipe', metavar='RECIPE', help='the YAML file, or the name of a recipe of the package (michi2 makelib list)')
+    sed.add_argument('--out', metavar='DIR', help='where the library goes (default: %(default)s)')
+    sed.add_argument('--models', metavar='DIR', help='the directory of the models the recipe reads (default: what the recipe says, else $MICHI2_SED_MODELS)')
+    sed.add_argument('--formats', metavar='LIST', help='comma-separated, in the place of what the recipe says: ascii, fits, fits.gz, hdf5')
+    sed.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='any key of the recipe, as many times as needed: --set ebv.last=2.0')
+    sed.set_defaults(function=_makelib_sed, out='makelib_output')
 
     core = commands.add_parser('core', help='michi2-core itself (its help: michi2 core help)')
     core.add_argument('rest', nargs=argparse.REMAINDER, metavar='...')
@@ -286,29 +294,62 @@ def _makelib_list(args, log):
     found = recipes()
     here = []
     for path in sorted(Path(args.directory).glob('*.yaml')):
-        if path.stem not in [name for name, _, _ in found] and 'kind: lvg' in path.read_text():
-            here.append((path.stem, path, next((line for line in path.read_text().split('\n') if line.startswith('#')), '')))
-    for name, path, first in found + here:
-        log('%-28s %s%s' % (name, path, '   -- %s' % first.lstrip('#').strip() if first else ''))
-    log('%d recipes: `michi2 makelib lvg <name>` runs one of the package; a file of your own is given by its path.' % len(found + here))
+        text = path.read_text()
+        if path.stem not in [name for name, _, _, _ in found] and ('kind: lvg' in text or 'kind: sed.' in text):
+            kind = 'sed' if 'kind: sed.' in text else 'lvg'
+            here.append((path.stem, path, next((line for line in text.split('\n') if line.startswith('#')), ''), kind))
+    for name, path, first, kind in found + here:
+        log('%-28s %s  %s%s' % (name, kind, path, '   -- %s' % first.lstrip('#').strip() if first else ''))
+    log('%d recipes: `michi2 makelib lvg <name>` or `michi2 makelib sed <name>` runs one of the package; a file of your own is given by its path.'
+        % len(found + here))
+    return 0
+
+
+def _recipe_of_package(args, kind):
+    """Where the recipe a name of the package names is, among the recipes of that kind; the name stays as it is when it is a
+    file of one's own."""
+    from .config import ConfigError
+    from .makelib import recipes
+    of_package = {name: path for name, path, _, what in recipes() if what == kind}
+    if args.recipe in of_package:
+        args.recipe = str(of_package[args.recipe])
+    elif not Path(args.recipe).is_file():
+        raise ConfigError('there is no recipe %s, and no recipe of the package is called so: `michi2 makelib list` has them' % args.recipe)
+    return _formats_of(args)
+
+
+def _formats_of(args):
+    """The formats the command line asks for, or None: what the recipe says stands."""
+    from .config import ConfigError
+    if args.formats is None:
+        return None
+    found = [form.strip() for form in args.formats.split(',')]
+    if not all(form in ('ascii', 'fits', 'fits.gz', 'hdf5') for form in found) or not found:
+        raise ConfigError('--formats: ascii, fits, fits.gz, hdf5, comma-separated; not %s' % args.formats)
+    return found
+
+
+def _makelib_sed(args, log):
+    from .makelib import load as load_recipe, make
+    formats = _recipe_of_package(args, 'sed')
+    recipe, path = load_recipe(args.recipe, args.set)
+    if formats is not None:
+        recipe.formats = formats
+    made = make(recipe, args.out, log=log, models=args.models)
+    for name, library in made['libraries']:
+        log('%s: %d templates of %d wavelengths, %d parameters' % (name, library.ntpl, library.nchan, library.npar))
+    for file in made['files']:
+        log('Wrote %s' % file)
+    log('Done: %s' % ', '.join(str(file) for file in made['files'][:2]))
     return 0
 
 
 def _makelib_lvg(args, log):
-    from .config import ConfigError
-    from .makelib import load as load_recipe, make, recipes
-    given = args.recipe
-    of_package = {name: path for name, path, _ in recipes()}
-    if given in of_package:
-        args.recipe = str(of_package[given])
-    elif not Path(given).is_file():
-        raise ConfigError('there is no recipe %s, and no recipe of the package is called so: `michi2 makelib list` has them' % given)
+    from .makelib import load as load_recipe, make
+    formats = _recipe_of_package(args, 'lvg')
     recipe, path = load_recipe(args.recipe, args.set)
-    if args.formats is not None:
-        found = [form.strip() for form in args.formats.split(',')]
-        if not all(form in ('ascii', 'fits', 'fits.gz', 'hdf5') for form in found) or not found:
-            raise ConfigError('--formats: ascii, fits, fits.gz, hdf5, comma-separated; not %s' % args.formats)
-        recipe.formats = found
+    if formats is not None:
+        recipe.formats = formats
     if args.keep:
         recipe.run['keep_work'] = True
     made = make(recipe, args.out, log=log, radex=args.radex, data_dir=args.data_dir, processes=args.processes)

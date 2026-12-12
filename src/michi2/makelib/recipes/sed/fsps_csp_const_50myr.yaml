@@ -1,0 +1,11 @@
+# FSPS (Padova isochrones, BaSeL spectra, a Chabrier IMF) at half the solar metallicity with a constant star
+# formation up to the age of 0.05 Gyr, at the ages of the run up to it, on a grid of E(B-V) from 0 to 1: the library
+# lib.FSPS.CSP.const.50Myr.Padova.BaSeL.Z0.0096.EBV.SED of michi2 v05.
+kind: sed.fsps_csp
+name: lib.FSPS.CSP.const.50Myr.Padova.BaSeL.Z0.0096.EBV
+formats: [ascii, fits]
+metallicity: 0.0096
+spectra:
+  - FSPS/Z_EQ_0.5_Zsun_tau_EQ_0.5_const_EQ_1.0_age_EQ_0.050_fburst_EQ_0.0_tburst_EQ_0.0/CSP.out.spec
+ages: {every: 11, until: 0.05}  # the age of the system: no age beyond it but the one that is it on the grid of FSPS
+ebv: {first: 0.0, last: 1.0, step: 0.2}

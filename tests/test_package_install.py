@@ -40,7 +40,10 @@ def test_the_wheel_installs_and_the_command_runs_outside_the_checkout(tmp_path):
     assert 'Usage:' in usage and 'michi2-core run --spec' in usage
     assert 'michi2 sed fit' in run([michi2, '--help'], tmp_path)
     listed = run([michi2, 'makelib', 'list'], tmp_path)  # the recipes of the package travel with it
-    assert 'co_ci ' in listed and 'co_ci_varying_abundance ' in listed and '2 recipes' in listed
+    assert 'co_ci ' in listed and 'co_ci_varying_abundance ' in listed and 'radio_powerlaw_single ' in listed and '15 recipes' in listed
+    # a library of SED templates from a recipe of the package, one that reads no model (M5)
+    made = run([michi2, 'makelib', 'sed', 'radio_powerlaw_single', '--out', 'made', '--formats', 'fits'], tmp_path)
+    assert 'Wrote made/lib.RadioPowerlaw.Single.fits' in made and (tmp_path / 'made' / 'lib.RadioPowerlaw.Single.fits').is_file()
     assert 'Usage:' in run([michi2, 'core'], tmp_path)
 
     # a fit, with the core the package carries
