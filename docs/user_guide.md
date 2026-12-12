@@ -870,7 +870,12 @@ The libraries are made as the IDL programs and the SuperMongo macros of
   scale. The mass, the opacity, the 1e26 of the Jy and the square of the
   distance are multiplied into one factor before they meet the black body,
   that no number is lost on the way: the flux is 0 only where eˣ − 1
-  overflows, x = hν/kT above 709.78.
+  overflows, x = hν/kT above 709.78. The opacity of the dust grey and
+  thick is 1 − exp(−τ) as −expm1(−τ), without the subtraction: with
+it, as
+  the script of 2023 wrote it, the last digit of a few numbers at the
+  longest wavelengths depended on the platform (the digest of the
+  library differed between a Mac and Linux).
 - The HFLS-3 template as the macro of 2017 made it: the wavelength times the
   flux of the table, a running mean of 13 points in which the first and the last
   number stand in for what lies beyond them.
@@ -906,7 +911,11 @@ it: all are the same but 3150 fluxes deep in the tail of Wien (below
 4.4e-284 mJy), where the library of 2023 has 0 and the formula the number
 itself: astropy's `BlackBody` multiplied eˣ − 1 by c² before dividing by
 it, which overflows for x = hν/kT above 670.75; the formula is 0 only above
-709.78, where eˣ − 1 itself overflows. Where make.libs is on
+709.78, where eˣ − 1 itself overflows; and five more at the
+longest wavelengths, by one in the last digit — the script wrote its
+opacity as 1 − exp(−τ), a subtraction that loses digits where
+τ is small,
+where the kernel has −expm1(−τ), the same without the loss. Where make.libs is on
 the machine (`MICHI2_MAKE_LIBS`, or where `setup` takes it by default) it
 makes the modified blackbodies again, every number the same, and the HFLS-3
 template, its flux the same to the digit (its wavelengths have one digit more

@@ -117,13 +117,13 @@
   "fir_thick_dust/default": {
    "lib.FIR.optical.thick.graybody.dust.SED": {
     "rows": 1800000,
-    "sha256": "d4f4a09774bb3b4e0e33906900a9c9993685f2fa1547d13a7e1c11d2801af5bc"
+    "sha256": "b02baf8d8dc25812fdc04154514ee8551c2790f5082431257de2d48422de8139"
    }
   },
   "fir_thick_dust/lambda_eff_100um": {
    "lib.FIR.optical.thick.graybody.dust.lambda_eff.100um.SED": {
     "rows": 60000,
-    "sha256": "773cb4152e9420592a9800d61f3d40b78a5e013c666059c8157eff73366e5213"
+    "sha256": "8792c92e3b3a5fa5923f8871dcd613df5e0f4db78f9b068f119ba7a17c5d1667"
    }
   },
   "fir_thick_dust/lambda_eff_80_100_120um": {

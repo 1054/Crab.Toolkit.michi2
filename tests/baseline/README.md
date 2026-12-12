@@ -40,6 +40,9 @@ grey and thick, of the HFLS-3 template and of the third band of Draine and Li
 were added on 2026-12-12 with the package at `466702a` (the note of the file
 says which). What `mbb_dust` and `fir_thick_dust` make is compared on a fresh
 checkout too, by `tests/test_makelib_dust.py`: they need no third-party data.
+(The first digests of the dust grey and thick, taken before its opacity
+was written without the subtraction, differed on ubuntu from a Mac: with
+`1 - exp(-tau)` the last digit of a few numbers depends on the platform.)
 
 Regenerate, from the root of the repository (the michi2_v05 binary of your
 platform must be runnable):

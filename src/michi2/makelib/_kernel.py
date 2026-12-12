@@ -65,12 +65,14 @@ def thick_dust_flux(wave_um, beta, temperature, lambda_eff, kappa_250=6.0, lambd
     gave: h and k_B of CODATA 2018, the solar mass and the megaparsec of 2023 above. The mass, the 1e26 of the Jy and the
     square of the distance are one factor, as the turning of the units of astropy made them: nothing underflows on the way,
     and the flux is 0 only where e^x - 1 overflows, x = h nu / k_B T above 709.78. (The library of 2023 has 0 from x =
-    670.75 on: its BlackBody multiplied e^x - 1 by c^2 before dividing by it.) `beta`, `lambda_eff` and `lambda_0` are
-    numbers; `temperature` may be one number or a column."""
+    670.75 on: its BlackBody multiplied e^x - 1 by c^2 before dividing by it.) The opacity is 1 - e^-tau as -expm1(-tau):
+    the script wrote 1 - exp(-tau), a subtraction that loses digits where tau is small, so that the last digit of a few of
+    its numbers depended on the platform it ran on; five of them, at the longest wavelengths, differ from ours by one.
+    `beta`, `lambda_eff` and `lambda_0` are numbers; `temperature` may be one number or a column."""
     wave = np.asarray(wave_um, dtype=float)
     frequency = C_CMS / (wave * 1e-4)
     frequency_eff, frequency_0 = C_CMS / (lambda_eff * 1e-4), C_CMS / (lambda_0 * 1e-4)
-    kappa = kappa_250 * (frequency_eff / frequency_0) ** beta * (1.0 - np.exp(-(frequency / frequency_eff) ** beta))
+    kappa = kappa_250 * (frequency_eff / frequency_0) ** beta * (-np.expm1(-(frequency / frequency_eff) ** beta))
     return blackbody(wave, temperature) * kappa * (M_SUN_2023 * 1e26 / MPC_2023 ** 2)
 
 

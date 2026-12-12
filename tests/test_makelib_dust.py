@@ -146,8 +146,11 @@ def test_thick_dust_flux_by_hand():
     tau = (frequency / frequency_eff) ** beta
     flux = _kernel.thick_dust_flux(wave, beta, temperature, lambda_eff, kappa)
     scale = mass * 1e26 / megaparsec ** 2  # the mass, the Jy and the distance: what turns the flux into mJy
-    formula = kappa_eff * (1.0 - np.exp(-tau)) * 2 * h * frequency ** 3 / c ** 2 / np.expm1(h * frequency / (k * temperature)) * scale
+    formula = kappa_eff * (-np.expm1(-tau)) * 2 * h * frequency ** 3 / c ** 2 / np.expm1(h * frequency / (k * temperature)) * scale
     assert np.allclose(flux, formula, rtol=1e-13)
+    # the script of 2023 wrote the opacity as 1 - exp(-tau): the same to a part in 1e11 where tau is smallest here, and the
+    # subtraction loses digits -- at tau = 1e-4 the last digit of the product depended on the platform it ran on
+    assert np.allclose(1.0 - np.exp(-tau), -np.expm1(-tau), rtol=1e-11, atol=0) and np.all((-np.expm1(-tau)) / tau <= 1.0)
     body = _kernel.blackbody(wave, temperature)
     # thick (the optical depth 400 and 100): the opacity is kappa_eff and the flux goes as the black body
     assert flux[0] / flux[1] == pytest.approx(body[0] / body[1], rel=1e-12)
@@ -296,9 +299,11 @@ def test_the_two_edges_of_the_dust_grey_and_thick_that_was_shipped(tmp_path):
 
 @pytest.mark.slow
 def test_the_dust_grey_and_thick_that_was_shipped(tmp_path):
-    """The whole library of 2023: every number printed again the same, but 3150 fluxes deep in the tail of Wien (below 4.4e-284 mJy). The old
-    library has 0 there: its x = h nu / k T is above 670.75, where astropy's BlackBody -- which multiplied e^x - 1 by c^2 before dividing by
-    it -- overflowed. The formula divides by c^2 first and has the number itself until e^x - 1 overflows too, above 709.78."""
+    """The whole library of 2023: every number printed again the same, but 3150 fluxes deep in the tail of Wien (below 4.4e-284 mJy) and five
+    at the longest wavelengths. In the tail the old library has 0: its x = h nu / k T is above 670.75, where astropy's BlackBody -- which
+    multiplied e^x - 1 by c^2 before dividing by it -- overflowed; the formula divides by c^2 first and has the number itself until e^x - 1
+    overflows too, above 709.78. At the longest wavelengths the script wrote its opacity as 1 - exp(-tau), a subtraction that loses digits
+    where tau is small (the last digit of these five depended on the platform it ran on); the kernel has -expm1(-tau)."""
     made = makelib.make(makelib.prepare('fir_thick_dust')[0], tmp_path / 'out', models=None)
     name, library = made['libraries'][0]
     head, theirs = shipped(THICK + '.SED')
@@ -309,9 +314,14 @@ def test_the_dust_grey_and_thick_that_was_shipped(tmp_path):
         if n != 1:
             assert same.all(), (n, int((~same).sum()))
         else:
-            assert same[theirs[:, 1] > 0].all()  # every number the old library has is here again
-            lost = lost_in_the_old_library(theirs[:1000, 0], theirs[::1000, 2])  # exactly the cells where it overflowed, and nowhere else
-            assert np.array_equal(~same.reshape(1800, 1000), lost) and int(lost.sum()) == 3150 and (theirs[:, 1].reshape(1800, 1000)[lost] == 0).all()
+            differing = ~same.reshape(1800, 1000)
+            lost = lost_in_the_old_library(theirs[:1000, 0], theirs[::1000, 2])  # every cell where it overflowed differs, and the old library has 0 there
+            assert not (lost & ~differing).any() and int(lost.sum()) == 3150 and (theirs[:, 1].reshape(1800, 1000)[lost] == 0).all()
+            # every other number the old library has is here again, but five at the longest wavelengths, by one in the last digit:
+            # 1 - exp(-tau) there against -expm1(-tau) here
+            rest = differing & ~lost
+            assert 0 < int(rest.sum()) <= 10 and (np.tile(theirs[:1000, 0], (1800, 1))[rest] > 1e4).all()
+            assert np.allclose(mine[:, 1].reshape(1800, 1000)[rest], theirs[:, 1].reshape(1800, 1000)[rest], rtol=2e-6)
             assert mine[:, 1].reshape(1800, 1000)[lost].max() < 4.4e-284 and (theirs[:, 1].reshape(1800, 1000) == 0).sum() == 23580
 
 
