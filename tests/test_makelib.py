@@ -474,15 +474,17 @@ def test_the_command_line(radex, tmp_path, capsys, monkeypatch, core_build):
 
 # ---- the real RADEX
 
-def test_with_the_real_radex_the_demo_library_comes_back(tmp_path, core_build, capsys):
+def test_with_the_real_radex_the_demo_library_comes_back(tmp_path, core_build, capsys, third_party_data):
     """With the RADEX of this machine and the one of its build: what it gives for one input is what it gave when
     tests/baseline/radex was written, to the last digit. The library of the demo was made with another build, on another
     machine: every line above 1 mK comes back the same, to the last digit printed; the others RADEX calculates to
-    round-off, and differ in the last digits."""
-    executable = os.environ.get('MICHI2_RADEX')
-    if not executable:
-        pytest.skip('no RADEX to run: MICHI2_RADEX is its executable, MICHI2_RADEX_DATA the directory of its molecular data')
-    data = os.environ.get('MICHI2_RADEX_DATA') or os.path.join(os.path.dirname(executable), os.pardir, 'data')
+    round-off, and differ in the last digits. The RADEX is $MICHI2_RADEX, or the one `michi2 makelib setup` put in the
+    third-party data."""
+    try:
+        executable, data = _lvg.radex_to_run(makelib.load(RECIPES / 'co_ci_varying_abundance.yaml')[0])
+    except RecipeError:
+        pytest.skip('no RADEX to run: MICHI2_RADEX is its executable, MICHI2_RADEX_DATA the directory of its molecular data, '
+                    'or `michi2 makelib setup` puts both in the third-party data')
     # one run: the input is kept, and what RADEX wrote of it
     given = (OUTPUTS / 'co_t5_n2.inp').read_text().split('\n')
     job = _radex.Job('co.dat', (100, 1900), float(given[3]), [('o-H2', float(given[6])), ('p-H2', float(given[8]))], float(given[9]),

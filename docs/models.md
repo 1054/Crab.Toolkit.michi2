@@ -49,8 +49,9 @@ prints away, so it is not needed.
 
 **The molecular data** are the files of LAMDA (https://home.strw.leidenuniv.nl/~moldata/):
 `co.dat`, `catom.dat` for C I, and `hcn.dat`, `cs.dat`, `hco+.dat` for the
-other molecules. `--radex` is the executable and `--data-dir` the directory
-of these files (user guide, section 9).
+other molecules. The recipes find both in `radex/` of the third-party data
+(section 7); `--radex` is the executable and `--data-dir` the directory of
+these files, said otherwise (user guide, section 9).
 
 **Builds differ.** The old libraries were made with three builds of RADEX --
 one on a Mac with an x86_64 processor, one on a Linux machine, one on a Mac
@@ -83,7 +84,8 @@ $bc03/interpolate_ised out_constant_SFH.ised 200e6 > out_constant_SFH_wave_flux_
 ```
 
 for 100e6 up to 1e9 years: the wavelength in Å and λL_λ in L☉/Å at that age.
-These files are what the recipes read (`BC03/out_constant_SFH_wave_flux_at_*.txt`).
+These files are what the recipes read (`bc03/out_constant_SFH_wave_flux_at_*.txt`
+in the third-party data, section 7).
 The library over ten ages reads a table too,
 `out_constant_SFH_age_and_mass_tot.txt`: a row an age, with the age in years,
 the stellar mass, the SFR and the mass returned to the gas, gathered from
@@ -138,7 +140,7 @@ with michi2.
 The emission of the dust model of Draine & Li (2007, ApJ 657, 810): the
 original files are on the site of B. Draine,
 https://www.astro.princeton.edu/~draine/dust/irem.html (`DL07spec.tgz`:
-`U0.100/U0.100_0.100_MW3.1_00.txt`, and so on). The files updated in 2014
+`U0.10/U0.10_0.10_MW3.1_00.txt`, and so on). The files updated in 2014
 were taken as CIGALE v0.12.1 has them, `database_builder/dl2014` of
 https://gitlab.lam.fr/cigale/cigale (a directory a model,
 `U0.100_0.100_MW3.1_000/spec_1.0.dat`): B. Draine shared them with the
@@ -149,11 +151,24 @@ as they come: no building, nothing to run.
 
 Table 3 of Mullaney et al. (2011, MNRAS 414, 1082) gives the wavelength and
 the flux of the mean AGN, of the luminous ones and of the less luminous
-ones; the recipe reads it as text (`MullaneyAGNspec/Mullaney_AGN_table3.txt`).
+ones; the recipe reads it as text (`mullaney/Mullaney_AGN_table3.txt` in the
+third-party data, section 7).
 The three points at 0.1, 0.344 and 0.65 µm put before the table are in the
 recipe.
 
-## 7. The directory of the models
+## 7. The third-party data
 
-The recipes find the files by their names in one directory: the layout is
-the table in the user guide, section 10.
+The recipes find all of this by themselves in one directory, the
+*third-party data*, in a fixed layout (the table in the user guide, section
+10; RADEX in `radex/`): `data/third_party/` of a checkout -- none of it in
+the repository --, else `~/.michi2/third_party`, or what
+`$MICHI2_THIRD_PARTY` names.
+
+    michi2 makelib setup                  # from make.libs, the directory in which the libraries of v05 were made
+    michi2 makelib setup --download URL   # the archive of the data
+
+The archive is to go on GitHub Releases or Zenodo. Its link is not public:
+before it is, whether each item may be passed on is to be settled -- BC03
+and its models, the models of Siebenmorgen et al. and the table of Mullaney
+et al. above all --, and the table of where each comes from and under what
+terms is to be agreed.

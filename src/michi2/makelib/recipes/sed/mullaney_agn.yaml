@@ -4,7 +4,7 @@
 kind: sed.mullaney_agn
 name: lib.MullaneyAGN
 formats: [ascii, fits]
-table: MullaneyAGNspec/Mullaney_AGN_table3.txt
+table: mullaney/Mullaney_AGN_table3.txt
 prepend: {wavelength: [0.1, 0.344, 0.65], flux: [0.01, 0.1208, 0.4898]}
 types: [3, 2, 4]  # the column of the table for type 1, 2 and 3: HiLum, Mean, LoLum
 band: [1.0, 1000.0]

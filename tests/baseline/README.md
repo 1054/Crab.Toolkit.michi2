@@ -27,6 +27,16 @@ gives the same output. The other files do not depend on the platform.
 The SED libraries are unzipped from `data/lib_SED` (zip files in git), so the
 tests run on a fresh checkout.
 
+`makelib_digests.json` is of the libraries michi2 makes, not of v05: of
+every recipe of the package the number and the SHA-256 of the data rows of
+its library, and the SHA-256 of the RADEX that ran for the line ladders. It
+was written on 2026-12-12 with the package at 1ec7f80, by
+`make_makelib_digests.py` next to it (it needs the third-party data,
+`michi2 makelib setup`, or the models by `MICHI2_SED_MODELS` and RADEX by
+`MICHI2_RADEX`); `tests/test_makelib_digests.py` makes the libraries again
+and compares. The rows are what the recipes make; the header, which has the
+date, is not hashed.
+
 Regenerate, from the root of the repository (the michi2_v05 binary of your
 platform must be runnable):
 
@@ -43,5 +53,6 @@ The tests:
 | `test_demos.py` | the michi2_v05 binary | 10–33 s each |
 | `test_lvg_demo_pipeline.py::test_v05_visits_every_template_with_the_same_chi2` | the michi2_v05 binary | 51 s |
 | `test_sed_demo_pipeline.py::test_v05_gives_the_frozen_output` | the binary and a frozen output for the platform | 96 s |
+| `test_makelib_digests.py` | the third-party data, and for the line ladders the build of RADEX that made the digests | 95 s |
 
 `pytest -m "not slow"` runs the first three; `pytest` runs all of them.

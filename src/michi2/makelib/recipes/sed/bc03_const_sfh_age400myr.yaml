@@ -2,11 +2,11 @@
 # 400 Myr, on a grid of E(B-V) from 0 to 1: the library
 # lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age400Myr.EBV.SED of michi2 v05.
 # The spectrum is what BC03 printed (make.libs, BC03_output_files.zip); the models are looked for in the directory
-# --models names, or $MICHI2_SED_MODELS.
+# --models names, or $MICHI2_SED_MODELS, or where `michi2 makelib setup` put the third-party data.
 kind: sed.bc03
 name: lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age400Myr.EBV
 formats: [ascii, fits]
 metallicity: 0.0190
 spectra:
-  - {file: BC03/out_constant_SFH_wave_flux_at_400Myr.txt, age_myr: 400}
+  - {file: bc03/out_constant_SFH_wave_flux_at_400Myr.txt, age_myr: 400}
 ebv: {first: 0.0, last: 1.0, step: 0.1}

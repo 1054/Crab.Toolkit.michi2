@@ -5,9 +5,11 @@ ladders (large-velocity-gradient libraries) and gathers what RADEX printed
 into a library. `michi2 makelib sed RECIPE` reads what BC03, FSPS, Draine &
 Li or Mullaney et al. printed, as a recipe of SED templates says, and makes
 the library -- what the IDL and SuperMongo scripts of make.libs did. The
-recipes of the package are in `michi2/makelib/recipes/`. Every library says
-in its header how it was made: the program, the date, the recipe, and the
-files that were read by their SHA-256.
+recipes of the package are in `michi2/makelib/recipes/`. RADEX and what the
+models printed are the third-party data, which `michi2 makelib setup` puts
+where the recipes read them (`_third_party`). Every library says in its
+header how it was made: the program, the date, the recipe, and the files
+that were read by their SHA-256.
 """
 
 from pathlib import Path

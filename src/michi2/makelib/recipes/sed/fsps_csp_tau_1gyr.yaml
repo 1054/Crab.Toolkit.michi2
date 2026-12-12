@@ -7,6 +7,6 @@ name: lib.FSPS.CSP.tau.1Gyr.Padova.BaSeL.Z0.0190.EBV
 formats: [ascii, fits]
 metallicity: 0.0190
 spectra:
-  - FSPS/Z_EQ_1.0_Zsun_tau_EQ_1.0_fburst_EQ_0_tburst_EQ_99/CSP.out.spec
+  - fsps/csp/Z_EQ_1.0_Zsun_tau_EQ_1.0_fburst_EQ_0_tburst_EQ_99/CSP.out.spec
 ages: {every: 11, last: true}  # one age in 11 of the run, and the last one
 ebv: {first: 0.0, last: 1.0, step: 0.2}

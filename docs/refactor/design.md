@@ -375,6 +375,30 @@ src/michi2/
 - 库头的笔误三处，只改了文字、没有改数（你同意的，第 12.10 节第 5 条）：BC03 MultiAge 的头写 `*(1+z)`，拟合里是 `/(1+z)`；DL07 的头说 `lgLTIR` 的单位是 mJy·GHz，实际是 L☉/Mpc²；FSPS 的头把第 6 个参数写成 PAR4。此外各库头里的注释原来各写各的（`colomn`、`indepedent`、`non-independent`），现在统一。
 - SuperMongo 的几个事实（这台机器上量的，`~/Software/Supermongo/sm` 是 x86_64 的 `Supermo_mac_10.8.2`）：宏文件第一行是宏名，用 `printf 'macro read 文件 名字\n' | sm` 跑；`print` 一条语句只写一个向量、一种格式（`print +文件 '%.17e\n' {向量}`，多个 `{}` 或 `%` 的个数不对都是语法错），`dimen(a)` 不能写在 `print {}` 里；向量是双精度，字面量会差一 ulp；`a,b,c` 的序列有 ⌊(a−b)/|c|⌋+1 个点；`spline x1 y1 x2 y2` 是自然三次样条，两端之外按端点的切线延伸，与 scipy 的 `CubicSpline(bc_type='natural')` 一致到 8.6e-15。
 
+### 4.7 造库的统一入口（M5 的重新规划，2026-12-12）
+
+你定了方向（需求第 12.13、12.14 节）：`make.libs` 里所有 SuperMongo 和 IDL 脚本的功能都用 Python 重新实现，旧脚本留在 `make.libs` 里作参照、不进仓库；入口是 `michi2 makelib`，选种类、选参数范围（默认是旧脚本的全范围）、选输出文件名；依赖的包（CrabPdBI）拷进包里融合；第三方的程序和数据做成附加数据包，按链接分发。计划分七步，这里记设计；每一步做成之后在后面补"做成的"。
+
+**一个种类 = 一份声明。** 4.6 节的 SED 库是一族一个配方类，种类要到十几个，就改成每个种类一份声明（`_kinds/<种类>.py`）：参数（名字、含义、单位、默认、怎么解析）、预设（一份预设就是这个种类的一套取值，YAML，现有 15 个配方搬过来；不带参数时用的是默认预设——v05 发出去的那一版，从没发出去过的取最新的变体）、需要哪些第三方文件、一个 `build`。向导、`--set`、`--recipe` 的 YAML、库头的记录都从这份声明生成。`--set 参数=首,末,步长` 给区间，`=a,b,c` 给列表，按参数声明的类型来分；lvg 的网格轴可以写表达式（`log_T_kin=log10(5),log10(200),0.1`，逗号在括号里的不算分隔）。
+
+**代码的分布。** `_sed.py` 拆成 `_kernel.py`（calzetti、attenuate、integrated、dl07_flux、lumdist，以后加黑体与灰体和单位换算）、`_readers.py`（读 BC03、FSPS、Draine & Li，以后加 agnsed、Mullaney、HFLS-3）、`_assemble.py`（Parameter、assemble、库头的记录）和 `_kinds/`；`_lvg.py`、`_radex.py`、`_expression.py` 不动大处（`_radex.py` 加一个几何选项，LVG 或均匀球）。CrabPdBI 整个拷进包里成为 `michi2.pdbi`。
+
+**附加数据。** `data/third_party/` 不进仓库（`.gitignore` 挡住，只跟踪一份 README），打包 wheel 时不带。`michi2 makelib setup` 把每个种类要的东西放进去：`--from` 从本机的 `make.libs` 拷（只拷要的，不拷运行留下的，`make.libs` 不动），`--download` 按链接下载、校验、解包。里面的布局是固定的：`radex/`（各平台的可执行文件、源码、分子数据）、`bc03/`、`fsps/`（`csp/`、`ssp/`）、`dl07/`、`dl14/`、`mullaney/`、`siebenmorgen/`、`hfls3/`。种类默认到这里找文件；`--models`、`$MICHI2_SED_MODELS`、`--radex` 等现有写法照旧可用。附加数据包分几块打包、挂链接；链接公开之前先把每一项的出处和使用条款列给你过目。
+
+**验证。** 每一步的门槛在需求第 12.14 节；回归的基准是第 1 步动手之前（代码还在 `1ec7f80`）给 15 个配方做的库的数据行拍下的摘要，以后每一步都要对得上。
+
+**第 1 步做成的（2026-12-12）。** `src/michi2/makelib/_third_party.py`：
+
+- `Entry`：make.libs 里的一个来源，到数据目录里的一个去处。一个文件照拷；一个目录树拷里面的文件（`only` 按名字留，`skip` 不进的子目录，点开头的和 `.pyc` 不拷）；一个压缩包（.zip、.tgz、.tar.gz、.tar）取里面的文件（可按名字留），按包里的名字放到去处下面。
+- `Group`：一组数据——名字、给哪些种类用、条目、探针文件（全在才算"在"）。`GROUPS` 是八组（`radex`、`bc03`、`fsps`、`dl07`、`dl14`、`mullaney`、`siebenmorgen`、`hfls3`），`PROGRAMS` 是两组程序（`bc03_program` → `bc03/program/`，`fsps_program` → `fsps/program/`，FSPS 不在 make.libs 里，在 `--fsps DIR`）。只拷第三方自己带来的说明文件，不拷你的笔记，数据包里就不会带出笔记。
+- `third_party_root()`：`$MICHI2_THIRD_PARTY`，不然检出里的 `data/third_party/`，不然 `~/.michi2/third_party`（后两个要在才取）；`root_to_fill()` 是 `setup` 写的地方（后两个不要求已在，会建）。`radex_executable()` 按 `platform.system()` 和 `platform.machine()` 挑 `radex/bin/radex`（macOS arm64；没有就用 `bin_mac/radex_LVG`）、`radex/bin_mac/radex_LVG`（macOS x86_64）、`radex/bin_linux/radex_LVG`（Linux x86_64）。
+- `status()`：每组在不在、文件数、字节数。`copy_from()`：在的那组不动（除非 `--force`），make.libs 里没有的条目说一句。`download()`：下载到系统临时目录，`--sha256` 说了就先校验，压缩包里的顶层名字必须是布局里的（或 `README.md`），然后解包。
+- 安全：压缩包里绝对路径、带 `..`、带盘符的名字，链接、设备，一律拒绝，什么都不写；每个文件先写成 `<名字>.setup-partial`，写完才改名，中断不会留下半个像整的文件。zip 里的 Unix 类型位可能是 DOS 属性（make.libs 里的 zip 就是这样），只看类型位非零且不是普通文件的情况。
+
+查找顺序的改动：`_sed.make` 的模型目录是 `--models` > 配方的 `models:` > `$MICHI2_SED_MODELS` > 数据目录；`_lvg.radex_to_run()`（从 `make` 里拿出来的）是 `--radex` > 配方 > `$MICHI2_RADEX` > 数据目录里本机平台的 RADEX，分子数据是 `--data-dir` > 配方 > `$MICHI2_RADEX_DATA` > RADEX 旁边的 `../data` > 数据目录的 `radex/data`，都没有就报错。13 个 SED 配方里写的路径改成固定布局的名字（`bc03/…`、`fsps/csp/…`、`fsps/ssp/…`、`dl07`、`dl14`、`mullaney/…`）。
+
+测试里，`tests/conftest.py` 的 `no_third_party_data`（自动生效）把 `third_party_root` 换成"没有"，并去掉 `$MICHI2_THIRD_PARTY`，所以测试不受这台机器上有没有数据的影响；要读真数据的测试申请 `third_party_data`。摘要基线在 `tests/baseline/makelib_digests.json`（`make_makelib_digests.py` 写；LVG 的摘要按 RADEX 可执行文件的 SHA-256 记，换了一个编译就跳过那一段）。向导、`<种类> --set` 和种类的声明是第 2 步。
+
 ## 5. Web 前端（设计 6）
 
 **【决定】用 Streamlit，v1.0 只做本机单用户。** 你这台机器的环境里已经装着 Streamlit 1.59。
@@ -520,7 +544,7 @@ M5 第三步留下的测试（2026-12-12；`tests/test_repository_layout.py` 1 �
 | `bin/bin_mac`、`bin/bin_linux_*` 里的预编译二进制 | 从源码构建 |
 | `data/lib_SED`、`data/lib_LVG` 的压缩包 | 数据发布，`michi2 data fetch` 下载 |
 | `batch/run_michi2*` | `examples/` 加一个 Slurm 的示例 |
-| `make.libs`（SuperMongo、IDL） | `src/michi2/makelib/`（Python；旧脚本留在 `make.libs` 里作参照、不进仓库，功能要全部用 Python 重新实现——计划待你确认） |
+| `make.libs`（SuperMongo、IDL） | `src/michi2/makelib/`（Python；旧脚本留在 `make.libs` 里作参照、不进仓库，功能要全部用 Python 重新实现——计划你已确认，见需求第 12.14 节和 4.7 节） |
 | `demo/` | `examples/` 和 `tests/fixtures/` |
 | 以上旧文件本身 | 过渡期间原地可用，M7 移入 `legacy/` |
 
@@ -573,7 +597,7 @@ M5 第三步留下的测试（2026-12-12；`tests/test_repository_layout.py` 1 �
 
 **M4 Python 包与命令行。** 新的包、配置、两个适配层、后处理、物理量（依据附录里的清单）、绘图、逐像素批量的第一版、用户指南；过渡期的旧脚本兼容。已完成（2026-12-11），等你确认。
 
-**M5 造库并入。** RADEX 的 Python 驱动；首批配方；SED 库组装的 Python 化。第一步（LVG，2026-12-12）：驱动、配方的表达式、CO 和 C I 的两个配方、库头的记录、`michi2 makelib`（4.6 节）。第二步（SED，2026-12-12）：读 BC03、FSPS、Draine & Li、Mullaney 的输出，Calzetti 的消光，六类配方，13 个包里的配方，`michi2 makelib sed`，与发出去的 15 个库对照（4.6 节）；已由你确认，积分的步长保持旧库的取值（需求第 12.11 节）。第三步（2026-12-12）：`docs/models.md` 写了第三方模型和 RADEX 从哪取、怎么编，一级目录按建成的样子记在需求第 8 节（4.2 节）。同一天我曾把 `make.libs` 里的旧脚本拷进顶层的 `makelib/`，你定了不这样办（要重新用 Python 实现全部功能），已撤回；makelib 的重新规划见需求第 12.13 节。
+**M5 造库并入。** RADEX 的 Python 驱动；首批配方；SED 库组装的 Python 化。第一步（LVG，2026-12-12）：驱动、配方的表达式、CO 和 C I 的两个配方、库头的记录、`michi2 makelib`（4.6 节）。第二步（SED，2026-12-12）：读 BC03、FSPS、Draine & Li、Mullaney 的输出，Calzetti 的消光，六类配方，13 个包里的配方，`michi2 makelib sed`，与发出去的 15 个库对照（4.6 节）；已由你确认，积分的步长保持旧库的取值（需求第 12.11 节）。第三步（2026-12-12）：`docs/models.md` 写了第三方模型和 RADEX 从哪取、怎么编，一级目录按建成的样子记在需求第 8 节（4.2 节）。同一天我曾把 `make.libs` 里的旧脚本拷进顶层的 `makelib/`，你定了不这样办（要重新用 Python 实现全部功能），已撤回；makelib 的重新开发计划你已确认（需求第 12.14 节），设计见 4.7 节：统一入口、附加数据、CrabPdBI 融合，再把剩下的种类一个个做出来。
 
 **M6 Web 前端。** 三个页面。
 

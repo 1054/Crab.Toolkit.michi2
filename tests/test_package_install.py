@@ -7,9 +7,11 @@ import os
 import subprocess
 import sys
 import venv
+import zipfile
 from pathlib import Path
 
 import legacy_commands as L
+from test_makelib_sed import write_mullaney
 
 REPO = L.REPO
 
@@ -45,6 +47,26 @@ def test_the_wheel_installs_and_the_command_runs_outside_the_checkout(tmp_path):
     made = run([michi2, 'makelib', 'sed', 'radio_powerlaw_single', '--out', 'made', '--formats', 'fits'], tmp_path)
     assert 'Wrote made/lib.RadioPowerlaw.Single.fits' in made and (tmp_path / 'made' / 'lib.RadioPowerlaw.Single.fits').is_file()
     assert 'Usage:' in run([michi2, 'core'], tmp_path)
+
+    # the third-party data are not in the wheel: `setup` puts them where the recipes read them, by $MICHI2_THIRD_PARTY here
+    with zipfile.ZipFile(wheel) as archive:
+        assert not [name for name in archive.namelist() if name.startswith('data/')]
+    table = tmp_path / 'table'
+    write_mullaney(table)
+    little = tmp_path / 'make.libs/make_lib_SED/01_SED_Models/MullaneyAGNspec'
+    little.mkdir(parents=True)
+    (little / 'Mullaney_AGN_table3.txt').write_bytes((table / 'mullaney/Mullaney_AGN_table3.txt').read_bytes())
+    environment = dict(os.environ, MICHI2_THIRD_PARTY=str(tmp_path / 'data'))
+
+    def said(command):  # what the command prints, with the exit code
+        done = subprocess.run([str(part) for part in command], cwd=str(tmp_path), env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return done.returncode, done.stdout
+
+    code, printed = said([michi2, 'makelib', 'setup', '--from', tmp_path / 'make.libs'])
+    assert code == 1 and '\nmullaney         mullaney_agn       yes' in printed and 'Not there: radex, bc03, fsps, dl07, dl14, siebenmorgen, hfls3.' in printed
+    assert (tmp_path / 'data' / 'mullaney' / 'Mullaney_AGN_table3.txt').is_file() and sorted(path.name for path in (tmp_path / 'data').iterdir()) == ['mullaney']
+    code, printed = said([michi2, 'makelib', 'sed', 'mullaney_agn', '--out', 'made', '--formats', 'ascii'])  # read there, nothing said
+    assert code == 0 and 'Wrote made/lib.MullaneyAGN.SED' in printed
 
     # a fit, with the core the package carries
     work = tmp_path / 'lvg'

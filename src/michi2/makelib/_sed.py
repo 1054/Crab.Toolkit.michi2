@@ -369,10 +369,13 @@ class _Recipe:
         path = Path(relative)
         if not path.is_absolute():
             if self.root is None:  # no directory of the models was given: a recipe that reads nothing never comes here
-                raise RecipeError('there is no directory of the models: say --models DIR, set MICHI2_SED_MODELS, or put `models:` in the recipe')
+                raise RecipeError('there is no directory of the models: say --models DIR, set MICHI2_SED_MODELS, put `models:` in the recipe, '
+                                  'or run `michi2 makelib setup`')
             path = self.root / path
         if not path.is_file():
-            raise RecipeError('%s: there is no file %s' % (what, path))
+            from ._third_party import third_party_root
+            hint = ' (`michi2 makelib setup` puts the third-party data there)' if self.root == third_party_root() else ''
+            raise RecipeError('%s: there is no file %s%s' % (what, path, hint))
         self.read.append((relative, path))
         return path
 
@@ -814,16 +817,18 @@ def recipes():
 
 def make(recipe, directory, log=lambda text: None, models=None):
     """Make the libraries of the recipe in `directory`. The models are read in `models`, or where the recipe says
-    (`models:`), or in $MICHI2_SED_MODELS; a file of the models, when relative, is relative to that directory, and that
-    directory itself, when relative, to where it is given: the recipe, or the directory one is in. A recipe that reads
-    nothing needs none. Returns what was made: the files, and the libraries with their names."""
+    (`models:`), or in $MICHI2_SED_MODELS, or where `michi2 makelib setup` put the third-party data (`_third_party`);
+    a file of the models, when relative, is relative to that directory, and that directory itself, when relative, to
+    where it is given: the recipe, or the directory one is in. A recipe that reads nothing needs none. Returns what
+    was made: the files, and the libraries with their names."""
     directory = Path(directory)
     if models is not None:
         said, here = models, Path.cwd()
     elif recipe.models is not None:
         said, here = recipe.models, Path(os.path.expanduser(str(recipe.base)))
     else:
-        said, here = os.environ.get('MICHI2_SED_MODELS'), Path.cwd()
+        from ._third_party import third_party_root
+        said, here = os.environ.get('MICHI2_SED_MODELS') or third_party_root(), Path.cwd()
     recipe.root = None
     if said is not None:
         said = Path(os.path.expanduser(str(said)))

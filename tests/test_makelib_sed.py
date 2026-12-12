@@ -163,11 +163,11 @@ def write_dl07(root, layout, umin, code, high):
 
 
 def write_mullaney(root):
-    (root / 'MullaneyAGNspec').mkdir(parents=True)
+    (root / 'mullaney').mkdir(parents=True)
     lines = ['#Table 3 of Mullaney et al. (2011)', '#Wavelength(um), Mean, HiLum, LoLum, SB1']
     for i in range(60):  # 6 um to 1400 um
         lines.append('%10.2E %10.2E %10.2E %10.2E %10.2E' % (6.0 * 1.1 ** i, 1.0 * 1.1 ** (-0.5 * i), 1.2 * 1.1 ** (-0.5 * i), 0.8 * 1.1 ** (-0.5 * i), 1.0))
-    (root / 'MullaneyAGNspec' / 'Mullaney_AGN_table3.txt').write_text('\n'.join(lines) + '\n')
+    (root / 'mullaney' / 'Mullaney_AGN_table3.txt').write_text('\n'.join(lines) + '\n')
 
 
 def write_fsps(root, *taus):
@@ -328,7 +328,7 @@ def test_two_libraries_of_draine_and_li(tmp_path, layout, counts, names):
 
 def test_a_library_of_mullaney_agn(tmp_path):
     write_mullaney(tmp_path)
-    recipe = recipe_of('mullaney_agn', tmp_path, table='MullaneyAGNspec/Mullaney_AGN_table3.txt')
+    recipe = recipe_of('mullaney_agn', tmp_path, table='mullaney/Mullaney_AGN_table3.txt')
     library = makelib.make(recipe, tmp_path / 'out', models=tmp_path)['libraries'][0][1]
     assert (library.ntpl, library.nchan, library.npar_values, library.par_name) == (3, 63, [3, 1], ['AGN_TYPE', 'Lbol'])
     np.testing.assert_allclose(library.x[:4], [10 ** 0.1, 10 ** 0.344, 10 ** 0.65, 6.0], rtol=1e-6)  # as the ASCII format prints a wavelength
@@ -342,7 +342,7 @@ def test_a_library_of_mullaney_agn(tmp_path):
     assert kind_of(Component('a', 1, Path('a.SED'), peek_library(tmp_path / 'out' / 'test.SED'))) == 'agn'
     assert any('normalized to Lbol (1-1000um) column value' in line for line in library.header_lines)
     with pytest.raises(RecipeError, match='table: 5 columns, where column 9 is wanted'):
-        makelib.make(recipe_of('mullaney_agn', tmp_path, table='MullaneyAGNspec/Mullaney_AGN_table3.txt', types=[9]), tmp_path / 'no', models=tmp_path)
+        makelib.make(recipe_of('mullaney_agn', tmp_path, table='mullaney/Mullaney_AGN_table3.txt', types=[9]), tmp_path / 'no', models=tmp_path)
 
 
 def test_a_library_of_radio_power_laws(tmp_path):
@@ -553,14 +553,23 @@ SHIPPED_RECIPES = [
 
 
 def models_or_skip():
-    if not MODELS or not Path(MODELS).is_dir():
-        pytest.skip('no models to read: MICHI2_SED_MODELS is the directory of the models (the user guide, making a library of SEDs)')
-    return Path(MODELS)
+    """The directory of the models: $MICHI2_SED_MODELS, or the third-party data of the machine (`michi2 makelib setup`);
+    the test is skipped when there are none."""
+    from michi2.makelib import _third_party
+    if MODELS:
+        if not Path(MODELS).is_dir():
+            pytest.skip('no models to read at %s: MICHI2_SED_MODELS names a directory that is not there' % MODELS)
+        return Path(MODELS)
+    root = _third_party.third_party_root()
+    if root is None or not (root / 'bc03').is_dir():
+        pytest.skip('no models to read: MICHI2_SED_MODELS is the directory of the models, or `michi2 makelib setup` puts them '
+                    'where the recipes read them (the user guide, making a library of SEDs)')
+    return root
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize('recipe, zipped, single', SHIPPED_RECIPES)
-def test_the_libraries_that_were_shipped_come_back(tmp_path, recipe, zipped, single):
+def test_the_libraries_that_were_shipped_come_back(tmp_path, third_party_data, recipe, zipped, single):
     models = models_or_skip()
     made = makelib.make(makelib.load(RECIPES / (recipe + '.yaml'))[0], tmp_path / 'out', models=models)
     with zipfile.ZipFile(SHIPPED / (zipped + '.zip')) as archive:
@@ -626,7 +635,7 @@ def test_the_libraries_that_were_shipped_come_back(tmp_path, recipe, zipped, sin
 
 
 @pytest.mark.slow
-def test_the_library_of_fsps_with_every_tau(tmp_path):
+def test_the_library_of_fsps_with_every_tau(tmp_path, third_party_data):
     models = models_or_skip()
     library = makelib.make(makelib.load(RECIPES / 'fsps_csp_tau_varying.yaml')[0], tmp_path / 'out', models=models)['libraries'][0][1]
     assert (library.ntpl, library.nchan, library.npar_values) == (1800, 1963, [1, 20, 15, 1, 1, 1, 6])

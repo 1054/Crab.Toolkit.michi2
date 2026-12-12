@@ -494,10 +494,34 @@ def _run_log(recipe, jobs, of, runs):
     return lines
 
 
+def radex_to_run(recipe, radex=None, data_dir=None):
+    """The RADEX to run and the directory of its molecular data: what is given, or what the recipe says (`radex:`,
+    `data_dir:`, relative to the recipe), or what the environment says ($MICHI2_RADEX, $MICHI2_RADEX_DATA), or -- for
+    RADEX -- the third-party data of the machine (`michi2 makelib setup`, `_third_party.radex_executable`). The files
+    of molecular data, when none is said, are ../data next to RADEX, or those of the third-party data."""
+    executable = radex or recipe.radex or os.environ.get('MICHI2_RADEX')
+    from ._third_party import radex_data, radex_executable
+    executable = executable or radex_executable()
+    if not executable:
+        raise RecipeError('there is no RADEX to run: say --radex PATH, set MICHI2_RADEX, put `radex:` in the recipe, or run `michi2 makelib setup`')
+    if not os.path.isabs(executable) and os.path.exists(recipe.base / executable):
+        executable = str(recipe.base / executable)  # a path of the recipe is relative to the recipe
+    data = data_dir or recipe.data_dir or os.environ.get('MICHI2_RADEX_DATA')
+    if data and not os.path.isabs(data) and os.path.exists(recipe.base / data):
+        data = str(recipe.base / data)
+    if not data:
+        data = os.path.join(os.path.dirname(str(executable)), os.pardir, 'data')
+        if not os.path.isdir(data):
+            data = radex_data()
+    if not data:
+        raise RecipeError('there are no files of molecular data for RADEX: say --data-dir PATH, set MICHI2_RADEX_DATA, or run `michi2 makelib setup`')
+    return executable, os.path.normpath(data)
+
+
 def make(recipe, directory, log=lambda text: None, radex=None, data_dir=None, processes=None):
-    """Make the library of the recipe in `directory`. RADEX is `radex`, or what the recipe says, or $MICHI2_RADEX; its
-    molecular data are in `data_dir`, or where the recipe says, or $MICHI2_RADEX_DATA, or ../data next to RADEX. Returns
-    what was made: the files, the library, the numbers of the runs.
+    """Make the library of the recipe in `directory`. RADEX is `radex`, or what the recipe says, or $MICHI2_RADEX, or
+    the RADEX of the third-party data (`radex_to_run`); its molecular data are in `data_dir`, or where the recipe says,
+    or $MICHI2_RADEX_DATA, or ../data next to RADEX. Returns what was made: the files, the library, the numbers of the runs.
 
     A run that fails is run again (run.attempts, 2 by default). When runs fail after that and the recipe says
     `on_failure: stop` (the default), no library is written; `nan` writes it with NaN where a run failed. RADEX
@@ -515,16 +539,7 @@ def make(recipe, directory, log=lambda text: None, radex=None, data_dir=None, pr
     on_failure, on_nonconvergence = recipe.run.get('on_failure', 'stop'), recipe.run.get('on_nonconvergence', 'keep')
     if on_failure not in ('stop', 'nan') or on_nonconvergence not in ('keep', 'stop'):
         raise RecipeError('run.on_failure is stop or nan, and run.on_nonconvergence is keep or stop, not %r and %r' % (on_failure, on_nonconvergence))
-    executable = radex or recipe.radex or os.environ.get('MICHI2_RADEX')
-    if not executable:
-        raise RecipeError('there is no RADEX to run: say --radex PATH, set MICHI2_RADEX, or put `radex:` in the recipe')
-    if executable and not os.path.isabs(executable) and os.path.exists(recipe.base / executable):
-        executable = str(recipe.base / executable)  # a path of the recipe is relative to the recipe
-    data = data_dir or recipe.data_dir or os.environ.get('MICHI2_RADEX_DATA')
-    if data and not os.path.isabs(data) and os.path.exists(recipe.base / data):
-        data = str(recipe.base / data)
-    if not data and executable:
-        data = os.path.join(os.path.dirname(str(executable)), os.pardir, 'data')
+    executable, data = radex_to_run(recipe, radex, data_dir)
 
     started = time.time()
     points = _points(recipe)

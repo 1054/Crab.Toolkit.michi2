@@ -9,6 +9,7 @@
     michi2 lib info FILE ...                   what a library is
     michi2 lib check|convert ...               the library tools of the core
     michi2 makelib list                        the recipes of the package, and one's own
+    michi2 makelib setup                       the third-party data the libraries are made of, put where they read it
     michi2 makelib lvg RECIPE [options]        a library of line ladders: RADEX over the grid of a recipe
     michi2 makelib sed RECIPE [options]        a library of SED templates: what BC03, FSPS, DL07 or Mullaney printed
     michi2 core ARGS ...                       the core itself
@@ -100,7 +101,7 @@ def _parser():
         tool.add_argument('rest', nargs=argparse.REMAINDER, metavar='...')
         tool.set_defaults(function=_lib_core, verb=verb)
 
-    makelib = commands.add_parser('makelib', help='make the libraries: from a recipe (YAML) and the models it names')
+    makelib = commands.add_parser('makelib', help='make the libraries: from a recipe (YAML) and the models it names; `setup` brings the models')
     inner = makelib.add_subparsers(dest='what', metavar='<what>', required=True)
     listing = inner.add_parser('list', help="the recipes of the package, and one's own in a directory")
     listing.add_argument('directory', nargs='?', default='.', metavar='DIR', help='where to look for recipes besides those of the package (default: here)')
@@ -109,8 +110,8 @@ def _parser():
     lvg.add_argument('recipe', metavar='RECIPE', help='the YAML file, or the name of a recipe of the package (michi2 makelib list)')
     lvg.add_argument('--out', metavar='DIR', help='where the library goes (default: %(default)s)')
     lvg.add_argument('--processes', type=int, metavar='N', help='how many runs of RADEX at a time (default: what the recipe says)')
-    lvg.add_argument('--radex', metavar='PATH', help='the RADEX executable (default: what the recipe says, else $MICHI2_RADEX)')
-    lvg.add_argument('--data-dir', metavar='PATH', help='the files of molecular data (default: what the recipe says, else $MICHI2_RADEX_DATA, else ../data next to RADEX)')
+    lvg.add_argument('--radex', metavar='PATH', help='the RADEX executable (default: what the recipe says, else $MICHI2_RADEX, else the RADEX of the third-party data)')
+    lvg.add_argument('--data-dir', metavar='PATH', help='the files of molecular data (default: what the recipe says, else $MICHI2_RADEX_DATA, else ../data next to RADEX, else the third-party data)')
     lvg.add_argument('--formats', metavar='LIST', help='comma-separated, in the place of what the recipe says: ascii, fits, fits.gz, hdf5')
     lvg.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='any key of the recipe, as many times as needed: --set redshift=0.05')
     lvg.add_argument('--keep', action='store_true', help='keep the directory RADEX ran in')
@@ -118,10 +119,21 @@ def _parser():
     sed = inner.add_parser('sed', help='a library of SED templates: what the models printed, read as a recipe says')
     sed.add_argument('recipe', metavar='RECIPE', help='the YAML file, or the name of a recipe of the package (michi2 makelib list)')
     sed.add_argument('--out', metavar='DIR', help='where the library goes (default: %(default)s)')
-    sed.add_argument('--models', metavar='DIR', help='the directory of the models the recipe reads (default: what the recipe says, else $MICHI2_SED_MODELS)')
+    sed.add_argument('--models', metavar='DIR', help='the directory of the models the recipe reads (default: what the recipe says, else $MICHI2_SED_MODELS, else the third-party data)')
     sed.add_argument('--formats', metavar='LIST', help='comma-separated, in the place of what the recipe says: ascii, fits, fits.gz, hdf5')
     sed.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='any key of the recipe, as many times as needed: --set ebv.last=2.0')
     sed.set_defaults(function=_makelib_sed, out='makelib_output')
+    from .makelib._third_party import DEFAULT_SOURCE, DEFAULT_FSPS, NAMES
+    setup = inner.add_parser('setup', help='put the third-party data (RADEX, what BC03 and FSPS printed, ...) where the libraries read it')
+    setup.add_argument('--from', dest='source', metavar='DIR', help='make.libs: only what the libraries read is copied of it, and it is not changed (default: %s)' % DEFAULT_SOURCE)
+    setup.add_argument('--download', metavar='URL', help='instead of --from: the archive of the data at this link, unpacked after --sha256 is checked')
+    setup.add_argument('--sha256', metavar='HEX', help='what the archive downloaded must hash to')
+    setup.add_argument('--only', type=_names, metavar='LIST', help='comma-separated: only these data (%s); all by default' % ', '.join(NAMES))
+    setup.add_argument('--with-programs', action='store_true', help='also the codes that made the models (BC03, FSPS), to run them again: not needed to make a library')
+    setup.add_argument('--fsps', metavar='DIR', help='where FSPS is, for --with-programs (default: %s)' % DEFAULT_FSPS)
+    setup.add_argument('--into', metavar='DIR', help='where the data go (default: data/third_party of the checkout, else ~/.michi2/third_party; $MICHI2_THIRD_PARTY for both)')
+    setup.add_argument('--force', action='store_true', help='write over the data that is there')
+    setup.set_defaults(function=_makelib_setup)
 
     core = commands.add_parser('core', help='michi2-core itself (its help: michi2 core help)')
     core.add_argument('rest', nargs=argparse.REMAINDER, metavar='...')
@@ -318,6 +330,15 @@ def _recipe_of_package(args, kind):
     return _formats_of(args)
 
 
+def _names(text):
+    """The comma-separated list --only gives: the names of the data."""
+    from .makelib._third_party import NAMES
+    found = [name.strip() for name in text.split(',')]
+    if not all(found) or any(name not in NAMES for name in found):
+        raise argparse.ArgumentTypeError('comma-separated, among %s; not %s' % (', '.join(NAMES), text))
+    return found
+
+
 def _formats_of(args):
     """The formats the command line asks for, or None: what the recipe says stands."""
     from .config import ConfigError
@@ -342,6 +363,29 @@ def _makelib_sed(args, log):
         log('Wrote %s' % file)
     log('Done: %s' % ', '.join(str(file) for file in made['files'][:2]))
     return 0
+
+
+def _makelib_setup(args, log):
+    from .makelib import _third_party as data
+    if args.sha256 and not args.download:
+        raise ValueError('--sha256 says what the archive of --download must hash to: give --download too')
+    if args.download:
+        data.download(args.download, root=args.into, sha256_of=args.sha256, log=log)
+    else:
+        data.copy_from(args.source or data.DEFAULT_SOURCE, root=args.into, only=args.only, force=args.force, programs=args.with_programs, fsps=args.fsps, log=log)
+    root = data.root_to_fill(args.into)
+    log('The third-party data, in %s:' % root)
+    log('%-16s %-18s %-5s %7s %9s  %s' % ('data', 'for the kinds', 'there', 'files', 'size', 'what it is'))
+    missing = []
+    for group, there, files, size in data.status(root):
+        log('%-16s %-18s %-5s %7d %9s  %s%s' % (group.name, group.kinds, 'yes' if there else 'no', files, data.size_text(size), group.text,
+                                               ' -- not needed to make a library' if group in data.PROGRAMS else ''))
+        if not there and group in data.GROUPS:
+            missing.append(group.name)
+    if missing:
+        log('Not there: %s. `michi2 makelib setup --from DIR` takes them from make.libs where it is; `michi2 makelib setup --download URL` unpacks '
+            'the archive of the data (docs/models.md).' % ', '.join(missing))
+    return 1 if missing else 0
 
 
 def _makelib_lvg(args, log):

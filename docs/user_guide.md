@@ -488,6 +488,7 @@ SuperMongo recipes of `make.libs` in Python:
 
 ```bash
 michi2 makelib list                              # the recipes of the package, and the *.yaml around
+michi2 makelib lvg co_ci_varying_abundance             # RADEX of the third-party data (section 10: `michi2 makelib setup`)
 michi2 makelib lvg co_ci_varying_abundance --radex /path/to/radex --data-dir /path/to/data
 michi2 makelib lvg my_recipe.yaml --out DIR --processes 8 --set redshift=0.05 --formats ascii,fits
 ```
@@ -498,12 +499,15 @@ from the page of its author, https://personal.sron.nl/~vdtak/radex/ . It
 builds with `gfortran -O2` by its Makefile, with nothing else, and
 `method = 2` in `radex.inc` is the geometry the recipes here are for (an
 expanding sphere: the LVG approximation). The files of molecular data are
-those of LAMDA (https://home.strw.leidenuniv.nl/~moldata/).
-`--radex` is the executable, or `$MICHI2_RADEX`; `--data-dir` the directory
-of the files of molecular data, or `$MICHI2_RADEX_DATA`, else `../data` next
-to the executable. The library of the demo takes 6273 runs of RADEX, 11 s
-with twelve at a time on a laptop. Where RADEX and its data come from and
-how it is built is in [models.md](models.md).
+those of LAMDA (https://home.strw.leidenuniv.nl/~moldata/). Where RADEX and
+its data come from and how it is built is in [models.md](models.md).
+
+`michi2 makelib setup` (section 10) puts both in the third-party data of
+the checkout, in `radex/`, and a recipe finds them there by itself. Said
+otherwise, `--radex` is the executable, or `$MICHI2_RADEX`; `--data-dir` the
+directory of the files of molecular data, or `$MICHI2_RADEX_DATA`, else
+`../data` next to the executable. The library of the demo takes 6273 runs of
+RADEX, 11 s with twelve at a time on a laptop.
 
 What is written, into `--out` (`makelib_output` unless said):
 
@@ -596,8 +600,9 @@ this was written on; `co_ci` has 32 among its 5520.
 
 ### Against the libraries that exist
 
-`python -m pytest tests/test_makelib.py`, with `MICHI2_RADEX` set, makes the
-library of the demo and compares it with the one in `demo/`: every line above
+`python -m pytest tests/test_makelib.py`, with `MICHI2_RADEX` set or the
+third-party data in place, makes the library of the demo and compares it
+with the one in `demo/`: every line above
 1 mK is the same to the last digit printed. The lines below are what RADEX
 calculates to round-off (T_RJ under a microkelvin), and the library of the
 demo was made with another build of RADEX: there a quarter of them differ in
@@ -630,6 +635,8 @@ back (the last subsection but one).
 | `radio_powerlaw`, `radio_powerlaw_single` | power laws of the radio continuum, the slope on a grid or one |
 
 ```bash
+michi2 makelib setup                             # once: the third-party data, where the recipes read them
+michi2 makelib sed dl07_up2010_duocom
 michi2 makelib sed dl07_up2010_duocom --models /path/to/the/models
 michi2 makelib sed my_recipe.yaml --out DIR --formats ascii,fits,hdf5 --set ebv.last=2.0
 ```
@@ -638,23 +645,43 @@ michi2 makelib sed my_recipe.yaml --out DIR --formats ascii,fits,hdf5 --set ebv.
 distributed -- BC03 (Bruzual & Charlot 2003; Charlot & Bruzual 2016) and FSPS
 (Conroy, Gunn & White 2009; Conroy & Gunn 2010) have to be run once and their
 output kept, the files of Draine & Li (2007) and table 3 of Mullaney et al.
-(2011) are downloaded --, and they are put in one directory as the recipes name
-them:
+(2011) are downloaded --, and they are in the *third-party data*: one
+directory in a fixed layout, by which the recipes find their files by
+themselves. `michi2 makelib setup` fills it:
 
-| in the directory of the models | what is in it | in `make.libs` it is |
+```bash
+michi2 makelib setup                    # from make.libs, where it is on the machine
+michi2 makelib setup --from DIR         # make.libs is elsewhere
+michi2 makelib setup --download URL     # the archive of the data, by its link (models.md)
+```
+
+The directory is `data/third_party/` of a checkout -- not in the repository,
+not in the wheel --, else `~/.michi2/third_party`, or what
+`$MICHI2_THIRD_PARTY` names. Of make.libs, `setup` copies what the libraries
+read and nothing of what the runs left, and does not change make.libs; it
+prints a table of what is there. Run again, it copies nothing of what is
+there (`--force` writes over it); `--only radex,dl07` takes some of the data;
+`--with-programs` adds BC03 and FSPS themselves, to run them again.
+
+| in the third-party data | what is in it | in `make.libs` it is |
 |---|---|---|
-| `BC03/` | a spectrum of constant star formation at each age (`out_constant_SFH_wave_flux_at_*.txt`) and the table of the ages and masses | `BC03_output_files.zip` in `02_Make_Lib_SED/BC03_Constant_SFH_at_multiple_ages/`, unpacked |
-| `FSPS/` | the runs of FSPS with composite populations, a directory a run, with `CSP*.out.spec` in it | `01_SED_Models/FSPS/fsps_csp/` |
-| `FSPS_SSP/` | the runs with simple stellar populations (`SSP_*.out.spec`) | `SSP_Padova_BaSeL_Chabrier_allZ.tar.gz` in `01_SED_Models/FSPS/fsps_ssp/`, unpacked |
-| `DL07_2014/` | the files of Draine & Li updated in 2014: `U0.100_0.100_MW3.1_000/spec_1.0.dat`, … | `01_SED_Models/DL07_2014_updates/dl2014/` |
-| `DL07_2007/` | their original files: `U0.100/U0.100_0.100_MW3.1_00.txt`, … | `DL07spec.tgz` in `01_SED_Models/DL07/`, unpacked |
-| `MullaneyAGNspec/` | `Mullaney_AGN_table3.txt` | `01_SED_Models/MullaneyAGNspec/` |
+| `bc03/` | a spectrum of constant star formation at each age (`out_constant_SFH_wave_flux_at_*.txt`) and the table of the ages and masses | `BC03_output_files.zip` in `02_Make_Lib_SED/BC03_Constant_SFH_at_multiple_ages/` |
+| `fsps/csp/` | the runs of FSPS with composite populations, a directory a run, with `CSP*.out.spec` in it | `01_SED_Models/FSPS/fsps_csp/` |
+| `fsps/ssp/` | the runs with simple stellar populations (`SSP_*.out.spec`) | `SSP_Padova_BaSeL_Chabrier_allZ.tar.gz` in `01_SED_Models/FSPS/fsps_ssp/` |
+| `dl14/` | the files of Draine & Li updated in 2014: `U0.100_0.100_MW3.1_000/spec_1.0.dat`, … | `01_SED_Models/DL07_2014_updates/dl2014/` |
+| `dl07/` | their original files: `U0.10/U0.10_0.10_MW3.1_00.txt`, … | `DL07spec.tgz` in `01_SED_Models/DL07/` |
+| `mullaney/` | `Mullaney_AGN_table3.txt` | `01_SED_Models/MullaneyAGNspec/` |
 
-That directory is `--models DIR`, or `$MICHI2_SED_MODELS`, or `models:` in the
-recipe; a relative one is relative to where it is given (the recipe, or the
-command line), and a file named in a recipe is relative to it. Only the radio
-power laws need nothing. Where each model comes from, how it is built and
-what was run for the libraries of v05 is in [models.md](models.md).
+`radex/`, for the line ladders, is in section 9; what the directory holds
+altogether is in its `README.md`.
+
+The models can be elsewhere too: the directory is then `--models DIR`, or
+`$MICHI2_SED_MODELS`, or `models:` in the recipe, in the layout above or in
+one of one's own when the recipe is; a relative one is relative to where it
+is given (the recipe, or the command line), and a file named in a recipe is
+relative to it. Only the radio power laws need nothing. Where each model
+comes from, how it is built and what was run for the libraries of v05 is in
+[models.md](models.md).
 
 What is written, into `--out` (`makelib_output` unless said): `<name>.SED`,
 `<name>.fits`, `<name>.fits.gz` or `<name>.h5`, by `formats` of the recipe
@@ -734,9 +761,10 @@ The libraries are made as the IDL programs and the SuperMongo macros of
 
 ### Against the libraries that exist
 
-`MICHI2_SED_MODELS=/path/to/the/models python -m pytest tests/test_makelib_sed.py`
+`MICHI2_SED_MODELS=/path/to/the/models python -m pytest tests/test_makelib_sed.py`,
+or the same without the variable when the third-party data are in place,
 makes the twelve libraries of `data/lib_SED` again and compares every row
-with them (without the variable, these tests are skipped):
+with them (without either, these tests are skipped):
 
 | libraries | rows the same to the digit | what differs |
 |---|---|---|
@@ -746,6 +774,9 @@ with them (without the variable, these tests are skipped):
 | the simple stellar populations | 66% | the first age, typed in as 0.0075 Gyr where FSPS says 0.0074989; everything else in the last digit printed, as above (IDL read the spectrum itself in single precision too) |
 
 The library of 2025 with every τ is made too, and is checked for its shape.
+`tests/test_makelib_digests.py` goes with what the package makes now: of
+every recipe, the library again, and the SHA-256 of its data rows against
+`tests/baseline/makelib_digests.json`.
 
 ## 11. The command line
 
@@ -757,6 +788,7 @@ michi2 sed|lvg postprocess FIT_OUT [options]        the same, from a fit of mich
 michi2 batch CONFIG [options]                       many pixels: parameter maps
 michi2 lib deploy|info|check|convert ...            the libraries
 michi2 makelib list [DIR]                           the recipes of the package (of line ladders and of SEDs)
+michi2 makelib setup [--from DIR | --download URL]  the third-party data, put where the recipes read it
 michi2 makelib lvg RECIPE [options]                 a library of line ladders: RADEX over a grid
 michi2 makelib sed RECIPE [options]                 a library of SED templates: what the models printed
 michi2 core ARGS ...                                the core itself (its usage: michi2 core help)
@@ -771,6 +803,8 @@ michi2 core ARGS ...                                the core itself (its usage: 
 `--processes N`, `--set`. Of `makelib lvg`: `--out DIR`, `--processes N`,
 `--radex PATH`, `--data-dir PATH`, `--formats LIST`, `--set`, `--keep`
 (section 9). Of `makelib sed`: `--out DIR`, `--models PATH`, `--formats LIST`,
-`--set` (section 10). Of `michi2` itself: `--core PATH`, `--quiet`.
+`--set` (section 10). Of `makelib setup`: `--from DIR`, `--download URL`,
+`--sha256 HEX`, `--only LIST`, `--with-programs`, `--fsps DIR`, `--into DIR`,
+`--force` (section 10). Of `michi2` itself: `--core PATH`, `--quiet`.
 What is wrong with what was given is told in one line and the exit code is 1;
 `--debug` shows the traceback instead.

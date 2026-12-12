@@ -29,6 +29,29 @@ def missing_format(message):
     pytest.skip(message)
 
 
+_WHERE_THE_DATA_ARE = []  # the function that says where the third-party data are, as the package has it
+
+
+@pytest.fixture(autouse=True)
+def no_third_party_data(monkeypatch):
+    """What a machine may have as third-party data -- what `michi2 makelib setup` put in `data/third_party/` of the
+    checkout -- is not seen by a test, so that what a test does does not depend on the machine; a test that reads
+    the data asks for `third_party_data`."""
+    from michi2.makelib import _third_party
+    if not _WHERE_THE_DATA_ARE:
+        _WHERE_THE_DATA_ARE.append(_third_party.third_party_root)
+    monkeypatch.delenv('MICHI2_THIRD_PARTY', raising=False)
+    monkeypatch.setattr(_third_party, 'third_party_root', lambda: None)
+
+
+@pytest.fixture
+def third_party_data(no_third_party_data, monkeypatch):
+    """The third-party data of this machine, where `michi2 makelib setup` put them: None when there are none."""
+    from michi2.makelib import _third_party
+    monkeypatch.setattr(_third_party, 'third_party_root', _WHERE_THE_DATA_ARE[0])
+    return _WHERE_THE_DATA_ARE[0]()
+
+
 @pytest.fixture(scope='session')
 def core_build():
     """Configure and build the core once per session, in Release mode."""
