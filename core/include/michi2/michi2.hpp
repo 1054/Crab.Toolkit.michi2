@@ -11,6 +11,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "michi2/random.hpp"
@@ -358,6 +359,11 @@ private:
     struct Impl;  // the state and the compiled expressions
     std::unique_ptr<Impl> impl_;
 };
+
+/// The pairs of constraints that assign the same thing -- the index of a library, or its norm --, as their numbers in the set, the
+/// earlier of the two first. The assignments are applied in order, so of two the last is what holds: with "LIB3_INDEX = LIB4_INDEX"
+/// and "LIB3_INDEX EQ 22" LIB3 is fixed and the tie is lost. v05 goes on; `run` refuses.
+std::vector<std::pair<size_t, size_t>> assigned_twice(const ConstraintSet& constraints);
 
 /// Put a template combination into the state: the indices, then the index
 /// assignments, then the parameters (those of the templates given). False

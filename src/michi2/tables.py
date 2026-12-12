@@ -74,10 +74,29 @@ def parameter_rows(fit):
     return rows
 
 
-def write_old_tables(fit, directory):
-    """`best-fit_param_<name>.txt` and `chi-square_table_<name>.txt` for every
-    quantity that had them in michi2 v05 (and that is not the same in every
-    solution: v05 wrote no table then). The files written."""
+def chi2_tables_written(count, old_tables):
+    """Whether the chi-square tables of v05 are written for a fit of `count` solutions under `outputs.old_tables`: true, always;
+    false, never (nor the best-fit tables); a number, when there are not more than that many solutions -- a chi-square table has a
+    row for each (18 tables of the 427 680 solutions of the Arp 220 configuration are about 320 MB)."""
+    return old_tables is True or (old_tables is not False and count <= int(old_tables))
+
+
+LEFT_OUT = ('The chi-square tables of v05 are left out: %d solutions is more than outputs.old_tables = %d. The best-fit_param tables '
+            'are written; outputs.old_tables: true writes the others too.')
+
+
+def say_left_out(fit, config):
+    """The note (LEFT_OUT) among the notes of the fit when its chi-square tables of v05 are not written (chi2_tables_written)."""
+    old = config['outputs']['old_tables']
+    if old is False or chi2_tables_written(len(fit.solutions), old):
+        return
+    if not any(note.startswith('The chi-square tables of v05 are left out') for note in fit.context.notes):
+        fit.context.notes.append(LEFT_OUT % (len(fit.solutions), int(old)))
+
+
+def write_old_tables(fit, directory, chi2=True):
+    """`best-fit_param_<name>.txt` and -- unless `chi2` is false (chi2_tables_written) -- `chi-square_table_<name>.txt` for every
+    quantity that had them in michi2 v05 (and that is not the same in every solution: v05 wrote no table then). The files written."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     written = []
@@ -91,6 +110,9 @@ def write_old_tables(fit, directory):
         # as the old script of this kind of fit wrote it: with '|' or with four spaces between the columns
         delimiter = get_adapter(fit.context.fit_type).legacy_delimiter
         _write_ipac(Table(rows=[row], names=names), best_fit, formats={name: '%20.10g' for name in names}, **({'delimiter': delimiter} if delimiter else {}))
+        written.append(best_fit)
+        if not chi2:
+            continue
         # the chi2 and the quantity itself -- not its logarithm --, every fitted solution a row
         tabulated = quantity.raw if quantity.raw is not None else quantity.values
         good = np.isfinite(tabulated) & np.isfinite(fit.solutions.chi2)
@@ -100,7 +122,7 @@ def write_old_tables(fit, directory):
         with open(chi_square, 'r+') as stream:  # the header line starts with '#', as in the tables of v05
             stream.seek(0)
             stream.write('#')
-        written += [best_fit, chi_square]
+        written.append(chi_square)
     return written
 
 

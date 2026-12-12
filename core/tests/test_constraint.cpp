@@ -80,6 +80,18 @@ void test_parsing() {
     CHECK_THROWS(ConstraintSet::parse(bad, 1, {1}));
     bad = {"LIB1_PAR9 > 1"};
     CHECK_THROWS(ConstraintSet::parse(bad, 1, {1}));
+    // two constraints that assign one index or norm: told in pairs, the earlier first (run refuses them; v05 went on with the last)
+    const std::vector<size_t> five = {1, 1, 1, 1, 1};
+    const std::vector<std::string> expressions_twice = {"LIB3_INDEX = LIB4_INDEX", "LIB5_NORM = LIB3_NORM * 2", "LIB3_INDEX EQ 22", "LIB1_PAR1 GE 1",
+                                                        "LIB5_NORM = 3", "LIB4_INDEX EQ 22"};
+    const ConstraintSet twice = ConstraintSet::parse(expressions_twice, 5, five);
+    const std::vector<std::pair<size_t, size_t>> pairs = assigned_twice(twice);
+    CHECK(pairs.size() == 2);
+    CHECK(pairs[0].first == 0 && pairs[0].second == 2 && pairs[1].first == 1 && pairs[1].second == 4);
+    // a condition on an assigned index, and a tie fixed through the component it is tied to: nothing twice
+    const std::vector<std::string> expressions_once = {"LIB3_INDEX = LIB4_INDEX", "LIB4_INDEX EQ 22", "LIB3_INDEX GE 5", "LIB5_NORM = 3", "LIB3_NORM <= 1"};
+    const ConstraintSet once = ConstraintSet::parse(expressions_once, 5, five);
+    CHECK(assigned_twice(once).empty());
 }
 
 void test_state() {

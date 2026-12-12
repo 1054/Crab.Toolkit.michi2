@@ -611,23 +611,32 @@ def luminosity_distance_mpc(redshift, distance_mpc=None):
     return np.nan
 
 
-_INDEX_ASSIGNMENT = re.compile(r'\bLIB(\d+)_INDEX\s*=?=')
-_NORM_ASSIGNMENT = re.compile(r'\bLIB(\d+)_NORM\s*=?=')
+def assignment(constraint):
+    """The variable a constraint assigns -- 'LIB3_INDEX', 'LIB5_NORM' --, or None when it is a condition. As the core reads it: EQ and
+    a single = (and :=) assign, while == != < > <= >= compare. A component whose INDEX is assigned is not searched: it takes the
+    value of the expression in every state. When two constraints assign one variable the core keeps the last."""
+    text = re.sub(r'\bEQ\b', ':=', constraint, flags=re.IGNORECASE)
+    text = re.sub(r'(^|[^<>!=:])=(?!=)', r'\1:=', text)
+    found = re.match(r'\s*LIB(\d+)[ _]?(INDEX|I|NORM|NORMALIZATION)\s*:=', text, flags=re.IGNORECASE)  # the names the core knows
+    return 'LIB%s_%s' % (found.group(1), 'INDEX' if found.group(2).upper() in ('INDEX', 'I') else 'NORM') if found else None
 
 
 def assigned(constraints, what):
-    """The numbers (from 0) of the components whose INDEX (or NORM) a
-    constraint assigns."""
+    """The numbers (from 0) of the components whose INDEX (or NORM) the
+    constraints assign."""
     found = set()
     for constraint in constraints:
-        for match in _INDEX_ASSIGNMENT.finditer(constraint) if what == 'index' else _NORM_ASSIGNMENT.finditer(constraint):
-            found.add(int(match.group(1)) - 1)
+        target = assignment(constraint)
+        if target and target.endswith('_' + what.upper()):
+            found.add(int(target[3:target.index('_')]) - 1)
     return found
 
 
 def combinations(components, constraints):
     """How many combinations of the templates the components that are not
-    assigned by an INDEX constraint make: their product."""
+    assigned by an INDEX constraint make: their product. A condition that
+    restricts the INDEX of a searched component is not counted: the number is
+    the most there can be."""
     fixed = assigned(constraints, 'index')
     count = 1
     for k, component in enumerate(components):

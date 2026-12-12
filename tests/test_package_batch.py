@@ -141,7 +141,7 @@ def test_a_batch_of_pixels_from_cubes(tmp_path):
     names = [str(name) for name in points[points.colnames[3]]]  # the bands of fit_5.in: by them the filter curves are found
     full = write_config(tmp_path / 'michi2.yaml', 'sed', run={'output_dir': 'batch'}, outputs={'old_tables': False},
                         batch={'flux': 'flux.fits', 'error': 'error.fits', 'wave': 'wave.fits', 'band': names, 'processes': 2, 'draws': 200},
-                        constraints=list(L.SED_CONSTRAINTS) + ['stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22'])
+                        constraints=list(L.SED_CONSTRAINTS) + ['stellar_INDEX EQ 8', 'cold_dust_INDEX EQ 22'])
     said = []
     table, pixels, directory = fit_pixels(full, base=str(tmp_path), log=said.append)
     assert len(pixels) == 6 and pixels.shape == (2, 3)
@@ -151,9 +151,9 @@ def test_a_batch_of_pixels_from_cubes(tmp_path):
     np.testing.assert_allclose(table['chi2'], [575.707994625] * 4, rtol=1e-9)
     assert any('13 of 88 points fitted through the filter curve' in line for line in said)
     assert table['AGN_TYPE'][0] == 1.0 and table['AGN_TYPE_p84'][0] == 3.0
-    # the best solution has no AGN, and neither has any solution the pixels kept: log L_AGN is -inf in the table of the pixels, in
-    # ASCII and in FITS -- and there are no intervals of it --; NaN on the map
-    assert table['LAGN'][0] == -np.inf and 'LAGN_p16' not in table.colnames
+    # the best solution has no AGN, and most of what the pixels kept has none either: log L_AGN is -inf in the table of the pixels --
+    # the best, the 16 and the 50 per cent --, in ASCII and in FITS; NaN on the map
+    assert table['LAGN'][0] == -np.inf and table['LAGN_p16'][0] == -np.inf and table['LAGN_p50'][0] == -np.inf
     assert Table.read(tmp_path / 'batch' / 'pixels.fits')['LAGN'][0] == -np.inf and asciitable.read(tmp_path / 'batch' / 'pixels.txt')['LAGN'][0] == -np.inf
     # the fluxes and the errors times s: the luminosities times s, the rest the same
     # (the rows are in the order (y, x): the pixels of the scales 1.0, 0.3, 1.7 and 1.0)

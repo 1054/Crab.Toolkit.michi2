@@ -21,7 +21,7 @@ from astropy.table import Table
 
 import legacy_commands as L
 import table_utils
-from michi2 import cli, config
+from michi2 import cli, config, tables
 from michi2.adapters import sed
 from michi2.core import read_json
 from michi2.fit import run_fit
@@ -515,7 +515,7 @@ def test_sed_fit_through_filter_curves(sed_dir):
     """The default: the points of the bands the package has curves for are fitted through them, and the model made here is the core's
     there too. `sed.filters: none`: every point at its wavelength, what michi2 v05 fitted in practice."""
     more = {'outputs': {'old_tables': False, 'plots': False}, 'solver': {'type': 'enumerate'},
-            'constraints': L.SED_CONSTRAINTS + ('stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22')}
+            'constraints': L.SED_CONSTRAINTS + ('stellar_INDEX EQ 8', 'cold_dust_INDEX EQ 22')}
     outcome = run_fit(a_configuration(sed_dir, run={'output_dir': 'run'}, **more), base=str(sed_dir), log=lambda *a: None)
     fit = outcome.fit
     given = read_json(outcome.directory / 'run.json')['observation']
@@ -566,13 +566,45 @@ def test_prior_max_auto():
 
 
 @needs_libraries
+def test_the_tables_of_v05_when_the_fit_has_many_solutions(sed_dir):
+    """`outputs.old_tables` is 20000 by default: the chi-square tables of v05 -- a row a solution -- are written while the fit has
+    at most so many solutions, and left out over it, which is said once among the notes and so in run.resolved.yaml; the best-fit
+    tables are written all the same. true writes them all the same; false neither."""
+    assert tables.chi2_tables_written(20000, 20000) and not tables.chi2_tables_written(20001, 20000)
+    assert tables.chi2_tables_written(427680, True) and not tables.chi2_tables_written(601, False)
+
+    def fitted(old_tables, extra, solver='enumerate'):
+        full = a_configuration(sed_dir, sed=AS_V05, outputs={'plots': False, 'old_tables': old_tables}, solver={'type': solver},
+                               constraints=L.SED_CONSTRAINTS + extra)
+        return run_fit(full, base=str(sed_dir), log=lambda *a: None)
+    few = ('stellar_INDEX EQ 8', 'cold_dust_INDEX EQ 22')  # the dust tied, fixed through the component the tie searches: 18 solutions
+    outcome = fitted(20000, few, 'auto')  # a small fit is looked at everywhere, and every combination kept: EQ is read as the assignment it is
+    varying = [quantity.name for quantity in outcome.fit.quantities if quantity.legacy and quantity.varied]
+    assert len(outcome.fit.solutions) == 18 and outcome.fit.solutions.complete and len(varying) == 13
+    old = sorted(path.name for path in outcome.files['old_tables'])
+    assert old == sorted(name + '_' + quantity + '.txt' for quantity in varying for name in ('best-fit_param', 'chi-square_table'))
+    assert not any('left out' in note for note in outcome.fit.context.notes)
+    outcome = fitted(10, few)
+    assert sorted(path.name for path in outcome.files['old_tables']) == sorted('best-fit_param_%s.txt' % quantity for quantity in varying)
+    said = [note for note in read_yaml(outcome.directory / 'run.resolved.yaml')['provenance']['notes'] if note.startswith('The chi-square tables of v05 are left out')]
+    assert said == ['The chi-square tables of v05 are left out: 18 solutions is more than outputs.old_tables = 10. The best-fit_param tables '
+                    'are written; outputs.old_tables: true writes the others too.']
+    assert outcome.fit.context.notes.count(said[0]) == 1
+    outcome = fitted(True, few)
+    assert len(outcome.files['old_tables']) == 2 * len(varying)
+    outcome = fitted(20000, ())  # every combination
+    assert len(outcome.fit.solutions) == 427680 and len(outcome.files['old_tables']) == 18
+
+
+@needs_libraries
 def test_the_figure_of_the_sed_is_as_v05_drew_it(sed_dir):
     """The figure of the SED as the plotting script of v05 drew it: 8 by 5 inches, laid out as the script had it; the photometry in
     blue circles; the best solution a near-black line, its components dashed in the colours of what they are, the solutions within
     5.89 under it, grey by their chi2; chi2, chi2_r. and z at the top left, the name of the source at the top right; on log axes from
     0.1 um to 1 mm, the flux range the script had by redshift."""
     import matplotlib.image as mpimg
-    extra = L.SED_CONSTRAINTS + ('stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22', 'agn_INDEX EQ 2')  # two solutions within 5.89
+    # the stellar population, the AGN and the warm dust fixed, the cold dust and the radio searched: two solutions within 5.89
+    extra = (L.SED_CONSTRAINTS[1], 'stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22', 'agn_INDEX EQ 2')
 
     def fitted(outputs):
         full = a_configuration(sed_dir, sed=AS_V05, observation={'name': 'Arp220'}, constraints=extra, run={'output_dir': 'run_' + outputs['plot_format']},
@@ -616,7 +648,7 @@ def test_sed_fit_marginal(sed_dir):
     combinations, so that it is quick. Through the filter curves (the default) the best solution needs no AGN: its coefficient there is
     0, and the prior of the AGN is ten times the largest coefficient the profile fit has for it."""
     from michi2.adapters.base import CoreRun
-    extra = ('stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22')
+    extra = ('stellar_INDEX EQ 8', 'cold_dust_INDEX EQ 22')
 
     def fitted(name, sed):
         full = a_configuration(sed_dir, sed=sed, run={'output_dir': 'run_' + name}, coefficients={'mode': 'marginal'},
@@ -647,7 +679,7 @@ def test_sed_fit_marginal(sed_dir):
 def test_the_command_line_fits(sed_dir, capsys):
     path = sed_dir / 'michi2.yaml'
     full = a_configuration(sed_dir)
-    more = L.SED_CONSTRAINTS + ('stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22')
+    more = L.SED_CONSTRAINTS + ('stellar_INDEX EQ 8', 'cold_dust_INDEX EQ 22')
     assert cli.main(['sed', 'fit', str(path), '--out', str(sed_dir / 'cli'), '--set', 'outputs.old_tables=false', '--set', 'outputs.plots=false',
                      '--set', 'constraints=[%s]' % ', '.join('"%s"' % c for c in more)]) == 0
     out = capsys.readouterr().out

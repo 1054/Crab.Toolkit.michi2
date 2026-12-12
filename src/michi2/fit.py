@@ -119,6 +119,9 @@ def _fit_once(config, adapter, base, core, directory, log, want):
     files = {}
     read = [preparation.context.observation.get('file')] + [str(component.library) for component in preparation.context.components]
     # the configuration as it was used -- the constraints as the core reads them, the prior of the coefficients --, and where it all came from
+    if want:
+        from . import tables
+        tables.say_left_out(fit, config)  # among the notes, which are written before the tables are
     dump(preparation.context.config, directory / 'run.resolved.yaml', provenance=provenance([path for path in read if path], core, {'notes': fit.context.notes}))
     if want:
         files = write_outputs(fit, directory, config, run, log)
@@ -130,8 +133,10 @@ def write_outputs(fit, directory, config, run=None, log=print):
     from . import tables
     directory = Path(directory)
     formats = config['outputs']['tables']
+    old = config['outputs']['old_tables']
+    tables.say_left_out(fit, config)
     files = {}
-    files['old_tables'] = tables.write_old_tables(fit, directory / 'tables') if config['outputs']['old_tables'] else []
+    files['old_tables'] = tables.write_old_tables(fit, directory / 'tables', tables.chi2_tables_written(len(fit.solutions), old)) if old is not False else []
     files['tables'] = tables.write_tables(fit, directory / 'tables', formats, run)
     count = sum(len(paths) for paths in files['tables'].values()) + len(files['old_tables'])
     log('  %d tables written to %s' % (count, directory / 'tables'))

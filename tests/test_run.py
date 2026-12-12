@@ -614,11 +614,17 @@ def test_what_is_refused_in_a_specification(core_build, tmp_path):
         (dict(good, outputs={'legacy_compat': 'yes'}), 'legacy_compat is not true or false'),
         (dict(good, solver={'nested': {'max_iterations': 5}}), 'not known'),
         (dict(good, run={'seed': 'one'}), 'seed is not a whole number'),
+        # two constraints that assign one index or norm: the second would replace the first, and a tie be lost (v05 went on)
+        (dict(good, constraints=['LIB1_INDEX = LIB2_INDEX', 'LIB1_INDEX EQ 2']),
+         '"LIB1_INDEX EQ 2" assigns LIB1_INDEX, which constraint "LIB1_INDEX = LIB2_INDEX" assigns too'),
+        (dict(good, constraints=['LIB1_NORM = LIB2_NORM', 'LIB1_NORM = 3']), '"LIB1_NORM = 3" assigns LIB1_NORM, which constraint "LIB1_NORM = LIB2_NORM"'),
     ]
     for spec, message in bad:
         result = run_core(core_build, tmp_path, spec, check=False)
         assert result.returncode == 1, (spec, result.stdout)
         assert message in result.stdout, (message, result.stdout)
+    # a tie, and a condition on the tied index: nothing is assigned twice, and the fit goes on
+    run_core(core_build, tmp_path, dict(good, constraints=['LIB2_INDEX = LIB3_INDEX', 'LIB2_INDEX GE 1']), out='tied')
     # not JSON at all, and a file that is not there
     (tmp_path / 'broken.json').write_text('{"michifmt": "MICHI2-RUN",')
     core = [str(core_build / 'michi2-core'), 'run']

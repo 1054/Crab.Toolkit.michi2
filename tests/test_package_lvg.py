@@ -104,6 +104,59 @@ def test_prior_max_of_a_marginal_fit_is_one_number_or_one_per_component():
         assert full['coefficients']['prior_max'] == had
 
 
+def test_old_tables_is_true_false_or_the_most_solutions():
+    """20000 by default: over it the chi-square tables of v05 are not written (they have a row a solution)."""
+    given = {'observation': OBSERVATION, 'components': [{'library': 'a.lvg'}]}
+    assert config.validate(given, 'lvg')['outputs']['old_tables'] == 20000
+    for value, had in ((True, True), (False, False), (20000, 20000), (2e4, 20000), (5.0, 5)):
+        assert config.validate(dict(given, outputs={'old_tables': value}), 'lvg')['outputs']['old_tables'] == had
+    for value in (0, -3, 2.5, 'many'):
+        with pytest.raises(config.ConfigError, match='outputs.old_tables'):
+            config.validate(dict(given, outputs={'old_tables': value}), 'lvg')
+
+
+def test_what_a_constraint_assigns_as_the_core_reads_it():
+    """EQ and a single = (and :=) assign: the component is not searched, it takes the value of the expression. == != < > <= >= are
+    conditions. What the Python side counts of the combinations follows: a component whose INDEX is assigned is not counted."""
+    from michi2.adapters.base import assigned, assignment, combinations
+    assert assignment('LIB1_INDEX EQ 8') == 'LIB1_INDEX' and assignment('LIB3_INDEX = LIB4_INDEX') == 'LIB3_INDEX'
+    assert assignment('lib3_index eq 22') == 'LIB3_INDEX' and assignment('LIB3_INDEX := 4') == 'LIB3_INDEX' and assignment('LIB3 I = 4') == 'LIB3_INDEX'
+    assert assignment('LIB5_NORM = ((LIB3_NORM*(10^LIB3_PAR3))+(LIB4_NORM*(10^LIB4_PAR3)))*40.31970/3750/10^2.4') == 'LIB5_NORM'
+    assert assignment('LIB5_NORMALIZATION EQ 2*LIB3_NORM') == 'LIB5_NORM'
+    for condition in ('LIB3_INDEX == 4', 'LIB3_INDEX != 4', 'LIB3_INDEX GE 5', 'LIB3_INDEX <= 4', 'LIB3_INDEX >= 4', 'LIB3_INDEX < 4',
+                      'LIB3_INDEX > 4', 'LIB1_NORM LE LIB2_NORM', 'LIB2_PAR1 GE LIB1_PAR1', 'z > 0.5'):
+        assert assignment(condition) is None, condition
+    assert assignment('2*LIB3_INDEX = 6') is None  # not a variable alone on the left: the core refuses it
+    assert assigned(['LIB1_INDEX EQ 8', 'LIB3_INDEX = LIB4_INDEX'], 'index') == {0, 2}
+    assert assigned(['LIB5_NORM = LIB3_NORM', 'LIB2_NORM LE 1'], 'norm') == {4} and assigned(['LIB5_NORM = LIB3_NORM'], 'index') == set()
+
+    class Component:
+        """What combinations counts of a component: how many templates it has."""
+
+        def __init__(self, ntpl):
+            self.info = type('Info', (), {'ntpl': ntpl})()
+    libraries = [Component(60), Component(3), Component(396), Component(396), Component(6)]
+    assert combinations(libraries, ['LIB3_INDEX = LIB4_INDEX', 'LIB1_INDEX EQ 8', 'LIB4_INDEX EQ 22']) == 3 * 6
+    assert combinations(libraries, ['LIB3_INDEX = LIB4_INDEX', 'LIB1_INDEX EQ 8']) == 3 * 396 * 6
+    assert combinations(libraries, ['LIB3_INDEX = LIB4_INDEX', 'LIB1_INDEX = 8', 'LIB3_INDEX EQ 22']) == 3 * 396 * 6  # what the core fits
+
+
+def test_a_variable_assigned_twice_is_refused():
+    """With 'warm_INDEX = cold_INDEX' and then 'warm_INDEX EQ 22' the core would keep the last assignment only: the warm dust fixed,
+    the tie lost. Said here, with how to fix a tied component."""
+    from michi2.adapters.base import assignment
+    assert assignment('LIB3_INDEX = LIB4_INDEX') == 'LIB3_INDEX' and assignment('LIB3_INDEX EQ 22') == 'LIB3_INDEX'
+    given = {'observation': OBSERVATION, 'components': [{'name': 'warm', 'library': 'a.lvg'}, {'name': 'cold', 'library': 'b.lvg'}]}
+    with pytest.raises(config.ConfigError, match='LIB1_INDEX is assigned twice') as refused:
+        config.validate(dict(given, constraints=['warm_INDEX = cold_INDEX', 'warm_INDEX EQ 22']), 'lvg')
+    assert "'warm_INDEX = cold_INDEX' and by 'warm_INDEX EQ 22'" in str(refused.value) and 'b_INDEX EQ 22' in str(refused.value)
+    assert config.validate(dict(given, constraints=['warm_INDEX = cold_INDEX', 'cold_INDEX EQ 22']), 'lvg')['constraints'] == [
+        'LIB1_INDEX = LIB2_INDEX', 'LIB2_INDEX EQ 22']  # the tie kept: both at 22
+    assert config.validate(dict(given, constraints=['warm_INDEX = cold_INDEX', 'warm_INDEX GE 5']), 'lvg')['constraints'][1] == 'LIB1_INDEX GE 5'
+    with pytest.raises(config.ConfigError, match='LIB1_NORM is assigned twice'):
+        config.validate(dict(given, constraints=['warm_NORM = cold_NORM*2', 'warm_NORM = 3']), 'lvg')
+
+
 def test_set_changes_any_key_and_is_checked_afterwards(tmp_path):
     given = {'observation': dict(OBSERVATION), 'components': [{'library': 'a.lvg'}]}
     config.apply_overrides(given, ['lvg.distance_mpc=450e-6', 'components.0.name=cloud', 'solver.type=mcmc', 'sed.prepare.optical.low=keep',

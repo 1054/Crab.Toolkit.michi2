@@ -167,6 +167,20 @@ bool ConstraintSet::assigns_index(size_t lib) const {
     return false;
 }
 
+std::vector<std::pair<size_t, size_t>> assigned_twice(const ConstraintSet& set) {
+    const std::vector<ConstraintSet::Constraint>& constraints = set.constraints();
+    std::vector<std::pair<size_t, size_t>> pairs;
+    for (size_t later = 0; later < constraints.size(); ++later) {
+        for (size_t earlier = 0; earlier < later; ++earlier) {
+            if (constraints[earlier].kind != ConstraintSet::Kind::Predicate && constraints[earlier].kind == constraints[later].kind &&
+                constraints[earlier].lib == constraints[later].lib) {
+                pairs.emplace_back(earlier, later);
+            }
+        }
+    }
+    return pairs;
+}
+
 void ConstraintSet::apply_norm_assignments(double* norm, size_t) const {
     Impl& impl = *impl_;
     for (size_t i = 0; i < impl.constraints.size(); ++i) {

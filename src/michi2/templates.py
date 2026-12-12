@@ -19,7 +19,10 @@ components:                            # numbered LIB1, LIB2, ... in this order;
   - {name: cold_dust,  library: lib.DL07.2010.03.18.spec.2.0.LoExCom.SED}    # cold: .LoExCom in the name (or role: cold)
   - {name: radio,      library: lib.RadioPowerlaw.Varied.Slope.SED}
 
-constraints:                           # a component by its name, a parameter by its name or by PAR<number>
+constraints:                           # a component by its name, a parameter by its name or by PAR<number>. = and EQ assign
+                                       # (that component is not searched), and its INDEX or NORM in one constraint only: to fix a
+                                       # tied component assign the one it is tied to ('cold_dust_INDEX EQ 22'). GE GT LE LT NE
+                                       # are conditions on what is searched
   - 'warm_dust_INDEX = cold_dust_INDEX'          # the warm and the cold dust share one grid point
   - 'radio_NORM = ((warm_dust_NORM*(10^warm_dust_lgLTIR))+(cold_dust_NORM*(10^cold_dust_lgLTIR)))*40.31970/3750/10^2.4'   # qIR = 2.4
   # - 'warm_dust_Umin GE 0.1'                    # the smallest radiation field
@@ -30,7 +33,10 @@ coefficients: {non_negative: true, mode: profile}    # marginal: integrate the c
                                                     #  component whose best coefficient is 0, ten times its largest over that fit)
 solver: {type: auto, budget_seconds: 60}             # auto: every combination when it costs less than the budget, else chains;
                                                     # evidence: true for nested sampling; or type: enumerate, mcmc, nested
-outputs: {tables: [ascii, fits], plots: true, legacy_compat: false}   # legacy_compat: the table of michi2 v05 for the old scripts
+outputs: {tables: [ascii, fits], plots: true, legacy_compat: false, old_tables: 20000}
+                     # legacy_compat: the table of michi2 v05 for the old scripts
+                     # old_tables: the two tables of v05 by name. true: always; false: never; a number: the chi-square_table_* of a
+                     # fit of at most so many solutions (a row a solution); over it only best-fit_param_*, and it is said
 
 sed:
   # what is done with the points of the photometry table before the fit, as the SED fitting script of michi2 v05 did it;
@@ -82,7 +88,8 @@ coefficients: {non_negative: true, mode: profile}    # marginal: integrate the c
                                                     # (prior_max: auto by default, ten times the profile's best coefficients; of a
                                                     #  component whose best coefficient is 0, ten times its largest over that fit)
 solver: {type: auto, budget_seconds: 60}             # auto: every template when it costs less than the budget, else chains
-outputs: {tables: [ascii, fits], plots: true, legacy_compat: false}
+outputs: {tables: [ascii, fits], plots: true, legacy_compat: false, old_tables: 20000}
+                     # old_tables: the two tables of v05 by name: true, false, or the most solutions a fit may have for its chi-square_table_*
 
 lvg:
   distance_mpc: 4.5e-4                 # 450 pc; M_H2 = a N_H2 (dL / 10 Mpc)^2 / (1 + z) 1.602e-14 * helium_factor

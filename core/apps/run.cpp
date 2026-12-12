@@ -896,6 +896,18 @@ int run_command(const std::vector<std::string>& args) {
 
     LoadedModel loaded = read_model(spec.obs_file, library_files(spec), spec.stretch, spec.filter_file, spec.constraints, spec.coefficients.prior_max);
     const Model& model = *loaded.model;
+    // two constraints that assign one index or norm would leave the last only -- a tie lost without a word. v05 goes on; refused here
+    if (model.has_constraints()) {
+        const ConstraintSet constraints = model.own_constraints();
+        const std::vector<ConstraintSet::Constraint>& parsed = constraints.constraints();
+        const std::vector<std::string>& given = model.constraints();
+        for (const std::pair<size_t, size_t>& pair : assigned_twice(constraints)) {
+            const std::string what = parsed[pair.second].kind == ConstraintSet::Kind::IndexAssign ? "INDEX" : "NORM";
+            throw Error("constraint \"" + given[pair.second] + "\" assigns LIB" + std::to_string(parsed[pair.second].lib + 1) + "_" + what +
+                        ", which constraint \"" + given[pair.first] + "\" assigns too: the second would replace the first. "
+                        "Assign a component in one constraint only (to fix one that is tied: a_INDEX = b_INDEX, then b_INDEX EQ 22).");
+        }
+    }
     const Clock::time_point loaded_at = Clock::now();
 
     // which solver: the one asked for, or by what the enumeration would cost

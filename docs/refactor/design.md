@@ -177,7 +177,7 @@ michi2-core selftest                    不读任何文件的内部检查
 | `run` | `name`（默认 `run`）、`output_dir`（默认 `run_<name>`）、`seed`（0 到 4294967295，默认 1）、`threads`（0 表示全部） |
 | `observation` | `file`；`redshift` 或 `stretch`（观测波长到库的静止系，默认 1）；`filters`（v05 的滤光片列表文件，可选） |
 | `components` | 至少一个 `{name, library}`，名字不能重复 |
-| `constraints` | v05 语法的表达式列表 |
+| `constraints` | v05 语法的表达式列表：`=`、`EQ`、`:=` 是赋值（左边是 `LIBn_INDEX` 或 `LIBn_NORM`，那个成分不再搜索；`run` 拒绝同一个变量被赋值两次），`GE GT LE LT NE`、`== != < <= > >=` 是条件 |
 | `coefficients` | `non_negative`（只能为 true）、`mode`（`profile` 默认，或 `marginal`）、`prior_max`（边缘化时必填：每个成分一个上限，按成分的次序；被绑定的成分的不用） |
 | `solver` | `type`（`auto`、`enumerate`、`mcmc`、`nested`）、`budget_seconds`（60）、`evidence`（false）；`enumerate`：`samples`（10000）、`minima`（50）、`keep_states`（false）；`mcmc`：`chains`（4）、`burn_in`（2000）、`draws`（10000）、`thin`（1）、`jump`（0.1）、`target`（0.3）、`rhat_max`（1.01）、`ess_min`（100）；`nested`：`live_points`（1000）、`runs`（4）、`samples`（10000）、`tolerance`（0）、`steps`（2） |
 | `outputs` | `legacy_compat`（false） |
@@ -256,6 +256,7 @@ src/michi2/
 - 读入后严格校验（`config.validate`）：不认识的键拒绝，类型不对拒绝；没给的键补上默认值。校验后的配置是一个普通的字典，只含认识的键。
 - 路径相对于配置文件。
 - 约束可以写成分分的名字和参数的名字（`warm_dust_INDEX = cold_dust_INDEX`、`cold_dust_Umin GE 5`），在库头读进来之后翻译成 `LIB1_INDEX`、`LIB4_PAR1`。
+- 约束的读法与 v05 和核心相同（2026-12-12 更正）：`=`、`EQ`、`:=` 都是赋值，左边是某个成分的 `INDEX` 或 `NORM`，被赋值的成分不再搜索，在每个解里取表达式的值；`GE GT LE LT NE` 和 `== != < <= > >=` 是条件。核心按次序执行赋值，同一个变量被两条约束赋值时只有后一条算数：`warm_dust_INDEX = cold_dust_INDEX` 之后再写 `warm_dust_INDEX EQ 22`，共用格点的约束就没了，只剩暖尘埃固定在 22。原先 Python 这边找赋值只用正则匹配 `LIBn_INDEX =`，认不出 `EQ` 的写法，于是组合数算错（18 个组合数成 1.69 亿），`keep_states` 和 `solver: auto` 都跟着错。现在 `adapters.base.assignment()` 按核心的读法判断赋值；配置校验时同一个 `INDEX` 或 `NORM` 被赋值两次直接报错，并说明要固定被绑定的成分应该赋值它绑定的那一个（`warm_dust_INDEX = cold_dust_INDEX`，再 `cold_dust_INDEX EQ 22`）。核心的 `run` 也拒绝（`assigned_twice`），`legacy` 和 `eval` 保持 v05 的行为。
 - 命令行的 `--set key=value` 改任意一个键，和文件一起校验。
 - `coefficients.prior_max` 可以是 `auto`：剖面拟合的最优系数的 10 倍（先做一次剖面拟合，放在 `profile/`，得到的上限写进 `run.resolved.yaml`）。某个成分在最优解里的系数是 0 时（最优解用不上它），取它在这次剖面拟合的所有解里最大的系数的 10 倍，先验才不会截掉别的解；`run.resolved.yaml` 的 `coefficients_auto.from_the_largest_coefficient` 记下这件事。
 - `sed.filters` 默认 `auto`（2026-12-12 你定的）：包里认识的波段走曲线；其余的点——不认识的波段，或者曲线不覆盖它的波长——是它波长上的 delta 函数，是哪些写在提示里。`none` 每个点按表里的波长拟合（v05 实际上就是这样，见第 4.1 节和附录 A）。自己给的 YAML 里设成 `null` 的波段是 delta 函数。曲线里波长重复的行（打印时小数位不够）合并成一行、透射率取平均，core 与 Python 两边同一个做法；波长下降的曲线明确报错。批量的立方体用 `batch.band` 给出各波段的名字，没有名字的点是 delta 函数。
@@ -295,7 +296,7 @@ src/michi2/
   profile/                 只有 prior_max auto 时有：取系数先验的那次剖面拟合
 ```
 
-`outputs.old_tables: false` 不写 v05 的那两种表（穷举时每个 χ² 表有全部的解，Arp 220 的配置下 18 张共 330 MB）。
+`outputs.old_tables`（2026-12-12 你定的 (b)）：默认 20000——拟合的解不超过这个数时 v05 的那两种表都写，超过时只写一行一张的 `best-fit_param_*`，并在提示里说明（`chi-square_table_*` 每个解一行，Arp 220 的配置穷举时 18 张共约 320 MB，多要 17 秒左右）；`true` 总是都写；`false` 都不写。批量的每个像素不写。
 
 三种区间同时给出，表里注明是哪一种：v05 的定义（分箱的 χ² 剖面，整个拟合一个 Δχ²）；某个量自己的 Δχ² = 1（其余量任取）；后验的分位数（系数和其余的量都积分掉）。后验的分位数里，取对数之后是 −∞ 的值（这个量在该解里是 0，比如解里没有 AGN）算作一个值而不是缺失：后验大部分落在"没有这个成分"的解上时，分位数就是 −∞。
 
@@ -374,7 +375,7 @@ M3 的测试（2026-12-11；C++ 的由 CTest 跑，17 个；Python 的 `tests/te
 - 随机数：`test_random` 钉住了一组数值，CI 的两个平台都要对上。
 - 真实数据：LVG 演示的全部 5576 个模板和 Arp 220 的 427 680 个组合走一遍 `run`。
 
-M4 的测试（2026-12-11 起至 2026-12-12；`tests/test_package_lvg.py` 17 个、`test_package_sed.py` 25 个、`test_package_batch.py` 4 个、`test_package_install.py` 1 个、`test_package_postprocess.py` 3 个、`test_package_plots.py` 5 个，共 55 个，约 1 分钟）：
+M4 的测试（2026-12-11 起至 2026-12-12；`tests/test_package_lvg.py` 20 个、`test_package_sed.py` 26 个、`test_package_batch.py` 4 个、`test_package_install.py` 1 个、`test_package_postprocess.py` 3 个、`test_package_plots.py` 5 个，共 59 个，约 1 分钟）：
 
 - "适配层"一行：v05 的 LVG 演示表（10 张）和 Arp 220 表（36 张）经 `postprocess` 写出的 `best-fit_param_*` 和 `chi-square_table_*`，与旧绘图脚本在同一份表上写出的文件逐字节相同（比旧测试的比较更严）。
 - "端到端"一行：LVG 演示和 Arp 220 各一条命令。Arp 220 从原始测光表开始：准备出来的观测文件与 2019 年的 `fit_5.in` 逐字节相同；核心穷举 427 680 个组合；v05 冻结表里的 601 个解都在其中，χ² 和系数在 v05 没有提前停步的行上一致到它打印的六位有效数字，在停步的行上核心更低（M1 的结论）；v05 的 601 个解没有一个在最佳 χ² 的 5.89 之内。
@@ -382,6 +383,8 @@ M4 的测试（2026-12-11 起至 2026-12-12；`tests/test_package_lvg.py` 17 个
 - 滤光片曲线：Python 这边用自然三次样条算出的带曲线的模型与核心一致到 10⁻¹⁵；样条与 scipy 的对照；仓库里全部曲线（25 个点过曲线，其中 2MASS J 有重复波长）时也是。
 - 两个默认值（2026-12-12 定的）：`michi2 init --sed` 的配置不改，Arp 220 的最佳 χ² 是 575.708（测试目录里的 13 个点过曲线）和 586.610（仓库 `data/deploy_SED/filters` 的全部曲线，25 个点），最优解里 AGN 的系数是 0；`sed.filters: none` 时是 587.449。v05 的拟合表在不给配置时 L_AGN 的表与旧脚本逐字节相同，给 `template` 时每个解的 L_AGN 按 Lbol 之比变化（从库里读的 Lbol）、其余 34 张表逐字节不变。marginal 模式下最优系数为 0 的成分，它的先验上限是剖面拟合里最大系数的 10 倍。
 - SED 图（`tests/test_package_plots.py` 与 `test_package_sed.py` 里的一个）：尺寸和版面、两个轴的范围、总模型和成分的线型与颜色、星族和射电画到哪儿、观测点、左上角和右上角每一段文字的位置与内容、刻度标签的写法、命令行写出的 PNG 是 2400×1500；v05 的外观只在 `plotting.look()` 的上下文里，出来之后 rcParams 与进去之前相同。
+- v05 的两种表（`outputs.old_tables`）：解不超过 2 万个时 36 张都写、没有提示；超过给定的小上限时只写 `best-fit_param_*`，提示只出现一次，`run.resolved.yaml` 里也有；`true` 都写；穷举 427 680 个解时只有 18 张。配置里这个键的取值（`true`、`false`、整数；0、负数、小数、文字被拒绝）。
+- 约束（`tests/test_package_lvg.py` 与 `tests/test_run.py`）：哪些写法是赋值、哪些是条件（逐个写法对 `assignment()` 核对），组合数随 `EQ` 形式的赋值变化；同一个 `INDEX` 或 `NORM` 被赋值两次时配置校验报错（原话是用户写的那两条），换成给被绑定的那一个赋值就通过，赋值加条件也通过；核心的 `run` 拒绝（`test_constraint` 里的 `assigned_twice`，和 `test_run.py` 里两条被拒绝的规格），绑定的下标上加条件照常拟合。用 `EQ` 固定成分的小拟合：`solver: auto` 选穷举，18 个组合全部保留。
 - 批量：表（两个进程）和立方体；立方体给了波段名就走曲线，χ² 与单次拟合相同，没有名字就是 delta 函数；一个像素失败不影响其余；像素的流量和误差同乘 s 时 χ² 不变、光度移动 log₁₀s；最优解里为 0 的量在像素表里是 −inf，在图里是 NaN。
 - 安装：`pip wheel` 构建（核心在 wheel 里），装进一个干净的环境，在仓库之外运行并完成一次拟合。
 

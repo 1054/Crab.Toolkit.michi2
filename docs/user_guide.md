@@ -156,7 +156,7 @@ The file says whether it is a `sed` fit or an `lvg` fit (`fit_type`), so that
 | `constraints` | expressions the core checks (below) |
 | `coefficients` | `non_negative` (true); `mode`: `profile` or `marginal`; `prior_max`: `auto` (ten times the profile's best coefficients; of a component whose best coefficient is 0, ten times its largest over that fit), a number, or one number (or null, for a tied coefficient) per component |
 | `solver` | `type`: `auto`, `enumerate`, `mcmc`, `nested`; `budget_seconds` (what the enumeration may cost before chains are run instead; 60); `evidence`; and the parameters of each: `enumerate` (`samples`, `minima`, `keep_states`), `mcmc` (`chains`, `burn_in`, `draws`, `thin`, `jump`, `target`, `rhat_max`, `ess_min`), `nested` (`live_points`, `runs`, `samples`, `tolerance`, `steps`) |
-| `outputs` | `tables` (`ascii`, `fits`); `plots`; `plot_format` (`pdf` or `png`); `old_tables` (the two tables of v05 by name; true); `legacy_compat` (the fit table of v05 for the old plotting scripts; false) |
+| `outputs` | `tables` (`ascii`, `fits`); `plots`; `plot_format` (`pdf` or `png`); `old_tables` (the two tables of v05 by name: `true`, `false`, or the most solutions a fit may have for its chi-square tables; 20000); `legacy_compat` (the fit table of v05 for the old plotting scripts; false) |
 | `sed` | `prepare` (below); `filters` (below); `filters_dir`; `agn_luminosity` (section 5) |
 | `lvg` | `distance_mpc`; `helium_factor` (1.36; 1.0 for H2 only) |
 | `batch` | section 6 |
@@ -167,9 +167,23 @@ dust share one grid point), `cold_dust_Umin GE 5`,
 `radio_NORM = ((warm_dust_NORM*(10^warm_dust_lgLTIR))+(cold_dust_NORM*(10^cold_dust_lgLTIR)))*40.31970/3750/10^2.4`
 (the radio follows the infrared with qIR = 2.4, as `michi2-run-SED-fitting-v5`
 constrains it by default). `LIB1`, `LIB2`, ... number the components in the
-order of `components`, `INDEX` is the template, `NORM` the coefficient; the
-operators are `EQ`, `NE`, `LT`, `LE`, `GT`, `GE`, with `+ - * / ^` and
-parentheses.
+order of `components`, `INDEX` is the template, `NORM` the coefficient, with
+`+ - * / ^` and parentheses. A constraint is one of two things, as v05 reads
+it:
+
+- an assignment, `X = expr` or `X EQ expr`, where X is the `INDEX` or the
+  `NORM` of a component: that component is not searched any more, it takes
+  the value of the expression in every solution (`stellar_INDEX EQ 8` fixes
+  the stellar population; `warm_dust_INDEX = cold_dust_INDEX` ties the warm
+  dust to the cold one);
+- a condition on what is searched: `GE`, `GT`, `LE`, `LT`, `NE`, or `==`, `>`,
+  `<`, `>=`, `<=`, `!=` (`cold_dust_Umin GE 5`).
+
+The `INDEX` or the `NORM` of a component is assigned by one constraint only.
+With `warm_dust_INDEX = cold_dust_INDEX` and then `warm_dust_INDEX EQ 22` the
+second would replace the first and the tie would be lost, so it is refused. To
+fix a tied component, assign the one it is tied to: keep
+`warm_dust_INDEX = cold_dust_INDEX` and write `cold_dust_INDEX EQ 22`.
 
 **The photometry, before a SED fit (`sed.prepare`).** What the SED fitting
 script of v05 did with the points of a table, and what it told of them:
@@ -257,8 +271,11 @@ them keeps working:
 They are written for the quantities v05 made them for (18 for the five
 libraries of a SED fit, 8 for a line-ladder fit), and only when the quantity
 varies. A chi-square table has a row for every fitted solution, so with the
-exact enumeration they are large (18 × 427 680 rows, 330 MB, for the Arp 220
-configuration): `outputs.old_tables: false` leaves them out.
+exact enumeration they are large (18 × 427 680 rows, about 320 MB, for the Arp 220
+configuration). `outputs.old_tables` says what is written: a number (20000 by
+default) — both while the fit has at most so many solutions, and over it only
+the best-fit tables, with a note that says so; `true` — always both; `false`
+— neither.
 
 **The new tables**, in ASCII (IPAC) and FITS:
 

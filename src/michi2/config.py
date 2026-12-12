@@ -161,8 +161,9 @@ SCHEMA = {'type': 'object', 'keys': {
         'plot_format': {'type': 'text', 'default': 'pdf', 'options': ['pdf', 'png']},
         'legacy_compat': {'type': 'boolean', 'default': False},  # the fit table of michi2 v05, for the old plotting scripts (the core writes it)
         # the tables the old plotting scripts wrote, best-fit_param_<name>.txt and chi-square_table_<name>.txt: a chi-square table has a
-        # row for every fitted solution, so they are large when every combination was fitted
-        'old_tables': {'type': 'boolean', 'default': True},
+        # row for every fitted solution, so they are large when every combination was fitted. true: always; false: never; a number:
+        # up to so many solutions (over it, only the best-fit tables, and it is said)
+        'old_tables': {'type': 'any', 'default': 20000},
     }},
     'sed': {'type': 'object', 'keys': {
         # what is done with the points of a photometry table before the fit (PREPARE_SCHEMA); false: nothing, the file is taken as it is
@@ -322,6 +323,18 @@ def validate(config, fit_type=None):
             if not all(any(word.startswith(name + '_') for name in names) for word in _TOKEN.findall(constraint)):
                 raise  # a word that is neither LIB<number>_..., nor <a component>_...
             checked.append(constraint)  # <component>_<the name of a parameter of its library>: translated when the library is read
+    # two constraints that assign one variable would leave the last only: 'warm_dust_INDEX = cold_dust_INDEX' and then
+    # 'warm_dust_INDEX EQ 22' fixes the warm dust and loses the tie. Refused here, with how to say it.
+    from .adapters.base import assignment
+    assigning = {}
+    for given, translated in zip(out['constraints'], checked):
+        assigning.setdefault(assignment(translated), []).append(given)
+    for target, given in assigning.items():
+        if target and len(given) > 1:
+            raise ConfigError('constraints: %s is assigned twice, by %s. As the core reads it, EQ and = both assign, and the later '
+                              'constraint replaces the earlier one. To fix a component that is tied to another, assign the other one '
+                              '(a_INDEX = b_INDEX, then b_INDEX EQ 22); or keep one of the assignments.'
+                              % (target, ' and by '.join(repr(text) for text in given)))
     out['constraints'] = checked
     coefficients = out['coefficients']
     count = len(out['components'])
@@ -354,6 +367,11 @@ def validate(config, fit_type=None):
         raise ConfigError('batch.wave: a list of the x of the bands, or FILE[HDU]')
     if batch['band'] is not None and not isinstance(batch['band'], list):
         raise ConfigError('batch.band: a list of the names of the bands of the cubes, as many as batch.wave')
+    old = out['outputs']['old_tables']
+    if not isinstance(old, bool):
+        if not isinstance(old, (int, float)) or old < 1 or int(old) != old:
+            raise ConfigError('outputs.old_tables: true, false, or the most solutions a fit may have for its chi-square tables of v05 to be written')
+        out['outputs']['old_tables'] = int(old)
     if isinstance(out['sed']['filters'], str) and out['sed']['filters'].strip().lower() in ('none', 'auto'):
         out['sed']['filters'] = out['sed']['filters'].strip().lower()
     return out
