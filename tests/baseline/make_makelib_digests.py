@@ -52,11 +52,13 @@ def make(recipe, where, **given):
 
 def main(kinds):
     kept = json.loads(KEPT.read_text()) if KEPT.is_file() else {}
+    added = []  # the presets that were not in the file yet
     kept.setdefault('libraries', {})
     with tempfile.TemporaryDirectory(prefix='michi2-digests-') as temporary:
         for kind, preset, _, _ in makelib.presets():
             key = '%s/%s' % (kind, preset)
-            if kind in kinds and key not in kept['libraries']:
+            if ('lvg' if kind == 'lvg' else 'sed') in kinds and key not in kept['libraries']:
+                added.append(key)
                 recipe, _, _ = makelib.prepare(kind, preset)
                 kept['libraries'][key] = (make(recipe, Path(temporary) / key.replace('/', '_'), processes=8) if kind == 'lvg'
                                           else make(recipe, Path(temporary) / key.replace('/', '_')))
@@ -66,7 +68,11 @@ def main(kinds):
             executable, _ = _lvg.radex_to_run(recipe)  # RADEX as the recipes of line ladders find it
             kept['radex'] = _radex.sha256(executable)
     commit = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=REPO, stdout=subprocess.PIPE, text=True).stdout.strip()
-    kept['note'] = NOTE % (time.strftime('%Y-%m-%d'), commit or 'a commit not known', executable if 'lvg' in kinds else kept['radex'])
+    if added and 'note' in kept:  # the note says how the presets that were here were made: what was added is said after it
+        kept['note'] += ' Added on %s with the package at %s: %s.' % (
+            time.strftime('%Y-%m-%d'), commit or 'a commit not known', ', '.join(added))
+    else:
+        kept['note'] = NOTE % (time.strftime('%Y-%m-%d'), commit or 'a commit not known', executable if 'lvg' in kinds else kept['radex'])
     KEPT.write_text(json.dumps(kept, indent=1) + '\n')
     print('Wrote %s' % KEPT)
 

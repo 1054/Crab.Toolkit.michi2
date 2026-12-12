@@ -480,7 +480,7 @@ def test_the_command_line(tmp_path, capsys, monkeypatch):
     monkeypatch.delenv('MICHI2_SED_MODELS', raising=False)
     assert main(['makelib', 'list']) == 0
     printed = capsys.readouterr().out
-    assert 'mullaney_agn ' in printed and 'dl14_dust ' in printed and 'fsps ' in printed and 'radio_powerlaw ' in printed and '8 kinds' in printed
+    assert 'mullaney_agn ' in printed and 'dl14_dust ' in printed and 'fsps ' in printed and 'radio_powerlaw ' in printed and 'mbb_dust ' in printed and '11 kinds' in printed
     assert 'tau_varying *, const_50myr, tau_0p1gyr, tau_1gyr' in printed and 'multiage *, age200myr, age400myr' in printed and 'varied_slope *, single' in printed
     assert main(['makelib', 'list', 'bc03']) == 0
     printed = capsys.readouterr().out
@@ -533,7 +533,9 @@ def test_the_presets_of_the_package():
     assert [(name, preset) for name, preset, _, _ in makelib.presets()] == [
         ('lvg', 'co_ci'), ('lvg', 'co_ci_varying_abundance'), ('bc03', 'age200myr'), ('bc03', 'age400myr'), ('bc03', 'multiage'),
         ('fsps', 'const_50myr'), ('fsps', 'tau_0p1gyr'), ('fsps', 'tau_1gyr'), ('fsps', 'tau_varying'), ('fsps_ssp', 'default'),
-        ('mullaney_agn', 'default'), ('dl07_dust', 'default'), ('dl14_dust', 'default'), ('radio_powerlaw', 'single'), ('radio_powerlaw', 'varied_slope')]
+        ('mullaney_agn', 'default'), ('dl07_dust', 'default'), ('dl14_dust', 'default'), ('dl14_dust', 'fir_40_122um'), ('mbb_dust', 'default'),
+        ('fir_thick_dust', 'default'), ('fir_thick_dust', 'lambda_eff_100um'), ('fir_thick_dust', 'lambda_eff_80_100_120um'),
+        ('fir_thick_dust', 'lambda_eff_80_100_300um'), ('radio_powerlaw', 'single'), ('radio_powerlaw', 'varied_slope'), ('hfls3_sb', 'default')]
     for name, preset, path, first in makelib.presets():
         recipe, where = makelib.load(path)
         assert where == path and where.parent == PRESETS / name and Path(recipe.base) == path.parent and recipe.name and recipe.formats
@@ -550,6 +552,7 @@ SHIPPED_LIBRARIES = [  # (the kind of library, its preset -- None: the default o
     ('radio_powerlaw', 'single', 'RadioPowerlaw.Single.lib.SED', None),
     ('mullaney_agn', None, 'lib.MullaneyAGN.SED', None),
     ('dl14_dust', None, 'lib.DL07UPD2010.DuoCom.SED', None),
+    ('dl14_dust', 'fir_40_122um', 'lib.DL07UPD2010FIR40122.DuoCom.SED', None),
     ('dl07_dust', None, 'lib.DL07.DuoCom.SED', None),
     ('bc03', 'age200myr', 'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age200Myr.EBV.SED', 'bc03'),
     ('bc03', 'age400myr', 'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age400Myr.EBV.SED', 'bc03'),

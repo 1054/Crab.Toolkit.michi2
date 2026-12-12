@@ -1,0 +1,12 @@
+# Modified blackbodies with the slope beta from 1.5 to 3.2 by 0.1 (18 values) and the temperature from 10 to 100 K by
+# 2 K (46), from 3 um to 1.0165 m by 0.01 in log10 of the wavelength (554), for a mass-opacity of 1.5 cm^2 g^-1 at 850 um:
+# the library lib.dust.MBB.SED made on 2019-06-06 (not shipped with michi2 v05). L_dust is the flux integrated over
+# 8-1000 um. The temperature is the slower parameter of the grid, beta the faster.
+kind: sed.mbb_dust
+name: lib.dust.MBB
+formats: [ascii, fits]
+beta: {first: 1.5, last: 3.2, step: 0.1}
+t_dust: {first: 10.0, last: 100.0, step: 2.0}
+wavelength: {first: 'log10(3.0)', last: 6.01, step: 0.01}  # log10 of the wavelength in um; the line is not gone past the last value, as the arange of the script: 554 points, the last at 1.0165e6 um
+kappa_850: 1.5  # cm^2 g^-1
+band: [8.0, 1000.0]  # the band of L_dust, in um

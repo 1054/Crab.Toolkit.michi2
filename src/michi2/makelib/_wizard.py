@@ -2,7 +2,8 @@
 
 Three steps, each answered with lines of the standard input (a test feeds them): the kind of library, with whether the
 third-party data it reads are there; its preset and its parameters -- Enter keeps them all, `name values` changes one
-(`ebv 0,2,0.1`), `name` alone says what it is --; and where the library goes, under what name, in what formats. The
+(`ebv 0,2,0.1`; values one by one that are three are written as YAML, `lambda_eff=[80, 100, 120]`, as on the command
+line), `name` alone says what it is --; and where the library goes, under what name, in what formats. The
 wizard ends with the command line that makes the same library, offers to save what was answered as a recipe
 (`--recipe FILE` takes it), and to make the library then and there.
 """
@@ -129,9 +130,14 @@ def run(log=lambda text: None, read=None):
                                        'not said' if value is None else setting.shown(value)))
             continue
         trial, fresh, why = dict(given), None, None
+        typed = words[1].strip()
         try:
-            for at, what in setting.parse(words[1].strip()).items():
-                set_value(trial, at, what)
+            if typed.startswith(('[', '{')):  # a value written as YAML, as on the command line: three values one by one are [a, b, c]
+                from ..config import parse_value
+                set_value(trial, setting.name, parse_value(typed))
+            else:
+                for at, what in setting.parse(typed).items():
+                    set_value(trial, at, what)
             fresh, why = read_again(trial)
         except WRONG as error:
             why = str(error)

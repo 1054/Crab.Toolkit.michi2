@@ -1,0 +1,16 @@
+# Dust grey and thick in the far-infrared: the wavelength lambda_eff where the optical depth is one from 80 to 200 um
+# (10 values equally spaced), the slope beta from 1.6 to 2.4 (9), the temperature from 10 to 100 K equally spaced in
+# log10 (20), for a mass-opacity of 6 cm^2 g^-1 at 250 um, at 1000 wavelengths from 1 um to 50 mm equally spaced in
+# log10: the library lib.FIR.optical.thick.graybody.dust.SED of michi2 v05, made on 2023-02-13. lgLIR is the flux
+# summed over 8-1000 um, in mJy GHz per Mpc^2 for a solar mass of dust per Mpc^2. The script had a correction for the
+# CMB in it that it did not apply; there is none here.
+kind: sed.fir_thick_dust
+name: lib.FIR.optical.thick.graybody.dust
+formats: [ascii, fits]
+lambda_eff: {first: 80.0, last: 200.0, step: '120.0/9.0'}
+beta: {first: 1.6, last: 2.4, step: 0.1}
+t_dust: {first: 1.0, last: 2.0, step: '1.0/19.0'}  # log10 of the temperature in K: 20 values equally spaced
+wavelength: {first: 0.0, last: 'log10(5e4)', step: 'log10(5e4)/999'}  # log10 of the wavelength in um: 1000 values equally spaced
+kappa_250: 6.0  # cm^2 g^-1, at lambda_0
+lambda_0: 250.0  # um
+band: [8.0, 1000.0]  # the band of lgLIR, in um

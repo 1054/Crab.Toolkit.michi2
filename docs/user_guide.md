@@ -488,8 +488,11 @@ named -- and *parameters*, which `--set` changes on top of a preset:
 | `fsps_ssp` | `default`: simple stellar populations of FSPS at three ages |
 | `mullaney_agn` | `default`: the three types of AGN of Mullaney et al. (2011) |
 | `dl07_dust` | `default`: Draine & Li (2007), their files as first published |
-| `dl14_dust` | `default`: the same, their files updated in 2014 |
+| `dl14_dust` | `default`, `fir_40_122um`: the same, their files updated in 2014 -- the second with a third band, 40–122 µm |
+| `mbb_dust` | `default`: modified blackbodies, the slope β and the temperature on a grid |
+| `fir_thick_dust` | `default`, `lambda_eff_100um`, `lambda_eff_80_100_120um`, `lambda_eff_80_100_300um`: dust grey and thick in the far-infrared |
 | `radio_powerlaw` | `varied_slope`, `single`: power laws of the radio continuum |
+| `hfls3_sb` | `default`: the starburst template of HFLS-3 |
 
 ```bash
 michi2 makelib list                          # the kinds, their presets, and whether the third-party data are there
@@ -506,7 +509,8 @@ A parameter is given to `--set` as `NAME=first,last,step` (a line of values)
 or `NAME=a,b,c` (the values one by one); one that is a single value takes
 one, and one that is a flag takes `true` or `false`. A value written as YAML
 -- starting with `[` or `{` -- is taken as a recipe would have it, so that
-three values one by one are `[a, b, c]`. Some parameters name what there is
+three values one by one are `[a, b, c]`; the three of a line may be an expression
+(``wavelength=log10(3.0),6.01,0.01``, ``t_dust=1,2,1.0/19.0``). Some parameters name what there is
 -- the ages of BC03 among those it printed (`ages`), the time scales FSPS was
 run for (`tau`), the minimum radiation fields and the mixtures of PAHs of
 Draine & Li (`umin`, `qpah`) --, and a value that is not among them is
@@ -527,7 +531,8 @@ make templates of lines call it.
 **The wizard.** `michi2 makelib` alone asks for a library in three steps, on
 the standard input: the kind, with whether the third-party data it reads are
 there; its preset and its parameters -- Enter keeps them all, `name values`
-changes one (`ebv 0,2,0.1`), `name` alone says what it is, and after every
+changes one (`ebv 0,2,0.1`; three values one by one are written as YAML,
+`lambda_eff=[80, 100, 120]`, as on the command line), `name` alone says what it is, and after every
 change it says how many templates the library has (for line ladders, how many
 runs of RADEX, and about how long they take) --; and where the library goes,
 under what name, in what formats. It ends with the command line that makes
@@ -680,12 +685,15 @@ recipe gives it back row for row.
 A library of SED templates is what the models printed, read as a *recipe*
 says: the spectra of BC03 and FSPS dimmed by the law of Calzetti et al. (2000)
 on a grid of E(B−V), the dust emission of Draine & Li (2007), the AGN spectra
-of Mullaney et al. (2011), power laws of the radio continuum. A library is
+of Mullaney et al. (2011), power laws of the radio continuum, modified blackbodies
+and dust grey and thick in the far-infrared, the starburst template of HFLS-3. A library is
 rest-frame (the `(1+z)` of the formula in its header is applied in the fit),
 so nothing of a redshift goes into it. The kinds are those of the table in
 section 9, and their presets are in `michi2/makelib/presets/<kind>/`: each is
-one of the libraries that came with michi2 v05 -- but `tau_varying` of `fsps`,
-the library of 2025 --, and gives it back (the last subsection but one).
+one of the libraries that were made before -- most came with michi2 v05;
+`tau_varying` of `fsps` is the library of 2025; the modified blackbodies, the HFLS-3
+template and the three other grids of the dust grey and thick are those of
+make.libs --, and gives it back (the last subsection but one).
 
 | kind: preset | what it makes |
 |---|---|
@@ -697,8 +705,13 @@ the library of 2025 --, and gives it back (the last subsection but one).
 | `fsps_ssp`: `default` | FSPS, simple stellar populations at three ages |
 | `dl07_dust`: `default` | Draine & Li (2007), their original files: `lib.DL07.HiExCom` and `lib.DL07.LoExCom` |
 | `dl14_dust`: `default` | Draine & Li, their files updated in 2014: `lib.DL07UPD2010.HiExCom` and `lib.DL07UPD2010.LoExCom` |
+| `dl14_dust`: `fir_40_122um` | the same with a third band, the flux over 40–122 µm (`lgLFIR122`): `lib.DL07.2010.03.18.spec.2.0.with.LFIR.40.122.HiExCom` and `.LoExCom` |
+| `mbb_dust`: `default` | modified blackbodies, β from 1.5 to 3.2 (18) and T from 10 to 100 K (46), `lib.dust.MBB`; made in 2019, not shipped with v05 |
+| `fir_thick_dust`: `default` | dust grey and thick, λ_eff from 80 to 200 µm (10), β from 1.6 to 2.4 (9), T from 10 to 100 K in log10 (20): `lib.FIR.optical.thick.graybody.dust` |
+| `fir_thick_dust`: `lambda_eff_100um`, `lambda_eff_80_100_120um`, `lambda_eff_80_100_300um` | the same on the three other grids the scripts of 2023 had; libraries that were not kept |
 | `mullaney_agn`: `default` | the three types of AGN of Mullaney et al. (2011) |
 | `radio_powerlaw`: `varied_slope`, `single` | power laws of the radio continuum, the slope on a grid or one |
+| `hfls3_sb`: `default` | the starburst template of HFLS-3, `lib.HFLS-3_SB`; made in 2017, not shipped with v05 |
 
 ```bash
 michi2 makelib setup                             # once: the third-party data, where the recipes read them
@@ -738,6 +751,7 @@ there (`--force` writes over it); `--only radex,dl07` takes some of the data;
 | `dl14/` | the files of Draine & Li updated in 2014: `U0.100_0.100_MW3.1_000/spec_1.0.dat`, … | `01_SED_Models/DL07_2014_updates/dl2014/` |
 | `dl07/` | their original files: `U0.10/U0.10_0.10_MW3.1_00.txt`, … | `DL07spec.tgz` in `01_SED_Models/DL07/` |
 | `mullaney/` | `Mullaney_AGN_table3.txt` | `01_SED_Models/MullaneyAGNspec/` |
+| `hfls3/` | the starburst template of HFLS-3: `sed_z101_U101_radio.Riechers.txt` | `02_Make_Lib_SED/HFLS-3_SB_Template/` |
 
 `radex/`, for the line ladders, is in section 9; what the directory holds
 altogether is in its `README.md`.
@@ -746,7 +760,9 @@ The models can be elsewhere too: the directory is then `--models DIR`, or
 `$MICHI2_SED_MODELS`, or `models:` in the recipe, in the layout above or in
 one of one's own when the recipe is; a relative one is relative to where it
 is given (the recipe, or the command line), and a file named in a recipe is
-relative to it. Only the radio power laws need nothing. Where each model
+relative to it. The radio power laws, the modified blackbodies and the dust
+grey and thick need nothing; the HFLS-3 template reads `hfls3/`, a table of
+1985 wavelengths and fluxes. Where each model
 comes from, how it is built and what was run for the libraries of v05 is in
 [models.md](models.md).
 
@@ -754,9 +770,10 @@ What is written, into `--out` (`makelib_output` unless said): `<name>.SED`,
 `<name>.fits`, `<name>.fits.gz` or `<name>.h5`, by `formats` of the recipe
 (`--formats` in its place). It is the same library in all of them, to the
 digit: every number is written as the ASCII format prints it, and the other
-formats hold that. The thirteen recipes take 40 seconds together on a
+formats hold that. The twenty presets take 45 seconds together on a
 laptop; the largest library, `tau_varying` of `fsps` (1800 spectra of 1963
-wavelengths), is 417 MB in ASCII and 28 MB in FITS or HDF5. The first lines of
+wavelengths), is 417 MB in ASCII and 28 MB in FITS or HDF5; the one of dust
+grey and thick (1800 spectra of 1000 wavelengths) 164 MB and 14 MB. The first lines of
 the header are the record, as for a library of line ladders (section 9): the
 date, the version of michi2, the recipe as it was read and its SHA-256, a
 `SET =` line for every `--set`, and an `INPUTSHA =` line for every file that
@@ -765,10 +782,12 @@ was read, its SHA-256 and its path in the directory of the models.
 ### The recipe
 
 The recipe of each kind is in the table above; these are its parts. `kind` is
-`sed.` and one of the six below, `name` is the name of the files, `formats`
+`sed.` and one of the nine below, `name` is the name of the files, `formats`
 and `models` as in section 9. A list of values can be written out, or as
 `first`, `last`, `step`; a number that YAML does not read as one (`2e5`: it
-wants a sign, `2.0e+5`) is a number all the same.
+wants a sign, `2.0e+5`) is a number all the same, and the three of a line may
+be an expression in quotes (`'120.0/9.0'`, `'1.0/19.0'`): ten points from 80
+to 200 µm, or twenty from 10 to 100 K in log10, are such lines.
 
 - `sed.bc03`: `metallicity`; `spectra`, a list of the files of BC03, each with
   its `age_myr` -- or all of them by a `table` with, a row a spectrum, the age
@@ -788,7 +807,9 @@ wants a sign, `2.0e+5`) is a number all the same.
   other; `codes`, how the original directories name the qPAH (00 to 60);
   `alpha` (2.0), the exponent of the distribution of the radiation fields of
   the high-excitation component; `bands`, named as their parameter, the flux
-  integrated over two wavelengths as log10; `step` of that integral (0.005);
+  integrated over two wavelengths as log10 -- a third one, `lgLFIR122` over
+  40–122 µm, in the preset `fir_40_122um` --; `step` of that integral (0.005;
+  0.0001 in both presets of this kind);
   `dgr_column`, whether `fGDR` is a column (true for the files of 2014). Two
   libraries are made, `<name>.HiExCom` and `<name>.LoExCom`.
 - `sed.mullaney_agn`: `table`; `types`, the column of the table for each type
@@ -796,6 +817,24 @@ wants a sign, `2.0e+5`) is a number all the same.
   `band` over which Lbol is integrated; `step`.
 - `sed.radio_powerlaw`: `slopes`; `wavelength`, the grid in log10 of the
   wavelength in µm; `normalised_at`, where every power law is 1 mJy.
+- `sed.mbb_dust`: `beta`; `t_dust`, the temperatures in K; `wavelength`, the grid
+  in log10 of the wavelength in µm; `kappa_850`, the mass-opacity of the dust at
+  850 µm in cm² g⁻¹ (1.5); `band`, the two wavelengths of `L_dust` (8 and 1000
+  µm). The flux is B_ν(T) (ν/ν_850)^β κ_850 for a solar mass of dust a megaparsec
+  away, in mJy per solar mass per Mpc²; `L_dust` is its integral over `band`,
+  the trapezoid rule on the wavelengths of the library, in L☉ per Mpc².
+- `sed.fir_thick_dust`: `lambda_eff` in µm; `beta`; `t_dust`, the grid in log10 of
+  the temperature in K; `wavelength`, as above; `kappa_250`, the mass-opacity at
+  `lambda_0` (6 cm² g⁻¹ at 250 µm); `band`, the two wavelengths of `lgLIR` (8 and
+  1000 µm). The opacity is κ = κ_eff (1 − e^(−(ν/ν_eff)^β)) with κ_eff =
+  κ_250 (ν_eff/ν_0)^β: it grows as (ν/ν_eff)^β up to λ_eff, where the optical
+  depth is one, and stays there. `lgLIR` is the log10 of Σ Δν S_ν over `band` in
+  mJy GHz per solar mass per Mpc² (divide by 40.31970 for L☉ per Mpc²), each
+  wavelength standing for its distance to the next one in frequency.
+- `sed.hfls3_sb`: `table`, the table of HFLS-3 (`hfls3/sed_z101_U101_radio.Riechers.txt`,
+  its first column the wavelength in µm and its second the flux); `smooth`, the
+  width in points of the running mean the wavelength times the flux is made into
+  (13; 1: none). One template, without a parameter.
 
 ### What is kept of the old scripts
 
@@ -818,11 +857,31 @@ The libraries are made as the IDL programs and the SuperMongo macros of
   it is off it by up to 0.3% (0.0013 in log10) and by 0.006%. The recipes
   keep the steps the old libraries were made with, so that their values come
   back; `step: 0.0001` in a recipe gives the integral.
+- The modified blackbodies as the script of 2019 computed them, with what
+  astropy 2 to 3 gave it: h and k_B of CODATA 2014, the solar mass as the
+  nominal GM☉ over G of CODATA 2014 (1.98847541533e33 g), the megaparsec as the
+  au over tan of a second of arc. The dust grey and thick as the script of 2023
+  did, with what astropy 5 gave it: h and k_B of CODATA 2018, the solar mass as
+  the nominal GM☉ over G of CODATA 2018 (1.9884098707e33 g), the megaparsec of
+  IAU 2015. These are written out in `_kernel.py`, that a library does not
+  move with the version of astropy. **The solar mass of the first library is
+  larger than that of the second by 3.3e-5** (G changed between CODATA 2014 and
+  2018): the flux per solar mass of dust of the two kinds is not on the same
+  scale. The mass, the opacity, the 1e26 of the Jy and the square of the
+  distance are multiplied into one factor before they meet the black body,
+  that no number is lost on the way: the flux is 0 only where eˣ − 1
+  overflows, x = hν/kT above 709.78.
+- The HFLS-3 template as the macro of 2017 made it: the wavelength times the
+  flux of the table, a running mean of 13 points in which the first and the last
+  number stand in for what lies beyond them.
 - Three mistakes of the old headers are corrected in the text, not in the
   numbers: the MultiAge library of BC03 said `*(1+z)` where the fit has
   `/(1+z)`; the libraries of Draine & Li said that `lgLTIR` was in mJy·GHz
   where it is in L☉ per Mpc²; the libraries of FSPS said `PAR4` for the
-  sixth parameter. The other comments of the header are the same in every
+  the sixth parameter; the modified blackbodies said that `L_dust` was
+  integrated over 1–1000 µm (it is 8–1000 µm) and called their flux Jy (it is
+  mJy); the library of dust grey and thick calls its last parameter `lgMdust`
+  where the column is `Mdust`, 1.000. The other comments of the header are the same in every
   library now (`the column of this parameter`, `values on the grid`), where
   the old ones had their own wording each.
 
@@ -830,17 +889,28 @@ The libraries are made as the IDL programs and the SuperMongo macros of
 
 `MICHI2_SED_MODELS=/path/to/the/models python -m pytest tests/test_makelib_sed.py`,
 or the same without the variable when the third-party data are in place,
-makes the twelve libraries of `data/lib_SED` again and compares every row
+makes the thirteen libraries of `data/lib_SED` again and compares every row
 with them (without either, these tests are skipped):
 
 | libraries | rows the same to the digit | what differs |
 |---|---|---|
-| the two of the radio, Mullaney AGN, the four of Draine & Li | all | nothing: SuperMongo alone made them |
+| the two of the radio, Mullaney AGN, the six of Draine & Li | all | nothing: SuperMongo alone made them |
 | the three of BC03 | 77% – 82% | at 0.63 µm the flux, by 2.3% at E(B−V) = 1 and 3% at 1.3 (the law above); everything else in the last digit printed (3% of the numbers), IDL having read the models in single precision |
 | the three of FSPS with composite populations | 40% – 79% | in the last digit printed (3% – 8% of the numbers): the wavelength as IDL kept it in single precision, 745 Å being 0.07449999 µm, which the law turns into a part in 1e5 of the flux in the far ultraviolet at the highest E(B−V); and the SFR of ages past the star formation, less than single precision holds (0 there, 1e-70 here) |
 | the simple stellar populations | 66% | the first age, typed in as 0.0075 Gyr where FSPS says 0.0074989; everything else in the last digit printed, as above (IDL read the spectrum itself in single precision too) |
 
 The library of 2025 with every τ is made too, and is checked for its shape.
+`tests/test_makelib_dust.py` makes the library of dust grey and thick again
+(in `data/lib_SED`, so on a fresh checkout) and compares every number with
+it: all are the same but 3150 fluxes deep in the tail of Wien (below
+4.4e-284 mJy), where the library of 2023 has 0 and the formula the number
+itself: astropy's `BlackBody` multiplied eˣ − 1 by c² before dividing by
+it, which overflows for x = hν/kT above 670.75; the formula is 0 only above
+709.78, where eˣ − 1 itself overflows. Where make.libs is on
+the machine (`MICHI2_MAKE_LIBS`, or where `setup` takes it by default) it
+makes the modified blackbodies again, every number the same, and the HFLS-3
+template, its flux the same to the digit (its wavelengths have one digit more
+than in 2017).
 `tests/test_makelib_digests.py` goes with what the package makes now: of
 every recipe, the library again, and the SHA-256 of its data rows against
 `tests/baseline/makelib_digests.json`.

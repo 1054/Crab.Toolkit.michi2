@@ -18,7 +18,7 @@ from michi2.makelib._wizard import run
 
 from test_makelib_sed import bc03_spectrum, data_rows
 
-KINDS = ['lvg', 'bc03', 'fsps', 'fsps_ssp', 'mullaney_agn', 'dl07_dust', 'dl14_dust', 'radio_powerlaw']
+KINDS = ['lvg', 'bc03', 'fsps', 'fsps_ssp', 'mullaney_agn', 'dl07_dust', 'dl14_dust', 'mbb_dust', 'fir_thick_dust', 'radio_powerlaw', 'hfls3_sb']
 
 
 # ---- the kinds, the presets
@@ -34,7 +34,11 @@ def test_the_kinds_and_their_presets():
         assert of_kind.settings_of(makelib.read(path)[0])  # every kind says what may be changed in its default preset
     assert makelib.presets_text(makelib.kind('bc03')) == 'multiage *, age200myr, age400myr' and makelib.presets_text(makelib.kind('fsps')) == 'tau_varying *, const_50myr, tau_0p1gyr, tau_1gyr'
     assert makelib.presets_text(makelib.kind('mullaney_agn')) == 'default'
+    assert makelib.presets_text(makelib.kind('dl14_dust')) == 'default *, fir_40_122um'
+    assert makelib.presets_text(makelib.kind('fir_thick_dust')) == 'default *, lambda_eff_100um, lambda_eff_80_100_120um, lambda_eff_80_100_300um'
     assert makelib.data_text(makelib.kind('radio_powerlaw'), {'bc03': True}) == 'nothing'
+    assert makelib.data_text(makelib.kind('mbb_dust'), {}) == 'nothing' and makelib.data_text(makelib.kind('fir_thick_dust'), {}) == 'nothing'
+    assert makelib.data_text(makelib.kind('hfls3_sb'), {'hfls3': True}) == 'hfls3: there' and makelib.data_text(makelib.kind('hfls3_sb'), {}) == 'hfls3: NOT there'
     assert makelib.data_text(makelib.kind('dl14_dust'), {'dl14': True}) == 'dl14: there' and makelib.data_text(makelib.kind('lvg'), {}) == 'radex: NOT there'
     assert set(makelib.data_there()) == {group.name for group in data.GROUPS} and set(makelib.data_there().values()) <= {True, False}
     with pytest.raises(RecipeError, match="there is no kind of library called 'bc03s': lvg, bc03"):
@@ -133,6 +137,18 @@ def test_what_the_parameters_of_each_kind_do():
     assert recipe.alpha == 1.8 and not recipe.dgr_column and recipe.codes == ['000', '100']
     recipe = makelib.prepare('radio_powerlaw', sets=['wavelength=2,4,1', 'normalised_at=1e5'])[0]
     assert recipe.log_wave == [2.0, 3.0, 4.0] and recipe.normalised_at == 1e5
+    recipe = makelib.prepare('mbb_dust', sets=['beta=1.8,2.0', 't_dust=20,40,20', 'wavelength=2,3,1', 'kappa_850=2.5', 'band=40,500'])[0]
+    assert recipe.beta == [1.8, 2.0] and recipe.t_dust == [20.0, 40.0] and recipe.log_wave == [2.0, 3.0] and recipe.kappa_850 == 2.5 and recipe.band == [40.0, 500.0]
+    recipe = makelib.prepare('fir_thick_dust', sets=['lambda_eff=[80, 100]', 'beta=1.8,2.0', 't_dust=1.0,1.5,0.5', 'lambda_0=850'])[0]
+    assert recipe.lambda_eff == [80.0, 100.0] and recipe.beta == [1.8, 2.0] and recipe.log_t_dust == [1.0, 1.5] and recipe.lambda_0 == 850.0 and recipe.kappa_250 == 6.0
+    recipe = makelib.prepare('fir_thick_dust', preset='lambda_eff_80_100_300um', sets=['lambda_eff=[80, 300]', 't_dust=[1.0, 1.3]'])[0]  # the values one by one, written as YAML
+    assert recipe.lambda_eff == [80.0, 300.0] and recipe.log_t_dust == [1.0, 1.3]
+    recipe = makelib.prepare('dl14_dust', sets=['bands.lgLFIR122=[40, 122]'])[0]  # a band the preset has not: any other key of the recipe, as YAML
+    assert [name for name, _ in recipe.bands] == ['lgLTIR', 'lgLFIR', 'lgLFIR122'] and recipe.bands[2][1] == [40.0, 122.0]
+    recipe = makelib.prepare('hfls3_sb', sets=['smooth=1'])[0]
+    assert recipe.smooth == 1 and recipe.table == 'hfls3/sed_z101_U101_radio.Riechers.txt'
+    recipe = makelib.prepare('dl14_dust', preset='fir_40_122um', sets=['bands.lgLFIR122=40,100'])[0]
+    assert recipe.bands == [('lgLTIR', [8.0, 1000.0]), ('lgLFIR', [40.0, 400.0]), ('lgLFIR122', [40.0, 100.0])] and recipe.name == 'lib.DL07.2010.03.18.spec.2.0.with.LFIR.40.122'
     recipe = makelib.prepare('lvg', sets=['grid.X_CICO=0.1,1.0,0.3', 'grid.log_T_kin=log10(5),log10(200),0.1', 'model.dvddr=8.0', 'redshift=0.05'])[0]
     assert [len(axis) for _, axis in recipe.axes] == [4, 41, 17] and recipe.redshift == 0.05
     assert dict(recipe.model)['dvddr'] == 8.0 and recipe.overrides == ['grid.X_CICO=0.1,1.0,0.3', 'grid.log_T_kin=log10(5),log10(200),0.1', 'model.dvddr=8.0', 'redshift=0.05']
@@ -158,6 +174,14 @@ def test_what_the_parameters_of_each_kind_do():
     ('dl07_dust', ['umin=0.13'], 'umin: 0.13 is not one of those there are: 0.10, 0.15'),
     ('dl14_dust', ['alpha=x'], 'alpha: a number, not'),
     ('radio_powerlaw', ['slopes=0,1,0'], 'slopes: from 0 to 1 by 0 is not a line of numbers'),
+    ('mbb_dust', ['band=8'], 'band: the two wavelengths of L_dust in um, not [8]'),
+    ('mbb_dust', ['kappa_850=0'], 'kappa_850: a number above 0'),
+    ('mbb_dust', ['t_dust=0,10,2'], 't_dust: temperatures above 0, not 0 K'),
+    ('mbb_dust', ['nope=1'], "mbb_dust has no parameter 'nope': beta, t_dust, wavelength, kappa_850, band"),
+    ('fir_thick_dust', ['t_dust=2,1,0.1'], 't_dust: from 2 to 1 by 0.1 is not a line of numbers'),
+    ('fir_thick_dust', ['band=500,8'], 'band: from a shorter wavelength to a longer one, not [500.0, 8.0]'),
+    ('hfls3_sb', ['smooth=12'], 'smooth: the width of the running mean in points, an odd number, not 12'),
+    ('dl14_dust', ['bands.lgLFIR122=40,122'], "bands.lgLFIR122: a list, not '40,122'"),
     ('lvg', ['grid.X_CICO=0.1,1,'], 'nothing between two commas of it, or at an end of it'),
     ('lvg', ['model.dvddr=log10(1'], 'a bracket is opened in it that is not closed'),
     ('lvg', ['nope=1'], "lvg has no parameter 'nope': grid.X_CICO, grid.log_n_H2"),
@@ -239,9 +263,28 @@ def wizard(answers):
 def test_the_wizard_with_everything_as_it_comes():
     """The answers: the kind, its preset, Enter on the parameters, the name, the directory, the formats, nothing to save, and not to make it."""
     code, printed = wizard(['radio_powerlaw', '', '', '', '', '', '', 'n'])
-    assert code == 0 and '8  radio_powerlaw  [nothing]' in printed and re.search(r'\n  slopes += 0,1,0\.2\n', printed)
+    assert code == 0 and '10  radio_powerlaw  [nothing]' in printed and re.search(r'\n  slopes += 0,1,0\.2\n', printed)
+    assert '8  mbb_dust        [nothing]' in printed and '11  hfls3_sb        [hfls3: NOT there]' in printed
     assert 'The library: 6 slopes: 6 templates.' in printed
     assert '  michi2 makelib radio_powerlaw --out makelib_output --formats ascii,fits' in printed and 'Nothing is made now.' in printed
+
+
+def test_the_wizard_on_a_kind_that_computes(tmp_path):
+    """mbb_dust has one preset and reads nothing: two parameters changed on the keyboard, then the library made."""
+    out = tmp_path / 'out'
+    code, printed = wizard(['mbb_dust', 'beta 1.8,2.0,0.2', 't_dust 20,40,20', '?', '', 'mine', str(out), 'ascii,fits', '', 'y'])
+    assert code == 0, printed
+    assert re.search(r'\n  wavelength += log10\(3\.0\),6\.01,0\.01\n', printed) and '  kappa_850        = 1.5' in printed and '  band             = 8,1000' in printed
+    assert 'beta = 1.8,2,0.2; 2 slopes by 46 temperatures: 92 templates.' in printed and 't_dust = 20,40,20; 2 slopes by 2 temperatures: 4 templates.' in printed
+    assert 'The library: 2 slopes by 2 temperatures: 4 templates, with beta=1.8,2.0,0.2 and t_dust=20,40,20.' in printed
+    assert '  michi2 makelib mbb_dust --set beta=1.8,2.0,0.2 --set t_dust=20,40,20 --name mine --out %s --formats ascii,fits' % out in printed
+    library = lib.read_library(str(out / 'mine.fits'))
+    assert (library.ntpl, library.nchan) == (4, 554) and library.params[:, 0].tolist() == [1.8, 2.0] * 2 and library.params[:, 1].tolist() == [20.0, 20.0, 40.0, 40.0]
+    code, printed = wizard(['9', 'lambda_eff_80_100_300um', 'lambda_eff=[80, 300]', '', 'thick', str(out), 'ascii', '', 'n'])
+    assert code == 0, printed
+    assert 'Its presets: default (the default), lambda_eff_100um, lambda_eff_80_100_120um, lambda_eff_80_100_300um.' in printed
+    assert 'lambda_eff = 80,300; 2 lambda_eff by 3 slopes by 15 temperatures: 90 templates.' in printed
+    assert "  michi2 makelib fir_thick_dust --preset lambda_eff_80_100_300um --set 'lambda_eff=[80, 300]' --name thick --out %s --formats ascii" % out in printed  # as shlex joins it
 
 
 def test_the_wizard_quits_or_runs_out_of_answers():

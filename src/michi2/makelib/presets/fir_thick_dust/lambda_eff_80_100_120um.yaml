@@ -1,0 +1,13 @@
+# Dust grey and thick in the far-infrared as the default preset, on another grid of lambda_eff, beta and t_dust: lambda_eff at 80, 100 and 120 um, beta 1.8, 2.0 and 2.2, the temperature from 10 to 80 K.
+# One of the three other scripts of 2023; the library it wrote was not kept, and michi2 v05 did not ship it. For what
+# the library holds see the default preset.
+kind: sed.fir_thick_dust
+name: lib.FIR.optical.thick.graybody.dust.lambda_eff_80_100_120um
+formats: [ascii, fits]
+lambda_eff: [80.0, 100.0, 120.0]
+beta: [1.8, 2.0, 2.2]
+t_dust: {first: 1.0, last: 'log10(80.0)', step: '(log10(80.0)-1.0)/14.0'}  # log10 of the temperature in K: 15 values equally spaced, from 10 to 80 K
+wavelength: {first: 0.0, last: 'log10(5e4)', step: 'log10(5e4)/999'}  # log10 of the wavelength in um: 1000 values equally spaced
+kappa_250: 6.0  # cm^2 g^-1, at lambda_0
+lambda_0: 250.0  # um
+band: [8.0, 1000.0]  # the band of lgLIR, in um

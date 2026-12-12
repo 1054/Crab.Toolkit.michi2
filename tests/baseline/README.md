@@ -35,7 +35,11 @@ line ladders. It was written on 2026-12-12 with the package at 1ec7f80, by
 `michi2 makelib setup`, or the models by `MICHI2_SED_MODELS` and RADEX by
 `MICHI2_RADEX`); `tests/test_makelib_digests.py` makes the libraries again
 and compares. The rows are what the presets make; the header, which has the
-date, is not hashed.
+date, is not hashed. The seven presets of the modified blackbodies, of the dust
+grey and thick, of the HFLS-3 template and of the third band of Draine and Li
+were added on 2026-12-12 with the package at `466702a` (the note of the file
+says which). What `mbb_dust` and `fir_thick_dust` make is compared on a fresh
+checkout too, by `tests/test_makelib_dust.py`: they need no third-party data.
 
 Regenerate, from the root of the repository (the michi2_v05 binary of your
 platform must be runnable):

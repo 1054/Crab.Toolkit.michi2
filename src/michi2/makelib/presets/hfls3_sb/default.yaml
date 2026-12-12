@@ -1,0 +1,8 @@
+# The starburst template of HFLS-3 (Riechers et al. 2013): the wavelength times the flux of the table, as a running mean
+# of 13 points, at 1985 wavelengths from 1 um to 870 mm: the library lib.HFLS-3_SB.SED made on 2017-03-07 (not shipped
+# with michi2 v05). One template, without a parameter.
+kind: sed.hfls3_sb
+name: lib.HFLS-3_SB
+formats: [ascii, fits]
+table: hfls3/sed_z101_U101_radio.Riechers.txt
+smooth: 13  # the width of the running mean in points; 1: no running mean

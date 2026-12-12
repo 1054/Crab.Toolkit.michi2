@@ -49,12 +49,14 @@ def test_every_preset_of_templates_makes_the_rows_it_made(tmp_path, third_party_
     kept = json.loads(KEPT.read_text())['libraries']
     assert sorted(name for name in kept if not name.startswith('lvg/')) == keys(False)
     models = os.environ.get('MICHI2_SED_MODELS')
-    if models is None and (third_party_data is None or not (third_party_data / 'bc03').is_dir()):
-        pytest.skip('no models to read: MICHI2_SED_MODELS is the directory of the models, or `michi2 makelib setup` puts them '
-                    'where the presets read them (the user guide, making a library of SEDs)')
-    for name, files in kept.items():
+    if models is not None and not Path(models).is_dir():
+        pytest.skip('no models to read at %s: MICHI2_SED_MODELS names a directory that is not there' % models)
+    data = models is not None or (third_party_data is not None and (third_party_data / 'bc03').is_dir())
+    for name, files in sorted(kept.items()):
         if not name.startswith('lvg/'):
             kind, preset = name.split('/')
+            if makelib.kind(kind).groups and not data:  # a kind that reads the third-party data: without it its test is skipped
+                continue
             assert made(makelib.prepare(kind, preset)[0], tmp_path / name.replace('/', '_'), models=models) == files, name
 
 

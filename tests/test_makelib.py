@@ -402,7 +402,7 @@ def test_the_command_line(radex, tmp_path, capsys, monkeypatch, core_build):
     monkeypatch.delenv('MICHI2_RADEX', raising=False)
     assert main(['makelib', 'list']) == 0
     printed = capsys.readouterr().out
-    assert 'co_ci_varying_abundance *, co_ci' in printed and '8 kinds' in printed  # 2 of line ladders, 13 of SED templates
+    assert 'co_ci_varying_abundance *, co_ci' in printed and '11 kinds' in printed  # 2 of line ladders, 20 of SED templates
     recipe = tmp_path / 'toy.yaml'
     recipe.write_text(TOY)
     out = tmp_path / 'out'

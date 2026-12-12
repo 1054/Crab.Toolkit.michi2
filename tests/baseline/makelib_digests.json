@@ -97,8 +97,54 @@
     "rows": 606,
     "sha256": "81091f3b7fbb25b65ec21606fb4645fa0568a81d927f1fa58d57b48b08d389ed"
    }
+  },
+  "dl14_dust/fir_40_122um": {
+   "lib.DL07.2010.03.18.spec.2.0.with.LFIR.40.122.HiExCom.SED": {
+    "rows": 396396,
+    "sha256": "430f3a0c858230a844b1cde386f775bcc9a87958ebe3f677585a08c25792d650"
+   },
+   "lib.DL07.2010.03.18.spec.2.0.with.LFIR.40.122.LoExCom.SED": {
+    "rows": 396396,
+    "sha256": "7de8481a277c07dca371285c701075e1e0304348fead999e1e53991f23a0e85b"
+   }
+  },
+  "mbb_dust/default": {
+   "lib.dust.MBB.SED": {
+    "rows": 458712,
+    "sha256": "99e4072715acf76af17ce3637712351a1c536a42a526a180fee85fa623d27021"
+   }
+  },
+  "fir_thick_dust/default": {
+   "lib.FIR.optical.thick.graybody.dust.SED": {
+    "rows": 1800000,
+    "sha256": "d4f4a09774bb3b4e0e33906900a9c9993685f2fa1547d13a7e1c11d2801af5bc"
+   }
+  },
+  "fir_thick_dust/lambda_eff_100um": {
+   "lib.FIR.optical.thick.graybody.dust.lambda_eff.100um.SED": {
+    "rows": 60000,
+    "sha256": "773cb4152e9420592a9800d61f3d40b78a5e013c666059c8157eff73366e5213"
+   }
+  },
+  "fir_thick_dust/lambda_eff_80_100_120um": {
+   "lib.FIR.optical.thick.graybody.dust.lambda_eff_80_100_120um.SED": {
+    "rows": 135000,
+    "sha256": "63dfdda3d81b4bfb3b37805778fa89cc05ea624194cbc7b61bf1cc25df6ba9e8"
+   }
+  },
+  "fir_thick_dust/lambda_eff_80_100_300um": {
+   "lib.FIR.optical.thick.graybody.dust.lambda_eff_80_100_300um.SED": {
+    "rows": 225000,
+    "sha256": "f70c4dfa08d22f8dce8b4a7a644272a673738249a5f57fc1488f100ef1a1573d"
+   }
+  },
+  "hfls3_sb/default": {
+   "lib.HFLS-3_SB.SED": {
+    "rows": 1985,
+    "sha256": "b6871985827b18484511cd32fb3fb4a442dd1603c2f0a1db083f94f1f695999c"
+   }
   }
  },
  "radex": "5a2c111ab7e38204f0d6d5b4bd8193cebab9ef7ac959223859313657ffe733ca",
- "note": "Made on 2026-12-12 with the package at 1ec7f80, by tests/baseline/make_makelib_digests.py, before anything of the kinds and the presets was written: every preset of the package (then a recipe of it), in ASCII. What is hashed is the data rows of a library, the lines after its header, as they are written; the header has the date and the recipe. A key is <kind>/<preset>. The line ladders are those of the RADEX whose SHA-256 is said (radex/bin/radex of the third-party data, built on an arm64 Mac): another build gives the weakest lines in other last digits (user guide, section 9)."
+ "note": "Made on 2026-12-12 with the package at 1ec7f80, by tests/baseline/make_makelib_digests.py, before anything of the kinds and the presets was written: every preset of the package (then a recipe of it), in ASCII. What is hashed is the data rows of a library, the lines after its header, as they are written; the header has the date and the recipe. A key is <kind>/<preset>. The line ladders are those of the RADEX whose SHA-256 is said (radex/bin/radex of the third-party data, built on an arm64 Mac): another build gives the weakest lines in other last digits (user guide, section 9). Added on 2026-12-12 with the package at 466702a: dl14_dust/fir_40_122um, mbb_dust/default, fir_thick_dust/default, fir_thick_dust/lambda_eff_100um, fir_thick_dust/lambda_eff_80_100_120um, fir_thick_dust/lambda_eff_80_100_300um, hfls3_sb/default."
 }

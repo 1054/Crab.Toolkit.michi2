@@ -59,7 +59,8 @@ table or cubes: parameter maps and error maps), `michi2 sed|lvg postprocess`
 makes the new tables and plots from a fit made by the v05 scripts below, and
 `michi2 makelib` makes the libraries by kind -- line ladders (`lvg`), RADEX
 over a grid; stellar populations of BC03 and FSPS; the dust of Draine & Li;
-the AGN of Mullaney et al.; power laws of the radio continuum --, each from a
+modified blackbodies and dust grey and thick; the AGN of Mullaney et al.; power
+laws of the radio continuum; the starburst template of HFLS-3 --, each from a
 preset with its parameters changed as you like (`--set`), or step by step in
 the wizard (`michi2 makelib` alone), with the record of how in the header
 (the models are not in the package: `michi2 makelib setup` puts them where
