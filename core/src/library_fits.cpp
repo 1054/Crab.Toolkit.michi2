@@ -142,6 +142,9 @@ bool has_subnormal(const Library& library) {
     for (double value : library.params) {
         if (is(value)) return true;
     }
+    for (double value : library.row_params) {
+        if (is(value)) return true;
+    }
     return false;
 }
 
@@ -223,10 +226,11 @@ std::vector<char*> c_strings(std::vector<std::string>& strings) {
     return pointers;
 }
 
-/// The order of the extensions of a library of this version, with `parameters` saying whether it has PARAMS.
-std::vector<std::string> extensions(bool parameters) {
+/// The order of the extensions of a library of this version, with `parameters` saying whether it has PARAMS and `rows` whether it has ROWS.
+std::vector<std::string> extensions(bool parameters, bool rows) {
     std::vector<std::string> names = {"CHANNELS"};
     if (parameters) names.push_back("PARAMS");
+    if (rows) names.push_back("ROWS");
     names.push_back("TEMPLATES");
     names.push_back("HEADER");
     return names;
@@ -247,12 +251,26 @@ Library read_fits_library(const std::string& path) {
     if (format != "MICHI2-LIB") {
         throw Error(path + ": not a library of michi2: MICHIFMT is " + (format.empty() ? "not there" : "\"" + format + "\""));
     }
-    const long version = integer_keyword(fits, "MICHIVER", path);
-    if (version != 1) throw Error(path + ": written in version " + std::to_string(version) + " of the format; this core reads version 1");
+    long version = integer_keyword(fits, "MICHIVER", path);
+    if (version != 1 && version != 2) throw Error(path + ": written in version " + std::to_string(version) + " of the format; this core reads versions 1 and 2");
     lib.ntpl = integer_keyword(fits, "NTPL", path);
     lib.nchan = integer_keyword(fits, "NCHAN", path);
     lib.npar = int(integer_keyword(fits, "NPAR", path));
     if (lib.nchan < 1 || lib.ntpl < 1 || lib.npar < 0) throw Error(path + ": NTPL and NCHAN must be positive, and NPAR not negative");
+    // ---- NROWPAR: how many parameters are not the same on every row of a template (version 2); they are in ROWS
+    long nrowpar = 0;
+    {
+        int value = 0;
+        char comment[FLEN_COMMENT] = {};
+        if (fits_read_key(fits, TINT, "NROWPAR", &value, comment, &status) == 0) nrowpar = value;
+        else if (status == KEY_NO_EXIST) status = 0;  // the key is not there: version 1
+        at("cannot read NROWPAR");
+    }
+    if (nrowpar < 0 || nrowpar > lib.npar) throw Error(path + ": NROWPAR is " + std::to_string(nrowpar) + " for " + std::to_string(lib.npar) + " parameters");
+    if ((version == 2) != (nrowpar > 0)) {
+        throw Error(path + ": version 2 of the format has the parameters that are not the same on every row of a template (NROWPAR above 0), and version 1 has "
+                           "none; this file says version " + std::to_string(version) + " and NROWPAR " + std::to_string(nrowpar));
+    }
     const std::string chan_name = text_keyword(fits, "CHANNAME"), chan_unit = text_keyword(fits, "CHANUNIT");
     const std::string val_name = text_keyword(fits, "VALNAME"), val_unit = text_keyword(fits, "VALUNIT");
     lib.npar_values.assign(size_t(lib.npar), 1);
@@ -272,7 +290,7 @@ Library read_fits_library(const std::string& path) {
     int count = 0;
     fits_get_num_hdus(fits, &count, &status);
     at("cannot count the extensions");
-    const std::vector<std::string> wanted = extensions(lib.npar > 0);
+    const std::vector<std::string> wanted = extensions(lib.npar > 0, nrowpar > 0);
     const bool with_header = count == int(wanted.size()) + 1;
     if (count < int(wanted.size()) || count > int(wanted.size()) + 1) {
         throw Error(path + ": " + std::to_string(count - 1) + " extensions where the format has " + std::to_string(wanted.size() - 1) +
@@ -342,9 +360,53 @@ Library read_fits_library(const std::string& path) {
         }
     }
 
+    // ---- ROWS (version 2): a row a channel of a template, template after template, and a column per parameter that is not the same on
+    // every row of a template -- doubles or strings. Every row has the other parameters from PARAMS.
+    if (nrowpar > 0) {
+        fits_movabs_hdu(fits, 4, &type, &status);
+        long rows = 0;
+        int columns = 0;
+        fits_get_num_rows(fits, &rows, &status);
+        fits_get_num_cols(fits, &columns, &status);
+        at("cannot read the shape of ROWS");
+        if (rows != lib.ntpl * lib.nchan || columns != nrowpar) {
+            throw Error(path + ": ROWS has " + std::to_string(rows) + " rows and " + std::to_string(columns) + " columns, for " + std::to_string(lib.ntpl * lib.nchan) +
+                        " rows (NTPL * NCHAN) and NROWPAR " + std::to_string(nrowpar));
+        }
+        lib.row_params.assign(size_t(rows) * size_t(lib.npar), 0.0);
+        for (long r = 0; r < rows; ++r) {
+            for (int n = 0; n < lib.npar; ++n) lib.row_params[size_t(r) * size_t(lib.npar) + size_t(n)] = lib.params[size_t(r / lib.nchan) * size_t(lib.npar) + size_t(n)];
+        }
+        lib.row_text.assign(size_t(lib.npar), {});
+        std::vector<double> column;
+        for (int col = 1; col <= columns; ++col) {
+            const std::string index = std::to_string(col);
+            const std::string name = text_keyword(fits, "TTYPE" + index);
+            int of = -1;
+            for (int n = 0; n < lib.npar && of < 0; ++n) {
+                if (lib.par_name[size_t(n)] == name) of = n;
+            }
+            if (of < 0) throw Error(path + ": column " + index + " of ROWS is " + (name.empty() ? "not named" : name) + ", which is not a parameter of PARAMS");
+            int kind = 0;
+            long repeat = 0, width = 0;
+            fits_get_coltype(fits, col, &kind, &repeat, &width, &status);
+            at("cannot read the type of column " + index + " of ROWS");
+            if (kind == TSTRING) {
+                const std::vector<std::string> strings = read_strings(fits, col, rows, path, "cannot read column " + index + " of ROWS");
+                for (long r = 0; r < rows; ++r) lib.row_params[size_t(r) * size_t(lib.npar) + size_t(of)] = std::strtod(strings[size_t(r)].c_str(), nullptr);
+                lib.row_text[size_t(of)] = strings;
+            } else {
+                column.assign(size_t(rows), 0.0);
+                ffgcvd(fits, col, 1, 1, rows, NAN, column.data(), &anynull, &status);
+                at("cannot read column " + index + " of ROWS");
+                for (long r = 0; r < rows; ++r) lib.row_params[size_t(r) * size_t(lib.npar) + size_t(of)] = column[size_t(r)];
+            }
+        }
+    }
+
     // ---- TEMPLATES: an image of the channels by the templates; float32 when
-    // the file is the compact kind
-    const int template_hdu = lib.npar > 0 ? 4 : 3;
+    // the file is the compact kind. After CHANNELS, PARAMS when there are parameters, and ROWS (version 2).
+    const int template_hdu = 2 + int(lib.npar > 0) + int(nrowpar > 0) + 1;
     fits_movabs_hdu(fits, template_hdu, &type, &status);
     fits_get_img_param(fits, 2, &bitpix, &naxis, axes, &status);
     at("cannot read the shape of TEMPLATES");
@@ -416,8 +478,12 @@ void write_fits_library(const Library& library, const std::string& path, Precisi
         at("cannot start the file");
 
         // ---- what the file is
+        // version 2 of the format when the library has parameters that are not the same on every row of a template: they go in ROWS
+        const std::vector<bool> on_rows = row_parameters(library);
+        int nrowpar = 0;
+        for (bool varies : on_rows) nrowpar += varies ? 1 : 0;
         write_text(fits, "MICHIFMT", "MICHI2-LIB", "a library of templates for michi2", &status);
-        int number = 1;
+        int number = nrowpar > 0 ? 2 : 1;
         fits_write_key(fits, TINT, "MICHIVER", &number, "version of the format", &status);
         write_text(fits, "PREC", precision == Precision::Float64 ? "float64" : "float32", "what TEMPLATES holds", &status);
         write_text(fits, "CHANNAME", names[0].c_str(), "what the coordinate of a channel is", &status);
@@ -435,6 +501,7 @@ void write_fits_library(const Library& library, const std::string& path, Precisi
             int values = int(library.npar_values[size_t(n)]);
             fits_write_key(fits, TINT, ("NPAR" + std::to_string(n + 1)).c_str(), &values, "values of parameter n; the first varies fastest", &status);
         }
+        if (nrowpar > 0) fits_write_key(fits, TINT, "NROWPAR", &nrowpar, "parameters that are not the same on every row of a template; they are in ROWS", &status);
         at("cannot write the primary header");
 
         // ---- CHANNELS
@@ -447,9 +514,10 @@ void write_fits_library(const Library& library, const std::string& path, Precisi
         // ---- PARAMS
         if (library.npar > 0) {
             std::vector<int> width(size_t(library.npar), 0);  // of a text parameter, 0 of a numeric one
+            // the parameters of the first row of every template (in a library that has them for every row, the template's are those)
             for (long t = 0; t < library.ntpl; ++t) {
                 for (int n = 0; n < library.npar; ++n) {
-                    if (!library.text(t, n).empty()) width[size_t(n)] = std::max(width[size_t(n)], int(library.text(t, n).size()));
+                    if (!library.word(t, 0, n).empty()) width[size_t(n)] = std::max(width[size_t(n)], int(library.word(t, 0, n).size()));
                 }
             }
             std::vector<std::string> type = library.par_name, form(size_t(library.npar)), unit = library.par_unit;
@@ -461,7 +529,7 @@ void write_fits_library(const Library& library, const std::string& path, Precisi
                 if (width[size_t(n)] > 0) {
                     std::vector<std::string> strings;
                     strings.reserve(size_t(library.ntpl));
-                    for (long t = 0; t < library.ntpl; ++t) strings.push_back(library.text(t, n));
+                    for (long t = 0; t < library.ntpl; ++t) strings.push_back(library.word(t, 0, n));
                     std::vector<char*> words = string_column(strings, width[size_t(n)], padded);
                     write_strings(fits, n + 1, library.ntpl, words.data(), &status);
                 } else {
@@ -472,6 +540,52 @@ void write_fits_library(const Library& library, const std::string& path, Precisi
                 }
             }
             at("cannot write PARAMS");
+        }
+
+        // ---- ROWS: the parameters that are not the same on every row of a template, on every row -- a channel of a
+        // template --, template after template; a column per parameter, its name and unit as in PARAMS
+        if (nrowpar > 0) {
+            const long rows = library.ntpl * library.nchan;
+            std::vector<int> of;  // the parameter of every column
+            std::vector<int> width;  // of a text, 0 of a number
+            std::vector<std::string> type, form, unit;
+            for (int n = 0; n < library.npar; ++n) {
+                if (!on_rows[size_t(n)]) continue;
+                of.push_back(n);
+                int widest = 0;
+                if (library.text_on_rows(n)) {
+                    for (long t = 0; t < library.ntpl; ++t) {
+                        for (long i = 0; i < library.nchan; ++i) widest = std::max(widest, int(library.word(t, i, n).size()));
+                    }
+                }
+                width.push_back(widest);
+                type.push_back(library.par_name[size_t(n)]);
+                form.push_back(widest > 0 ? std::to_string(widest) + "A" : "D");
+                unit.push_back(library.par_unit[size_t(n)]);
+            }
+            std::vector<char*> types = c_strings(type), forms = c_strings(form), units_of = c_strings(unit);
+            fits_create_tbl(fits, BINARY_TBL, rows, nrowpar, types.data(), forms.data(), units_of.data(), "ROWS", &status);
+            std::vector<double> column;
+            for (int c = 0; c < nrowpar; ++c) {
+                const int n = of[size_t(c)];
+                if (width[size_t(c)] > 0) {
+                    std::vector<std::string> strings;
+                    strings.reserve(size_t(rows));
+                    for (long t = 0; t < library.ntpl; ++t) {
+                        for (long i = 0; i < library.nchan; ++i) strings.push_back(library.word(t, i, n));
+                    }
+                    std::vector<char*> words = string_column(strings, width[size_t(c)], padded);
+                    write_strings(fits, c + 1, rows, words.data(), &status);
+                } else {
+                    column.clear();
+                    column.reserve(size_t(rows));
+                    for (long t = 0; t < library.ntpl; ++t) {
+                        for (long i = 0; i < library.nchan; ++i) column.push_back(library.row_par(t, i)[n]);
+                    }
+                    write_column(fits, c + 1, rows, column.data(), &status);
+                }
+            }
+            at("cannot write ROWS");
         }
 
         // ---- TEMPLATES

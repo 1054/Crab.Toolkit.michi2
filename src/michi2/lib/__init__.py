@@ -22,10 +22,12 @@ from ._library import (
     header_pairs,
     header_problems,
     ascii_layout,
+    numbers_of_texts,
+    row_parameters,
 )
 
 __all__ = [
-    'Library', 'HAVE_HDF5', 'library_format', 'read_library', 'write_library', 'convert', 'check',
+    'Library', 'HAVE_HDF5', 'library_format', 'read_library', 'write_library', 'convert', 'check', 'row_parameters', 'numbers_of_texts',
 ]
 
 
@@ -100,6 +102,29 @@ def difference(written, read, precision='float64'):
         for i in range(a.size):
             if not _same(a[i], b[i], precision):
                 return '%s number %d: %r written, %r read' % (what, i, float(a[i]), float(b[i]))
+    # the parameters of every row: both have them, or neither -- a library that has them has a parameter that is not
+    # the same on every row of a template; any other has its template's on every row
+    if written.has_rows() != read.has_rows():
+        keeper = written if written.has_rows() else read
+        if any(row_parameters(keeper)):
+            return 'the parameters of the rows'
+    if written.has_rows() and read.has_rows():
+        for what, a, b in (('the parameters of the rows', written.row_params, read.row_params),):
+            a, b = np.asarray(a, dtype=float).ravel(), np.asarray(b, dtype=float).ravel()
+            if a.size != b.size:
+                return what + ' are not as many'
+            for i in range(a.size):
+                if not _same(a[i], b[i], precision):
+                    return '%s number %d: %r written, %r read' % (what, i, float(a[i]), float(b[i]))
+    for n in range(written.npar):  # the texts on the rows, where a parameter has its own there
+        on_a, on_b = written.text_on_rows(n), read.text_on_rows(n)
+        if on_a and on_b:
+            if not np.array_equal(written.row_text[n], read.row_text[n]):
+                return 'the texts of the parameters on the rows'
+        elif on_a or on_b:
+            one, other = (written, read) if on_a else (read, written)
+            if any(one.word(t, i, n) != other.word(t, i, n) for t in range(one.ntpl) for i in range(one.nchan)):
+                return 'the texts of the parameters on the rows'
     for what, a, b in (('the texts of the parameters', written.param_text, read.param_text),
                        ('the names of the parameters', list(written.par_name), list(read.par_name)),
                        ('the header', written.header_lines, read.header_lines)):
@@ -144,6 +169,11 @@ def check(path):
         bad = sum(1 for t in numeric if not math.isfinite(params[t, n]))
         if bad:
             found.append('PROBLEM: parameter %d (%s) is not a finite number in %d templates' % (n + 1, library.par_name[n], bad))
+        if library.has_rows() and not library.text_on_rows(n):  # the same of what it is on every row
+            column = np.asarray(library.row_params[:, :, n], dtype=float)
+            missing = int(np.size(column) - np.isfinite(column).sum())
+            if missing:
+                found.append('PROBLEM: parameter %d (%s) is not a finite number on %d of %d rows' % (n + 1, library.par_name[n], missing, column.size))
 
     # the channels
     sorted_x = np.sort(x)

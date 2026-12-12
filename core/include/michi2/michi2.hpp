@@ -62,10 +62,43 @@ struct Library {
     double xmin = 0.0;
     double xmax = 0.0;
 
+    /// The parameters of every row of the library where they are not the same
+    /// on every row of a template -- in the ASCII format a row is a channel of
+    /// a template: the name of a species, the optical depth and the excitation
+    /// temperature of a line in a library of line ladders. Template-major and
+    /// then by channel: ntpl * nchan * npar values, as `params` holds those of
+    /// the first row of every template. Empty when the parameters of a
+    /// template are the same on every row of it (as a rule): then every row
+    /// has `params`.
+    std::vector<double> row_params;
+    /// For a parameter that is a text on the rows and not the same on every
+    /// row of a template, its text on every row (ntpl * nchan, in the order of
+    /// `row_params`); an empty vector for every other parameter, and the whole
+    /// empty with `row_params`. Where a parameter's vector is empty, its text
+    /// on every row is the template's (`text`).
+    std::vector<std::vector<std::string>> row_text;
+
     const double* row(long t) const { return values.data() + t * nchan; }
     const double* par(long t) const { return params.data() + t * npar; }
     /// The text of parameter k of template t, when that parameter is text.
     const std::string& text(long t, int k) const { return param_text[size_t(t) * size_t(npar) + size_t(k)]; }
+    bool has_rows() const { return !row_params.empty(); }
+    /// The parameters of row `i` of template `t`, when the library has them for every row.
+    const double* row_par(long t, long i) const { return row_params.data() + (size_t(t) * size_t(nchan) + size_t(i)) * size_t(npar); }
+    /// Whether parameter k is a text that is not the same on every row of a template.
+    bool text_on_rows(int k) const { return has_rows() && !row_text[size_t(k)].empty(); }
+    /// The text of parameter k on row `i` of template `t`: its own there when it has one, else the template's.
+    const std::string& word(long t, long i, int k) const {
+        return text_on_rows(k) ? row_text[size_t(k)][size_t(t) * size_t(nchan) + size_t(i)] : text(t, k);
+    }
+    /// Whether parameter k is a text anywhere, on the rows or on the templates.
+    bool is_text(int k) const {
+        if (text_on_rows(k)) return true;
+        for (long t = 0; t < ntpl; ++t) {
+            if (!text(t, k).empty()) return true;
+        }
+        return false;
+    }
     /// How far apart two templates are that hold consecutive values of parameter k:
     /// the product of the numbers of values of the parameters that vary faster.
     long stride(int k) const;
@@ -81,8 +114,17 @@ enum class Precision { Float64, Float32 };
 
 /// What every reader works out once it has the numbers (the order of the
 /// grid, the values on the grid of the parameters), with the checks that the
-/// sizes agree and that the grid multiplies up to the templates.
+/// sizes agree and that the grid multiplies up to the templates. In a library
+/// that has its parameters for every row, the parameters of a template are
+/// made those of its first row.
 void finish_library(Library& library, const std::string& name);
+
+/// For every parameter of a library that has its parameters for every row:
+/// whether it is not the same on every row of a template. False for all of
+/// them in any other library. These are the parameters the FITS and the HDF5
+/// format keep in ROWS (docs/library_format.md); every row has the others
+/// from PARAMS.
+std::vector<bool> row_parameters(const Library& library);
 
 /// Read a library in the ASCII format of michi2 v05.
 Library read_ascii_library(std::istream& stream, const std::string& name);

@@ -18,7 +18,7 @@ The tables are written for every fit alike (`michi2.tables`).
 import os
 import re
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -95,12 +95,28 @@ def resolved(path, base='.'):
     return str(path) if path.is_absolute() else os.path.abspath(os.path.join(os.path.expanduser(str(base)), str(path)))
 
 
+@lru_cache(maxsize=8)
+def _read_kept(key, stamp, path):
+    """What the cache keeps: a library read once for a file while the file stands as it was (the key says when it was last
+    written and how big it is), the last eight in memory."""
+    return read_library(path)
+
+
+def library_of(path):
+    """The library of a file in the FITS or the HDF5 format, as michi2.lib
+    reads it. A file is read once while it is not rewritten: the adapters ask
+    for the same library again and again (every line of a plot is a template)."""
+    path = Path(path)
+    status = path.stat()
+    return _read_kept(str(path.resolve()), (status.st_mtime_ns, status.st_size), str(path))
+
+
 def peek_library(path):
     """The header of a library in any format, read alone: for the ASCII format
     only the leading '#' lines are read."""
     path = Path(path)
     if library_format(str(path)) != 'ascii':
-        library = read_library(str(path))
+        library = library_of(path)
         npar = int(library.npar)
         return LibraryInfo(path, int(library.ntpl), int(library.nchan), npar, list(library.par_name), list(library.par_unit),
                             list(library.npar_values), dict(library.header), list(library.header_lines), list(library.column_name), list(library.column_unit),
@@ -127,21 +143,22 @@ def template_parameters(path, info=None):
     what michi2 v05 makes of it (0 as a rule) and `texts` the text."""
     info = info or peek_library(path)
     if library_format(str(path)) != 'ascii':
-        library = read_library(str(path))
-        return list(library.par_name), list(library.par_unit), np.asarray(library.params, dtype=float), [list(row) for row in library.param_text]
+        library = library_of(path)
+        return list(library.par_name), list(library.par_unit), np.array(library.params, dtype=float), [list(row) for row in library.param_text]
     # the ASCII format: NVAR2 blocks of NVAR1 rows, the parameters repeated on
     # every row of a block -- only the first row of each block is read
     cpar = info.cpar
+    rows, count = [], 0
     with open(path, encoding='utf-8', errors='surrogateescape') as stream:
         for raw in stream:
-            if raw.strip() and raw.strip()[0] != '#':
-                break
-        rows = []
-        for count, raw in enumerate(stream):
+            text = raw.strip()
+            if not text or text[0] == '#':  # a header line, or a blank one: not a row
+                continue
             if count % info.nchan == 0:
-                rows.append(raw)
+                rows.append(text)
                 if len(rows) == info.ntpl:
                     break
+            count += 1
     cells = [row.split() for row in rows]
     picked = [[row[column - 1] if column - 1 < len(row) else 'nan' for column in cpar] for row in cells]
     try:
@@ -186,9 +203,10 @@ class Component:
         """Of every parameter: whether it is a property of the template (the same on every channel of it). What is not -- the optical
         depth or the excitation temperature of a line in an LVG library -- is a property of a channel, and is not a quantity of a fit."""
         if self.level is None:
-            if library_format(str(self.library)) != 'ascii':
-                # such a library has the parameters of the first line of every template only: the record of its header says which of them
-                # are a property of a line (CHANNELPARS, which `michi2 makelib` writes); where it says nothing, they are all the template's
+            if library_format(str(self.library)) != 'ascii' and not library_of(self.library).has_rows():
+                # a library of version 1 of the FITS or the HDF5 format has the parameters of the first line of every template only: the
+                # record of its header says which of them are a property of a line (CHANNELPARS, which `michi2 makelib` writes); where it
+                # says nothing, they are all the template's
                 of_a_line = [word.strip() for word in str(self.info.header.get('CHANNELPARS', '')).split(',') if word.strip()]
                 level = [name not in of_a_line for name in self.info.par_name]
             else:
@@ -725,13 +743,18 @@ def read_template(path, info, index):
     of the template on it, and the parameters of every row of the template
     (nchan * npar; what the library repeats on every row, and what it gives
     per channel). A parameter that is a text is 0, as michi2 v05 makes of it;
-    its words are had with read_rows and line_texts."""
+    its words are had with read_rows and line_texts. A library of version 1 of
+    the FITS or the HDF5 format has the parameters of the first row only, and
+    gives them alone (npar,)."""
     info = info or peek_library(path)
     if library_format(str(path)) != 'ascii':
-        library = read_library(str(path))
+        library = library_of(path)
         if index < 0 or index >= library.ntpl:
             raise ValueError('%s: there is no template %d' % (path, index))
-        return np.asarray(library.x, dtype=float), np.asarray(library.values, dtype=float)[index], np.asarray(library.params, dtype=float)[index]
+        values = np.asarray(library.values, dtype=float)  # the library is kept and read again: what is given of it is a copy of its own
+        if library.has_rows():
+            return np.array(library.x, dtype=float), np.array(values[index], dtype=float), np.array(library.row_params[index], dtype=float)
+        return np.array(library.x, dtype=float), np.array(values[index], dtype=float), np.array(library.params[index], dtype=float)
     rows = read_rows(path, info, index)
     try:
         table = np.array([[float(cell) for cell in row] for row in rows], dtype=float)
@@ -741,7 +764,16 @@ def read_template(path, info, index):
 
 
 def line_texts(path, info, index, parameter):
-    """The word a text parameter (the name of a species, say) has on every channel of a template of an ASCII library."""
+    """The word a text parameter (the name of a species, say) has on every channel of a template: as the rows of an ASCII library say,
+    or those of version 2 of the FITS and the HDF5 formats. A library of version 1 of these formats has the first line of a template
+    only: its word on every channel."""
+    if library_format(str(path)) != 'ascii':
+        library, n = library_of(path), info.parameter(parameter)
+        if index < 0 or index >= library.ntpl:
+            raise ValueError('%s: there is no template %d' % (path, index))
+        if library.text_on_rows(n):
+            return [str(word) for word in library.row_text[n][index]]
+        return [library.param_text[index][n]] * info.nchan
     rows = read_rows(path, info, index)
     column = info.cpar[info.parameter(parameter)] - 1
     return [row[column] if column < len(row) else '' for row in rows]

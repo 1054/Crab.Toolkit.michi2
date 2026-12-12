@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import __version__
-from ..lib import Library, difference, header_problems, read_library, write_library
+from ..lib import Library, difference, header_problems, numbers_of_texts, read_library, row_parameters, write_library
 from ._expression import Expression, RecipeError, number_or_expression
 from ._radex import Job, Radex, number
 
@@ -554,19 +554,25 @@ def make(recipe, directory, log=lambda text: None, radex=None, data_dir=None, pr
             raise RecipeError('the rows of the library are not of one width (%s), which the ASCII format needs: a format must give one width whatever '
                               'the number (%%15.6e, %%10g, %%12d, %%15s)' % ' and '.join(str(width) for width in sorted(widths)[:3]))
         # the library is what the ASCII format says of it: every number as its format writes it, read back; so the FITS and the HDF5
-        # library hold what the ASCII library holds
-        numbers = [None if column.is_text else np.array([float(text) for text in texts]) for column, texts in zip(columns, cells)]
+        # library hold what the ASCII library holds. A text is kept as it is, and is what michi2 v05 makes of it in the numbers (the
+        # number it starts with, 0 as a rule)
+        numbers = [numbers_of_texts(texts) if column.is_text else np.array([float(text) for text in texts]) for column, texts in zip(columns, cells)]
 
-        nchan, ntpl = sum(counts), len(points)
+        nchan, ntpl, npar = sum(counts), len(points), len(recipe.parameters)
         library = Library()
         library.path = str(directory / (recipe.name + '.lvg'))
-        library.nchan, library.ntpl, library.npar = nchan, ntpl, len(recipe.parameters)
+        library.nchan, library.ntpl, library.npar = nchan, ntpl, npar
         library.x = numbers[0][:nchan].copy()
         library.values = numbers[1].reshape(ntpl, nchan)
-        library.params = np.array([[0.0 if numbers[n + 2] is None else numbers[n + 2][t * nchan] for n in range(len(recipe.parameters))]
-                                   for t in range(ntpl)], dtype=float).reshape(ntpl, len(recipe.parameters))
-        library.param_text = [[cells[n + 2][t * nchan].strip() if column.is_text else '' for n, column in enumerate(recipe.parameters)]
-                              for t in range(ntpl)]
+        # every row -- a line -- has its parameters: the optical depth and the excitation temperature of the line, the species it is a
+        # line of. The ASCII format writes them row by row, and version 2 of the FITS and the HDF5 formats keeps those that are not the
+        # same on every row of a template for every row (docs/library_format.md). The parameters of a template are those of its first
+        # row, as every reader makes them (Library.finish); only a text that differs from a line to the other is kept for every row
+        library.row_params = (np.stack(numbers[2:], axis=1) if npar else np.zeros((len(rows), 0))).reshape(ntpl, nchan, npar)
+        library.row_text = [text.reshape(ntpl, nchan) if text is not None else None
+                            for text in (np.array([cell.strip() for cell in cells[n + 2]], dtype=object) if column.is_text else None
+                                         for n, column in enumerate(recipe.parameters))]
+        library.row_text = [text if varies else None for text, varies in zip(library.row_text, row_parameters(library))]
         library.par_name = [column.text for column in recipe.parameters]
         library.npar_values = [len(dict(recipe.axes)[column.grid]) if column.grid is not None else 1 for column in recipe.parameters]
         library.par_unit = [''] * len(recipe.parameters)

@@ -63,7 +63,7 @@ def read_ascii(stream, name):
     # every number of the file at once when they all are numbers (which is
     # what a library of v05 is, bar the parameters that are text); else token
     # by token
-    table = None
+    table, tokens = None, None
     text = '\n'.join(rows)
     words = re.findall(r'\S+', text)
     if words:
@@ -91,6 +91,31 @@ def read_ascii(stream, name):
         if any(not is_number(row[n]) for row in cells):
             for t in range(library.ntpl):
                 library.param_text[t][n] = cells[t][n]
+
+    # ---- the parameters that are not the same on every row of a template are kept for every row. Their numbers are
+    # those of the table; the texts of a text parameter -- which its numbers do not tell apart (0, as a rule) -- are
+    # looked at token by token.
+    rows_of = table.reshape(library.ntpl, library.nchan, columns)
+    varying = [False] * library.npar
+    for n, col in enumerate(cpar):
+        column = rows_of[:, :, col - 1]
+        varying[n] = not bool(np.all((column == column[:, :1]) | (np.isnan(column) & np.isnan(column[:, :1]))))
+    for n in range(library.npar):
+        if not varying[n] and tokens is not None and any(library.param_text[t][n] for t in range(library.ntpl)):
+            words_of = [tokens[r][cpar[n] - 1] for r in range(wanted)]
+            varying[n] = any(words_of[r] != words_of[(r // library.nchan) * library.nchan] for r in range(wanted))
+    if any(varying):
+        library.row_params = np.empty((library.ntpl, library.nchan, library.npar))
+        library.row_text = [None] * library.npar
+        for n in range(library.npar):
+            if varying[n]:
+                library.row_params[:, :, n] = rows_of[:, :, cpar[n] - 1]
+            else:  # the same on every row of a template: what the first row has
+                library.row_params[:, :, n] = library.params[:, n][:, None]
+            if varying[n] and tokens is not None:
+                words_of = [tokens[r][cpar[n] - 1] for r in range(wanted)]
+                if any(not is_number(word) for word in words_of):  # a text when any row of it is not a number
+                    library.row_text[n] = np.array(words_of, dtype=object).reshape(library.ntpl, library.nchan)
 
     # ---- column names and units: the last two lines of the header that have words
     words = column_words(library.header_lines)
@@ -188,21 +213,23 @@ def _write(library, stream, name):
     values = np.asarray(library.values, dtype=float)
     params = np.asarray(library.params, dtype=float)
     formats = [_format_of(library.x), _format_of(values)]
-    # of every parameter: how its numbers are written, or None when it is text and how wide its column is
+    # of every parameter: how its numbers are written (on every row of a library that has its parameters for every
+    # row, else on every template), or None when it is a text and how wide its column is
+    has_rows = library.has_rows()
     of_parameter = [None] * library.npar
     text_width = [0] * library.npar
     for n in range(library.npar):
-        is_text = any(library.param_text[t][n] for t in range(library.ntpl))
-        if is_text:
+        if library.is_text(n):
+            # a row of the ASCII format is cut at blanks: every text is looked at, on every row that has its own
             for t in range(library.ntpl):
-                word = library.param_text[t][n]
-                # a row of the ASCII format is cut at blanks
-                if word and re.search(r'[ \t#]', word):
-                    raise ValueError('%s: parameter %d of template %d is the text "%s", with a blank or a "#" in it: the ASCII format cannot hold that'
-                                     % (name, n + 1, t, word))
-                text_width[n] = max(text_width[n], len(word) + 2)
+                for i in (range(library.nchan) if library.text_on_rows(n) else (0,)):
+                    word = library.word(t, i, n)
+                    if word and re.search(r'[ \t#]', word):
+                        raise ValueError('%s: parameter %d of template %d%s is the text "%s", with a blank or a "#" in it: the ASCII format cannot hold that'
+                                         % (name, n + 1, t, ' on row %d' % i if i else '', word))
+                    text_width[n] = max(text_width[n], len(word) + 2)
         else:
-            of_parameter[n] = _format_of(params[:, n])
+            of_parameter[n] = _format_of(library.row_params[:, :, n] if has_rows else params[:, n])
 
     def cells(numbers, how):
         digits, width = how
@@ -210,15 +237,16 @@ def _write(library, stream, name):
 
     channels = cells(library.x, formats[0])
     body = cells(values, formats[1])
-    columns = [[library.param_text[t][n] for t in range(library.ntpl)] if of_parameter[n] is None else cells(params[:, n], of_parameter[n])
-                 for n in range(library.npar)]
+    columns = [None if of_parameter[n] is None else cells(library.row_params[:, :, n] if has_rows else params[:, n], of_parameter[n])
+               for n in range(library.npar)]
 
     for line in lines:
         stream.write('# ' + line + '\n')  # a '#' and a blank: michi2 v05 reads no header line that has not the blank
     nchan = library.nchan
     row = -1
     for t in range(library.ntpl):
-        tail = ''.join((' ' + columns[n][t]).ljust(text_width[n]) if text_width[n] else columns[n][t] for n in range(library.npar))
         for i in range(nchan):
             row += 1
+            at = row if has_rows else t  # a number of every row, or of every template
+            tail = ''.join((' ' + library.word(t, i, n)).ljust(text_width[n]) if text_width[n] else columns[n][at] for n in range(library.npar))
             stream.write(channels[i] + body[row] + tail + '\n')

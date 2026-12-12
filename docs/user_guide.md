@@ -456,14 +456,21 @@ michi2 lib check --lib FILE                      # given to michi2-core lib chec
 michi2 lib convert --in FILE --out FILE [...]    # given to michi2-core lib convert
 ```
 
-One thing the three formats do not hold the same: in a library of line
-ladders every line of a template has parameters of its own (tau, T_ex, T_RJ,
-J), and the FITS and the HDF5 format keep those of the first line of each
-template only ([library_format.md](library_format.md)). A fit is the same
-fit either way (it takes the codes and the fluxes of the lines from the
-library); with such a library in FITS or HDF5 the lines are named from their
-codes, the table of the lines (`channels`) has no tau and T_ex of the lines,
-and a note says why. The ASCII library has them all.
+The three formats hold the same thing, and a fit is the same fit with a
+library in any of them. One difference there is between libraries: in a
+library of line ladders every line of a template has parameters of its own
+(tau, T_ex, T_RJ, J, the species), where a library of SEDs as a rule has one
+set of parameters a template (one keeps the flux before the attenuation at
+every wavelength: the BC03 library of constant star formation over ages).
+What a row has for itself is kept in every format (version 2 of the FITS and
+the HDF5 format, [library_format.md](library_format.md)). For line ladders
+that means that the lines are named as the library names them, and that the
+table of the lines (`channels`) says of each one what the library says. A
+file of version 1 of these formats, written before, has the parameters of
+the first line of each template only; it is still read: the lines are named
+from their codes, the table has no tau and T_ex of the lines, and a note
+says why. To have the rest, convert it again from the ASCII library
+(`michi2 lib convert`).
 
 ## 9. Making a library of line ladders
 
@@ -501,7 +508,8 @@ What is written, into `--out` (`makelib_output` unless said):
 - `<name>.fits` and `<name>.lvg`: the same library in the two formats
   (`formats` of the recipe; `fits.gz` and `hdf5` are taken too). It is what
   the formats say, to the digit: the FITS library holds the numbers the ASCII
-  one prints.
+  one prints, and what every line has for itself (its optical depth, its
+  excitation temperature, its species) as the ASCII one does.
 - `<name>.runs.txt`: a line for every run of RADEX -- the point of the grid,
   the column it was given, how many attempts, how many iterations, whether it
   converged, and what went wrong.
@@ -514,10 +522,11 @@ SHA-256 and the version it says of itself, the files of molecular data by
 their SHA-256, how many runs there were and how many failed or did not
 converge, and which ones; and `SPECIES`, the names of the species by their
 id, and `CHANNELPARS`, the parameters that belong to a line rather than to a
-template -- what a fit in the FITS or the HDF5 format needs to treat the
-library as it treats the ASCII one (section 8). In the ASCII library the
-record is the top of the file; in the FITS and the HDF5 one the `HEADER`
-extension keeps it.
+template: a fit does not make a quantity of one of them, and a file of
+version 1 of the FITS or the HDF5 format, which has the first line of every
+template only, knows them by this line where the other libraries know them
+by their rows (section 8). In the ASCII library the record is the top of the
+file; in the FITS and the HDF5 one the `HEADER` extension keeps it.
 
 ### The recipe
 
@@ -575,8 +584,13 @@ The record of the runs is written either way.
 RADEX writes its lines even when it did not converge in its 9999 iterations.
 `on_nonconvergence: keep` (the default) keeps them, as the libraries of
 `make.libs` do, and lists the runs in the header of the library and in the
-record; `stop` writes no library. The recipe of the demo has no such run on
-the machine this was written on; `co_ci` has 32 among its 5520.
+record. The other value, `stop` (in the `run:` block of a recipe, or
+`--set run.on_nonconvergence=stop` on the command line), is for when a
+library is wanted that has no such run in it: then one run that did not
+converge makes the maker write no library at all -- only the record of the
+runs, which says which points of the grid did not converge --, and say
+which was the first. The recipe of the demo has no such run on the machine
+this was written on; `co_ci` has 32 among its 5520.
 
 ### Against the libraries that exist
 

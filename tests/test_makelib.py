@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import yaml
+from astropy.io import fits
 
 import legacy_commands as L
 from michi2 import lib, makelib
@@ -295,6 +296,16 @@ def test_a_library_is_made(radex, tmp_path):
     # read back, the ASCII library is the library that was made, and the FITS one the same library
     assert lib.difference(lib.read_library(files['.lvg']), lib.read_library(files['.fits'])) == ''
     assert np.array_equal(library.values, lib.read_library(files['.fits']).values, equal_nan=True)
+    # every row has its parameters -- the species, the transition and the brightness of its line, the column of the species -- and the
+    # FITS library keeps them for every row: version 2 of the format, with ROWS after PARAMS
+    assert library.has_rows() and lib.row_parameters(library) == [False] * 3 + [True] * 5
+    assert library.params.tolist() == library.row_params[:, 0, :].tolist()  # the template's: those of its first row
+    on_fits = lib.read_library(files['.fits'])
+    assert on_fits.has_rows() and on_fits.row_text[4][0].tolist() == ['CO'] * 16 + ['C_atom'] * 3 and on_fits.row_text[0] is None
+    assert lib.difference(library, on_fits) == '' and lib.difference(lib.read_library(files['.lvg']), on_fits) == ''
+    with fits.open(files['.fits']) as hdu:
+        assert hdu[0].header['MICHIVER'] == 2 and hdu[0].header['NROWPAR'] == 5
+        assert hdu['ROWS'].columns.names == ['ID_species', 'Name_species', 'J_upper', 'T_RJ', 'column'] and len(hdu['ROWS'].data) == 8 * 19
     for path in files.values():
         assert [line for line in lib.check(str(path)) if line.startswith('PROBLEM')] == []
     # the record of how it was made, in the header
@@ -407,32 +418,48 @@ def test_the_command_line(radex, tmp_path, capsys, monkeypatch, core_build):
                  '--set', 'grid.T_kin.first=5', '--set', 'grid.T_kin.last=5', '--set', 'grid.log_n_H2.first=2', '--set', 'grid.log_n_H2.last=2']) == 0
     assert (out / 'tiny.lvg').is_file() and (out / 'tiny.fits').is_file()
     assert 'templates of 19 lines, 15 parameters' in capsys.readouterr().out
-    # what the adapter makes of a library in the FITS format: its lines are named from their codes, and the fit is the fit
+    # what the adapter makes of a library in the FITS format: the same as of the ASCII one. Every row has its parameters in both
+    # (version 2 of the FITS format): the lines are named as the library says of them, the table of the lines says of each one what
+    # the library says (tau, T_ex, T_RJ), and the fit is the fit
     component = SimpleNamespace(library=str(out / 'tiny.fits'), info=peek_library(out / 'tiny.fits'), name='cloud')
     assert species_of(component) == {101: 'CO', 102: 'C_atom'} and line_label(101004003, {101: 'CO'}) == 'CO(4-3)'
     assert line_label(999001000, {101: 'CO'}) == '999(1-0)'
-    for form in ('lvg', 'fits'):
-        component.library, component.info = str(out / ('tiny.' + form)), peek_library(out / ('tiny.' + form))
+    # a library of version 1 of the format is still read: it keeps the parameters of the first line of every template only, so its
+    # lines are named from their codes, and it says that it has no more
+    old = lib.read_library(out / 'tiny.fits')
+    old.row_params, old.row_text = None, None
+    lib.write_library(old, out / 'tiny_v1.fits')
+    with fits.open(out / 'tiny_v1.fits') as hdu:
+        assert hdu[0].header['MICHIVER'] == 1 and 'ROWS' not in hdu
+    files = {'lvg': out / 'tiny.lvg', 'fits': out / 'tiny.fits', 'v1.fits': out / 'tiny_v1.fits'}
+    lib.convert(out / 'tiny.fits', out / 'tiny.fits.gz')
+    files['fits.gz'] = out / 'tiny.fits.gz'
+    if lib.HAVE_HDF5:
+        lib.convert(out / 'tiny.fits', out / 'tiny.h5')
+        files['h5'] = out / 'tiny.h5'
+    for form, path in files.items():
+        component.library, component.info = str(path), peek_library(path)
         assert line_names(component, [101001000, 101002001, 102001000, 999001000]) == ['CO(1-0)', 'CO(2-1)', 'C_atom(1-0)', '999001000']
     demo = tmp_path / 'demo'
     L.prepare_lvg_dir(demo)
     assert main(['init', '--lvg', '-o', str(demo / 'michi2.yaml')]) == 0
     said = {}
-    for form in ('lvg', 'fits'):
-        assert main(['lvg', 'fit', str(demo / 'michi2.yaml'), '--out', str(demo / ('run_' + form)), '--set', 'components.0.library=%s' % (out / ('tiny.' + form)),
+    for form, path in files.items():
+        assert main(['lvg', 'fit', str(demo / 'michi2.yaml'), '--out', str(demo / ('run_' + form)), '--set', 'components.0.library=%s' % path,
                      '--set', 'outputs.old_tables=false', '--set', 'outputs.plots=false']) == 0
         said[form] = capsys.readouterr().out
     chi2 = re.search(r'^chi2 = (\S+);', said['lvg'], re.M).group(1)
-    assert 'chi2 = %s;' % chi2 in said['fits']
-    assert 'keeps the parameters of the first line' not in said['lvg'] and 'keeps the parameters of the first line of every template only' in said['fits']
-    columns = {form: [word.strip('|') for word in (demo / ('run_' + form) / 'tables' / 'channels.txt').read_text().split('\n')[0].split()] for form in said}
-    assert all(name in columns['lvg'] for name in ('tau', 'T_ex', 'T_RJ'))  # what the ASCII library says of each line
-    assert not any(name in columns['fits'] for name in ('tau', 'T_ex', 'T_RJ'))  # which the FITS one does not have
+    assert all('chi2 = %s;' % chi2 in said[form] for form in files)
+    assert all('keeps the parameters of the first line' not in said[form] for form in files if form != 'v1.fits')
+    assert 'tiny_v1.fits is in version 1 of the FITS or the HDF5 format, which keeps the parameters of the first line of every template only' in said['v1.fits']
+    columns = {form: [word.strip('|') for word in (demo / ('run_' + form) / 'tables' / 'channels.txt').read_text().split('\n')[0].split()] for form in files}
+    assert all(all(name in columns[form] for name in ('tau', 'T_ex', 'T_RJ')) for form in files if form != 'v1.fits')  # what the library says of each line
+    assert not any(name in columns['v1.fits'] for name in ('tau', 'T_ex', 'T_RJ'))  # which a library of version 1 does not have
     assert 'C_atom(1-0)' in (demo / 'run_fits' / 'tables' / 'channels.txt').read_text()
     # and the quantities of the fit are the same ones: what is a property of a line (CHANNELPARS, in the record of the library) is not
     # a quantity, in the FITS library as in the ASCII one
     summary = lambda text: [line for line in text[text.index('quantity'):text.index('Done:')] if not line.startswith('Note:')]
-    assert summary(said['lvg']) == summary(said['fits']) and len(summary(said['lvg'])) > 4
+    assert all(summary(said[form]) == summary(said['lvg']) for form in files) and len(summary(said['lvg'])) > 4
     assert all(line.split()[0] not in ('tau', 'T_ex', 'T_RJ', 'J_upper') for line in summary(said['lvg']) if line.strip())
     assert '# CHANNELPARS = ID_{species}, J_{upper}, J_{lower}, tau, T_{ex}, T_{RJ}' in (out / 'tiny.lvg').read_text().split('\n')  # said in the record
     # what is wrong is said in a line

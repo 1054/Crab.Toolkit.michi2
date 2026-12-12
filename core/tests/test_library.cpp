@@ -6,6 +6,8 @@
 #include "check.hpp"
 #include "library_checks.hpp"
 
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -301,9 +303,60 @@ void test_a_unit_is_the_unit_of_the_name_it_stands_under() {
     CHECK(nearest.column_unit == std::vector<std::string>({"[um]", "[mJy]", "", "[K]", ""}));  // nearer to lgL (3 off) than to Umin (9 off)
 }
 
+// ---- the parameters that are not the same on every row of a template
+void test_the_parameters_of_every_row() {
+    const Library lib = library_checks::lines();
+    CHECK(lib.has_rows());
+    CHECK(lib.nchan == 3 && lib.ntpl == 2 && lib.npar == 4);
+    const std::vector<bool> on_rows = row_parameters(lib);
+    CHECK(on_rows.size() == 4 && !on_rows[0] && on_rows[1] && on_rows[2] && on_rows[3]);
+    // the parameters of a template are those of its first row
+    CHECK(lib.par(0)[0] == 10.0 && lib.par(1)[0] == 20.0 && lib.par(0)[2] == 0.25 && lib.par(1)[2] == 0.5);
+    CHECK(lib.text(0, 1) == "CO" && lib.text(1, 1) == "CO" && lib.text(0, 3).empty());
+    // and every row has its own
+    CHECK(lib.row_par(0, 1)[2] == 0.125 && lib.row_par(1, 2)[2] == 0.001 && lib.row_par(0, 2)[0] == 10.0 && lib.row_par(1, 1)[3] == 2.0);
+    CHECK(std::isnan(lib.row_par(0, 2)[2]));
+    CHECK(lib.word(0, 2, 1) == "CI" && lib.word(1, 0, 1) == "CO" && lib.word(0, 1, 3).empty());
+    CHECK(lib.text_on_rows(1) && !lib.text_on_rows(0) && lib.is_text(1) && !lib.is_text(3));
+    // written as ASCII, every row has its own again, and it reads back the same
+    const std::string path = library_checks::scratch("lines.lvg");
+    write_library(lib, path);
+    std::ifstream written(path);
+    std::string line;
+    std::vector<std::string> rows;
+    while (std::getline(written, line)) {
+        if (!line.empty() && line[0] != '#') rows.push_back(line);
+    }
+    CHECK(rows.size() == 6);
+    CHECK(rows[2].find("CI") != std::string::npos && rows[0].find("CO") != std::string::npos && rows[5].find("CI") != std::string::npos);
+    CHECK(rows[1].find("1.250000e-01") != std::string::npos);
+    CHECK(library_checks::same_library(read_library(path), lib));
+    library_checks::remove(path);
+    // a library whose parameters are the same on every row of every template has none for every row
+    const Library plain = library_checks::toy();
+    const std::vector<bool> none = row_parameters(plain);
+    bool any = false;
+    for (bool varies : none) any = any || varies;
+    CHECK(!plain.has_rows() && !any);
+    CHECK(!library_checks::same_library(lib, plain) && !library_checks::same_library(plain, lib));
+    // a library made by hand with rows whose sizes do not agree: refused
+    Library bad = library_checks::lines();
+    bad.row_params.pop_back();
+    CHECK_THROWS(finish_library(bad, "bad"));
+    Library lost = library_checks::lines();
+    lost.row_text[1].pop_back();
+    CHECK_THROWS(finish_library(lost, "lost"));
+    // a text with a blank in it, on a row, is not written as ASCII, and no file is left
+    Library spaced = library_checks::lines();
+    spaced.row_text[1][2] = "C I";
+    CHECK_THROWS(write_library(spaced, library_checks::scratch("spaced.lvg")));
+    CHECK(!std::filesystem::exists(library_checks::scratch("spaced.lvg")));
+}
+
 }  // namespace
 
 static void run_tests() {
+    test_the_parameters_of_every_row();
     test_upper_limits_and_ignored_points();
     test_header_data_and_parameters();
     test_a_unit_is_the_unit_of_the_name_it_stands_under();

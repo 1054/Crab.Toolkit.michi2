@@ -331,14 +331,54 @@ void check_sizes(const Library& lib, const std::string& name) {
         lib.npar_values.size() != size_t(lib.npar)) {
         throw Error(name + ": the sizes of the library do not agree with each other");
     }
+    // the parameters of every row: all of them, or none
+    const size_t rows = size_t(lib.ntpl) * size_t(lib.nchan);
+    const char* disagree = ": the parameters of the rows of the library do not agree with its sizes";
+    if (lib.has_rows()) {
+        if (lib.npar < 1 || lib.row_params.size() != rows * size_t(lib.npar) || lib.row_text.size() != size_t(lib.npar)) throw Error(name + disagree);
+    } else if (!lib.row_text.empty()) {
+        throw Error(name + ": the texts of the rows of a library that has no parameters for every row");
+    }
+    for (const std::vector<std::string>& texts : lib.row_text) {
+        if (!texts.empty() && texts.size() != rows) throw Error(name + disagree);
+    }
+}
+
+/// For every parameter of a library that has its parameters for every row:
+/// whether it is not the same on every row of a template.
+std::vector<bool> row_parameters(const Library& lib) {
+    std::vector<bool> varies(size_t(lib.npar), false);
+    if (!lib.has_rows()) return varies;
+    for (int n = 0; n < lib.npar; ++n) {
+        for (long t = 0; t < lib.ntpl && !varies[size_t(n)]; ++t) {
+            for (long i = 1; i < lib.nchan; ++i) {
+                if (lib.text_on_rows(n)) varies[size_t(n)] = lib.word(t, i, n) != lib.word(t, 0, n);
+                else varies[size_t(n)] = !(lib.row_par(t, i)[n] == lib.row_par(t, 0)[n] || (std::isnan(lib.row_par(t, i)[n]) && std::isnan(lib.row_par(t, 0)[n])));
+                if (varies[size_t(n)]) break;
+            }
+        }
+    }
+    return varies;
 }
 
 /// What every reader works out once it has the numbers: the order of the
 /// grid and its range, the values on the grid of the parameters, and the
 /// checks that the sizes agree and that the grid multiplies up to the
-/// templates. A library made by hand gets them the same way.
+/// templates. A library made by hand gets them the same way. In a library
+/// that has its parameters for every row, the parameters of a template are
+/// made those of its first row.
 void finish_library(Library& lib, const std::string& name) {
     check_sizes(lib, name);
+    if (lib.has_rows()) {
+        lib.params.assign(size_t(lib.ntpl) * size_t(lib.npar), 0.0);
+        lib.param_text.assign(size_t(lib.ntpl) * size_t(lib.npar), std::string());
+        for (long t = 0; t < lib.ntpl; ++t) {
+            for (int n = 0; n < lib.npar; ++n) {
+                lib.params[size_t(t) * size_t(lib.npar) + size_t(n)] = lib.row_par(t, 0)[n];
+                if (lib.text_on_rows(n)) lib.param_text[size_t(t) * size_t(lib.npar) + size_t(n)] = lib.row_text[size_t(n)][size_t(t) * size_t(lib.nchan)];
+            }
+        }
+    }
     // the grid, which need not be sorted
     lib.xmin = *std::min_element(lib.x.begin(), lib.x.end());
     lib.xmax = *std::max_element(lib.x.begin(), lib.x.end());
@@ -392,7 +432,8 @@ Library read_ascii_library(std::istream& stream, const std::string& name) {
     for (long col : layout.cpar) columns = std::max(columns, col);
     lib.x.assign(lib.nchan, 0.0);
     lib.values.assign(lib.ntpl * lib.nchan, 0.0);
-    std::vector<std::string> cells(size_t(lib.ntpl) * size_t(lib.npar));  // the parameters, as written
+    std::vector<std::string> cells(size_t(lib.ntpl) * size_t(lib.npar));  // the parameters of the first row of every template, as written
+    std::vector<char> varies(size_t(lib.npar), 0);  // a parameter that is not the same on every row of a template
     long rows = 0;
     const long wanted = lib.ntpl * lib.nchan;
     const auto take = [&](const std::string& text) {
@@ -400,8 +441,13 @@ Library read_ascii_library(std::istream& stream, const std::string& name) {
         if (long(tokens.size()) < columns) tokens.resize(size_t(columns));
         if (rows < lib.nchan) lib.x[size_t(rows)] = number(tokens[size_t(layout.cvar1) - 1]);
         lib.values[size_t(rows)] = number(tokens[size_t(layout.cvar2) - 1]);
-        if (lib.npar > 0 && rows % lib.nchan == 0) {
-            for (int n = 0; n < lib.npar; ++n) cells[size_t(rows / lib.nchan) * size_t(lib.npar) + size_t(n)] = tokens[size_t(layout.cpar[size_t(n)]) - 1];
+        if (lib.npar > 0) {
+            const long t = rows / lib.nchan;
+            for (int n = 0; n < lib.npar; ++n) {
+                const std::string& token = tokens[size_t(layout.cpar[size_t(n)]) - 1];
+                if (rows % lib.nchan == 0) cells[size_t(t) * size_t(lib.npar) + size_t(n)] = token;
+                else if (token != cells[size_t(t) * size_t(lib.npar) + size_t(n)]) varies[size_t(n)] = 1;
+            }
         }
         ++rows;
     };
@@ -424,6 +470,41 @@ Library read_ascii_library(std::istream& stream, const std::string& name) {
             const std::string& cell = cells[size_t(t) * size_t(lib.npar) + size_t(n)];
             lib.params[size_t(t) * size_t(lib.npar) + size_t(n)] = number(cell);
             if (text) lib.param_text[size_t(t) * size_t(lib.npar) + size_t(n)] = cell;
+        }
+    }
+
+    // ---- the parameters that are not the same on every row of a template are
+    // kept for every row: a second pass over the file collects them. A library
+    // whose parameters are the same on every row (as a rule) is read once.
+    if (std::find(varies.begin(), varies.end(), 1) != varies.end()) {
+        stream.clear();
+        if (!stream.seekg(0)) throw Error(name + ": cannot be read a second time, for the parameters of its rows");
+        std::vector<std::vector<std::string>> tokens_of(size_t(lib.npar));
+        long found = 0;
+        for_each_data_row(stream, [&](const std::string& text, const std::string&) {
+            if (found >= wanted) return;
+            auto tokens = split(text);
+            if (long(tokens.size()) < columns) tokens.resize(size_t(columns));
+            for (int n = 0; n < lib.npar; ++n) {
+                if (varies[size_t(n)]) tokens_of[size_t(n)].push_back(tokens[size_t(layout.cpar[size_t(n)]) - 1]);
+            }
+            ++found;
+        });
+        if (found < wanted) {
+            throw Error(name + ": expected " + std::to_string(wanted) + " data rows (NVAR2 * NVAR1), the second time found " + std::to_string(found));
+        }
+        lib.row_params.assign(size_t(wanted) * size_t(lib.npar), 0.0);
+        lib.row_text.assign(size_t(lib.npar), {});
+        for (int n = 0; n < lib.npar; ++n) {
+            if (!varies[size_t(n)]) {
+                // the same on every row of a template: what the first row has
+                for (long r = 0; r < wanted; ++r) lib.row_params[size_t(r) * size_t(lib.npar) + size_t(n)] = lib.params[size_t(r / lib.nchan) * size_t(lib.npar) + size_t(n)];
+                continue;
+            }
+            bool text = false;
+            for (const std::string& token : tokens_of[size_t(n)]) text = text || !is_number(token);
+            for (long r = 0; r < wanted; ++r) lib.row_params[size_t(r) * size_t(lib.npar) + size_t(n)] = number(tokens_of[size_t(n)][size_t(r)]);
+            if (text) lib.row_text[size_t(n)] = std::move(tokens_of[size_t(n)]);
         }
     }
 
@@ -559,20 +640,36 @@ void write_ascii_library(const Library& lib, std::ostream& stream, const std::st
     std::vector<int> text_width(size_t(lib.npar), 0);
     std::vector<double> column;
     for (int n = 0; n < lib.npar; ++n) {
-        for (long t = 0; t < lib.ntpl; ++t) {
-            // a row of the ASCII format is cut at blanks
-            if (lib.text(t, n).find_first_of(" \t#") != std::string::npos) {
-                throw Error(name + ": parameter " + std::to_string(n + 1) + " of template " + std::to_string(t) + " is the text \"" + lib.text(t, n) +
-                            "\", with a blank or a '#' in it: the ASCII format cannot hold that");
+        // what a row of the ASCII format is cut at: a blank; looked at on every row that has its own text
+        const auto look = [&](long t, long i) {
+            const std::string& word = lib.word(t, i, n);
+            if (word.find_first_of(" \t#") != std::string::npos) {
+                throw Error(name + ": parameter " + std::to_string(n + 1) + " of template " + std::to_string(t) + (i > 0 ? " on row " + std::to_string(i) : std::string()) +
+                            " is the text \"" + word + "\", with a blank or a '#' in it: the ASCII format cannot hold that");
             }
-            if (!lib.text(t, n).empty()) {
+            if (!word.empty()) {
                 text[size_t(n)] = 1;
-                text_width[size_t(n)] = std::max(text_width[size_t(n)], int(lib.text(t, n).size()) + 2);
+                text_width[size_t(n)] = std::max(text_width[size_t(n)], int(word.size()) + 2);
             }
+        };
+        if (lib.text_on_rows(n)) {
+            for (long t = 0; t < lib.ntpl; ++t) {
+                for (long i = 0; i < lib.nchan; ++i) look(t, i);
+            }
+        } else {
+            for (long t = 0; t < lib.ntpl; ++t) look(t, 0);
         }
         if (!text[size_t(n)]) {
             column.clear();
-            for (long t = 0; t < lib.ntpl; ++t) column.push_back(lib.par(t)[n]);
+            if (lib.has_rows()) {
+                // the numbers of every row: their format gives all of them back
+                column.reserve(size_t(lib.ntpl) * size_t(lib.nchan));
+                for (long t = 0; t < lib.ntpl; ++t) {
+                    for (long i = 0; i < lib.nchan; ++i) column.push_back(lib.row_par(t, i)[n]);
+                }
+            } else {
+                for (long t = 0; t < lib.ntpl; ++t) column.push_back(lib.par(t)[n]);
+            }
             format[size_t(n) + 2] = format_of(column);
         }
     }
@@ -593,12 +690,12 @@ void write_ascii_library(const Library& lib, std::ostream& stream, const std::st
             put(lib.row(t)[i], format[1]);
             for (int n = 0; n < lib.npar; ++n) {
                 if (text[size_t(n)]) {
-                    const std::string& word = lib.text(t, n);
+                    const std::string& word = lib.word(t, i, n);
                     row += ' ';
                     row += word;
                     row.append(size_t(text_width[size_t(n)]) - 1 - word.size(), ' ');
                 } else {
-                    put(lib.par(t)[n], format[size_t(n) + 2]);
+                    put(lib.has_rows() ? lib.row_par(t, i)[n] : lib.par(t)[n], format[size_t(n) + 2]);
                 }
             }
             row += '\n';

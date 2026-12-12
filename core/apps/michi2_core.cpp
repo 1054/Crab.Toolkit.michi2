@@ -475,16 +475,18 @@ int direction(const std::vector<double>& values) {
 
 /// The parameters of a library, one a line.
 void print_parameters(const Library& lib, const char* indent) {
+    const std::vector<bool> on_rows = row_parameters(lib);
     for (int n = 0; n < lib.npar; ++n) {
         std::cout << indent << "parameter " << (n + 1) << ": " << lib.par_name[size_t(n)];
         if (!lib.par_unit[size_t(n)].empty() && lib.par_unit[size_t(n)] != "---") std::cout << " [" << lib.par_unit[size_t(n)] << "]";
-        bool text = false;
-        for (long t = 0; t < lib.ntpl && !text; ++t) text = !lib.text(t, n).empty();
+        bool text = lib.is_text(n);
         if (text) {
-            // a parameter that is text: what the texts are
+            // a parameter that is text: what the texts are, on every row that has its own
             std::vector<std::string> words;
             for (long t = 0; t < lib.ntpl; ++t) {
-                if (std::find(words.begin(), words.end(), lib.text(t, n)) == words.end()) words.push_back(lib.text(t, n));
+                for (long i = 0; i < (lib.has_rows() ? lib.nchan : 1); ++i) {
+                    if (std::find(words.begin(), words.end(), lib.word(t, i, n)) == words.end()) words.push_back(lib.word(t, i, n));
+                }
             }
             std::cout << ": text, " << words.size() << " of them:";
             for (size_t i = 0; i < words.size() && i < 6; ++i) std::cout << ' ' << words[i];
@@ -504,6 +506,7 @@ void print_parameters(const Library& lib, const char* indent) {
             if (std::isnan(smallest)) std::cout << ": NaN in every template";
             else std::cout << ": from " << smallest << " to " << largest << " over the templates (not on the grid)";
         }
+        if (on_rows[size_t(n)]) std::cout << "; not the same on every row of a template, where the library says of each";
         std::cout << '\n';
     }
 }
@@ -558,7 +561,34 @@ std::string difference(const Library& written, const Library& read, Precision pr
     std::string differs = first_difference(written.x, read.x, "the channel coordinate's");
     if (differs.empty()) differs = first_difference(written.values, read.values, "the values of the templates'");
     if (differs.empty()) differs = first_difference(written.params, read.params, "the parameters'");
+    // the parameters of every row: both have them, or neither (a library that has them has a parameter that is not the same on every
+    // row of a template; any other row has its template's parameters)
+    if (differs.empty() && written.has_rows() != read.has_rows()) {
+        const Library& with = written.has_rows() ? written : read;
+        if (std::find(row_parameters(with).begin(), row_parameters(with).end(), true) != row_parameters(with).end()) differs = "the parameters of the rows";
+    }
+    if (differs.empty() && written.has_rows() && read.has_rows()) differs = first_difference(written.row_params, read.row_params, "the parameters of the rows'");
     if (differs.empty() && written.param_text != read.param_text) differs = "the texts of the parameters";
+    if (differs.empty()) {
+        // the texts on the rows, where a parameter has its own there
+        for (int n = 0; n < written.npar && differs.empty(); ++n) {
+            const bool a = written.text_on_rows(n), b = read.text_on_rows(n);
+            if (a && b) {
+                if (written.row_text[size_t(n)] != read.row_text[size_t(n)]) differs = "the texts of the parameters on the rows";
+            } else if (a || b) {
+                const Library& with = a ? written : read;
+                const Library& without = a ? read : written;
+                for (long t = 0; t < with.ntpl && differs.empty(); ++t) {
+                    for (long i = 0; i < with.nchan; ++i) {
+                        if (with.word(t, i, n) != without.word(t, i, n)) {
+                            differs = "the texts of the parameters on the rows";
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
     if (differs.empty() && written.par_name != read.par_name) differs = "the names of the parameters";
     if (differs.empty() && written.header_lines != read.header_lines) differs = "the header";
     return differs;
@@ -660,6 +690,17 @@ int lib_check(const Options& options) {
         for (long t = 0; t < lib.ntpl; ++t) not_finite += lib.text(t, n).empty() && !std::isfinite(lib.par(t)[n]) ? 1 : 0;
         if (not_finite > 0) {
             problem("parameter " + std::to_string(n + 1) + " (" + lib.par_name[size_t(n)] + ") is not a finite number in " + std::to_string(not_finite) + " templates");
+        }
+        // the same of what it is on every row
+        if (lib.has_rows() && !lib.text_on_rows(n)) {
+            size_t not_finite_rows = 0;
+            for (long t = 0; t < lib.ntpl; ++t) {
+                for (long i = 0; i < lib.nchan; ++i) not_finite_rows += std::isfinite(lib.row_par(t, i)[n]) ? 0 : 1;
+            }
+            if (not_finite_rows > 0) {
+                problem("parameter " + std::to_string(n + 1) + " (" + lib.par_name[size_t(n)] + ") is not a finite number on " + std::to_string(not_finite_rows) + " of " +
+                        std::to_string(size_t(lib.ntpl) * size_t(lib.nchan)) + " rows");
+            }
         }
     }
 

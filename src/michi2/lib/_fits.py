@@ -14,12 +14,15 @@ from ._library import (
     first_above_float32,
     give_columns,
     number,
+    numbers_of_texts,
     plain_unit,
+    row_parameters,
 )
 
 FORMAT = 'MICHI2-LIB'
-VERSION = 1
-EXTENSIONS = ('CHANNELS', 'PARAMS', 'TEMPLATES', 'HEADER')
+VERSION = 1  # without ROWS
+VERSION_WITH_ROWS = 2  # with ROWS: the parameters that are not the same on every row of a template
+EXTENSIONS = ('CHANNELS', 'PARAMS', 'ROWS', 'TEMPLATES', 'HEADER')
 
 
 def _text(value):
@@ -42,8 +45,9 @@ def read_fits(path):
         primary = hdu[0].header
         if primary.get('MICHIFMT') != FORMAT:
             raise ValueError('%s: not a library of michi2: MICHIFMT is %s' % (path, 'not there' if 'MICHIFMT' not in primary else repr(primary['MICHIFMT'])))
-        if 'MICHIVER' not in primary or int(primary['MICHIVER']) != VERSION:
-            raise ValueError('%s: written in version %s of the format; this reads version %d' % (path, primary.get('MICHIVER', 'none'), VERSION))
+        if 'MICHIVER' not in primary or int(primary['MICHIVER']) not in (VERSION, VERSION_WITH_ROWS):
+            raise ValueError('%s: written in version %s of the format; this reads versions %d and %d' % (path, primary.get('MICHIVER', 'none'), VERSION, VERSION_WITH_ROWS))
+        version = int(primary['MICHIVER'])
         try:
             library.ntpl, library.nchan, library.npar = int(primary['NTPL']), int(primary['NCHAN']), int(primary['NPAR'])
         except KeyError as error:
@@ -52,9 +56,17 @@ def read_fits(path):
             raise ValueError('%s: NTPL and NCHAN must be positive, and NPAR not negative' % path)
         keywords = [primary.get(key, '') for key in ('CHANNAME', 'CHANUNIT', 'VALNAME', 'VALUNIT')]
 
+        # how many parameters are not the same on every row of a template (version 2): they are in ROWS
+        nrowpar = int(primary.get('NROWPAR', 0))
+        if nrowpar < 0 or nrowpar > library.npar:
+            raise ValueError('%s: NROWPAR is %d for %d parameters' % (path, nrowpar, library.npar))
+        if (version == VERSION_WITH_ROWS) != (nrowpar > 0):
+            raise ValueError('%s: version %d of the format has the parameters that are not the same on every row of a template (NROWPAR above 0), and version %d '
+                             'has none; this file says version %d and NROWPAR %d' % (path, VERSION_WITH_ROWS, VERSION, version, nrowpar))
+
         # only the extensions this version knows, in their order: another one
         # would be lost in a conversion
-        wanted = ['CHANNELS'] + (['PARAMS'] if library.npar > 0 else []) + ['TEMPLATES']
+        wanted = ['CHANNELS'] + (['PARAMS'] if library.npar > 0 else []) + (['ROWS'] if nrowpar > 0 else []) + ['TEMPLATES']
         names = [element.name for element in hdu[1:]]
         if names != wanted and names != wanted + ['HEADER']:
             raise ValueError('%s: the extensions are %s, where the format has %s and at most HEADER: this version does not know the rest, and a '
@@ -89,6 +101,30 @@ def read_fits(path):
                 else:
                     library.params[:, n] = np.asarray(column, dtype=float)
 
+        # ROWS (version 2): a row a channel of a template, template after template, and a column per parameter that is
+        # not the same on every row of a template; every row has the other parameters from PARAMS
+        if nrowpar > 0:
+            table = hdu['ROWS'].data
+            if len(table) != library.ntpl * library.nchan or len(table.columns) != nrowpar:
+                raise ValueError('%s: ROWS has %d rows and %d columns, for %d rows (NTPL * NCHAN) and NROWPAR %d'
+                                 % (path, len(table), len(table.columns), library.ntpl * library.nchan, nrowpar))
+            library.row_params = np.repeat(library.params, library.nchan, axis=0).reshape(library.ntpl, library.nchan, library.npar)
+            library.row_text = [None] * library.npar
+            shape = (library.ntpl, library.nchan)
+            for name in table.columns.names:
+                if name not in library.par_name:
+                    raise ValueError('%s: ROWS has the column %s, which is not a parameter of PARAMS' % (path, name))
+                n = library.par_name.index(name)
+                kind = table[name].dtype.kind
+                if kind in 'SU':
+                    words = np.array([_text(word).rstrip(' ') for word in table[name].tolist()], dtype=object).reshape(shape)
+                    library.row_text[n] = words
+                    library.row_params[:, :, n] = numbers_of_texts(words.ravel()).reshape(shape)
+                elif kind in 'fiu':
+                    library.row_params[:, :, n] = np.asarray(table[name], dtype=float).reshape(shape)
+                else:
+                    raise ValueError('%s: the column %s of ROWS is neither a number nor a text' % (path, name))
+
         values = np.asarray(hdu['TEMPLATES'].data, dtype=float)
         if values.shape != (library.ntpl, library.nchan):
             raise ValueError('%s: TEMPLATES is not an image of %d pixels by %d' % (path, library.nchan, library.ntpl))
@@ -117,10 +153,14 @@ def write_fits(library, path, precision='float64'):
     names, units = columns_of(library)
     units = [plain_unit(unit) for unit in units]
 
+    # the parameters that are not the same on every row of a template go in ROWS, and make the file version 2 of the format
+    on_rows = row_parameters(library)
+    nrowpar = sum(on_rows)
+
     primary = fits.PrimaryHDU()
     header = primary.header
     header['MICHIFMT'] = (FORMAT, 'a library of templates for michi2')
-    header['MICHIVER'] = (VERSION, 'version of the format')
+    header['MICHIVER'] = (VERSION_WITH_ROWS if nrowpar else VERSION, 'version of the format')
     header['PREC'] = (precision, 'what TEMPLATES holds')
     header['CHANNAME'] = (names[0], 'what the coordinate of a channel is')
     header['CHANUNIT'] = (units[0], 'its unit')
@@ -132,12 +172,14 @@ def write_fits(library, path, precision='float64'):
     header['NPAR'] = (library.npar, 'number of parameters per template')
     for n in range(library.npar):
         header['NPAR%d' % (n + 1)] = (library.npar_values[n], 'values of parameter n; the first varies fastest')
+    if nrowpar:
+        header['NROWPAR'] = (nrowpar, 'parameters not the same on every row; in ROWS')
 
     elements = [primary, fits.ImageHDU(data=np.asarray(library.x, dtype='>f8'), name='CHANNELS')]
     if library.npar > 0:
         columns = []
         for n in range(library.npar):
-            texts = [library.param_text[t][n] for t in range(library.ntpl)]
+            texts = [library.word(t, 0, n) for t in range(library.ntpl)]  # of the first row of every template
             if any(texts):
                 width = max(len(text.encode('utf-8')) for text in texts) or 1
                 array = np.array([text.encode('utf-8') for text in texts], dtype='S%d' % width)
@@ -146,6 +188,22 @@ def write_fits(library, path, precision='float64'):
                 columns.append(fits.Column(name=library.par_name[n], format='D', array=np.asarray(library.params[:, n], dtype='>f8'),
                                            unit=library.par_unit[n] or None))
         elements.append(fits.BinTableHDU.from_columns(columns, name='PARAMS'))
+
+    # ROWS: the parameters that are not the same on every row of a template, on every row -- a channel of a template
+    if nrowpar:
+        columns = []
+        for n in range(library.npar):
+            if not on_rows[n]:
+                continue
+            if library.text_on_rows(n):
+                words = [library.word(t, i, n) for t in range(library.ntpl) for i in range(library.nchan)]
+                width = max(len(word.encode('utf-8')) for word in words) or 1
+                columns.append(fits.Column(name=library.par_name[n], format='%dA' % width, array=np.array([word.encode('utf-8') for word in words], dtype='S%d' % width),
+                                           unit=library.par_unit[n] or None))
+            else:
+                columns.append(fits.Column(name=library.par_name[n], format='D', array=np.ascontiguousarray(library.row_params[:, :, n], dtype='>f8').reshape(-1),
+                                           unit=library.par_unit[n] or None))
+        elements.append(fits.BinTableHDU.from_columns(columns, name='ROWS'))
     dtype = '>f8' if precision == 'float64' else '>f4'
     elements.append(fits.ImageHDU(data=np.asarray(library.values, dtype=dtype), name='TEMPLATES'))
     if library.header_lines:

@@ -209,6 +209,52 @@ void test_refused() {
     for (const std::string& path : {plain, extra, more, other, wrong}) remove(path);
 }
 
+void test_the_parameters_of_every_row() {
+    const Library lib = lines();
+    const std::string path = scratch("lines.fits");
+    write_library(lib, path);
+    // version 2 of the format: after PARAMS comes ROWS, with the parameters that are not the same on every row of a template
+    fitsfile* fits = nullptr;
+    int status = 0;
+    CHECK(fits_open_file(&fits, path.c_str(), READONLY, &status) == 0);
+    int version = 0, nrowpar = 0, count = 0, type = 0, columns = 0, kind = 0;
+    char comment[FLEN_COMMENT] = {};
+    char name[FLEN_VALUE] = {};
+    fits_read_key(fits, TINT, "MICHIVER", &version, comment, &status);
+    fits_read_key(fits, TINT, "NROWPAR", &nrowpar, comment, &status);
+    fits_get_num_hdus(fits, &count, &status);
+    fits_movabs_hdu(fits, 4, &type, &status);
+    fits_read_key_str(fits, "EXTNAME", name, comment, &status);
+    fits_read_key_str(fits, "TTYPE1", name, comment, &status);
+    const std::string first_column = name;
+    fits_read_key_str(fits, "TTYPE2", name, comment, &status);
+    const std::string second_column = name;
+    long rows = 0, repeat = 0, width = 0;
+    fits_get_num_rows(fits, &rows, &status);
+    fits_get_num_cols(fits, &columns, &status);
+    fits_get_coltype(fits, 1, &kind, &repeat, &width, &status);
+    const int kind_of_the_names = kind;
+    const long width_of_the_names = width;
+    fits_close_file(fits, &status);
+    CHECK(status == 0);
+    CHECK(version == 2 && nrowpar == 3 && count == 6);
+    CHECK(rows == 6 && columns == 3 && kind_of_the_names == TSTRING && width_of_the_names == 2);
+    CHECK(first_column == "Name_{species}" && second_column == "tau");
+    CHECK(same_library(read_library(path), lib));
+    // gzipped too; and compact, where the parameters are kept whole as ever
+    const std::string zipped = scratch("lines.fits.gz"), compact = scratch("lines32.fits");
+    write_library(lib, zipped);
+    write_library(lib, compact, Precision::Float32);
+    CHECK(same_library(read_library(zipped), lib));
+    CHECK(same_library(read_library(compact), lib, true));
+    // a file of version 2 that says it is of version 1: refused, for it has NROWPAR
+    const std::string lied = scratch("lines_lied.fits");
+    write_library(lib, lied);
+    with_card(lied, "MICHIVER", "MICHIVER=                    1 / version of the format");
+    CHECK_THROWS(read_library(lied));
+    for (const std::string& file : {path, zipped, compact, lied}) remove(file);
+}
+
 void test_ascii_by_the_file() {
     // read_library reads the ASCII format too, and tells it by the file
     const Library lib = toy();
@@ -231,6 +277,7 @@ static void run_tests() {
     test_never_ascii();
     test_refused();
     test_ascii_by_the_file();
+    test_the_parameters_of_every_row();
 #else
     if (!have_fits()) std::printf("SKIPPED: the core was built without CFITSIO\n");
 #endif

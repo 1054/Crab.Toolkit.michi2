@@ -133,6 +133,61 @@ void edit(const std::string& path, const Edit& edit) {
     CHECK(H5Fclose(file) >= 0);
 }
 
+void test_the_parameters_of_every_row() {
+    const Library lib = lines();
+    const std::string path = scratch("lines.h5");
+    write_library(lib, path);
+    // version 2 of the format: /rows is a table of the parameters that are not the same on every row of a template,
+    // a row of it a channel of a template
+    hid_t file = H5Fopen(path.c_str(), H5F_ACC_RDONLY, H5P_DEFAULT);
+    CHECK(file >= 0);
+    int64_t version = 0, nrowpar = 0;
+    hid_t attr = H5Aopen(file, "michiver", H5P_DEFAULT);
+    herr_t status = H5Aread(attr, H5T_NATIVE_LLONG, &version);
+    status = herr_t(status | H5Aclose(attr));
+    attr = H5Aopen(file, "nrowpar", H5P_DEFAULT);
+    status = herr_t(status | H5Aread(attr, H5T_NATIVE_LLONG, &nrowpar));
+    status = herr_t(status | H5Aclose(attr));
+    hid_t data = H5Dopen2(file, "rows", H5P_DEFAULT);
+    hid_t type = H5Dget_type(data);
+    hsize_t shape[2] = {};
+    hid_t space_of_rows = H5Dget_space(data);
+    const int dimensions = H5Sget_simple_extent_ndims(space_of_rows);
+    status = herr_t(status | H5Sget_simple_extent_dims(space_of_rows, shape, nullptr));
+    const int members = int(H5Tget_nmembers(type));
+    char* member = H5Tget_member_name(type, 1);
+    const std::string second = member ? member : "";
+    status = herr_t(status | H5Sclose(space_of_rows));
+    status = herr_t(status | H5Tclose(type));
+    status = herr_t(status | H5Dclose(data));
+    status = herr_t(status | H5Fclose(file));
+    H5free_memory(member);
+    CHECK(status >= 0);
+    CHECK(version == 2 && nrowpar == 3);
+    CHECK(dimensions == 2 && shape[0] == 2 && shape[1] == 3 && members == 3);
+    CHECK(second == "tau");
+    CHECK(same_library(read_library(path), lib));
+    // compact: the parameters are kept whole as ever
+    const std::string compact = scratch("lines32.h5");
+    write_library(lib, compact, Precision::Float32);
+    CHECK(same_library(read_library(compact), lib, true));
+    // a file of version 2 that says it is of version 1: refused, for it has nrowpar
+    const std::string lied = scratch("lines_lied.h5");
+    write_library(lib, lied);
+    {
+        hid_t file = H5Fopen(lied.c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
+        hid_t attr = H5Aopen(file, "michiver", H5P_DEFAULT);
+        const int64_t one = 1;
+        H5Awrite(attr, H5T_NATIVE_LLONG, &one);
+        H5Aclose(attr);
+        H5Fclose(file);
+    }
+    CHECK_THROWS(read_library(lied));
+    remove(path);
+    remove(compact);
+    remove(lied);
+}
+
 void test_refused() {
     // an HDF5 file that is not a library of michi2: a dataset and nothing else
     const std::string plain = scratch("plain.h5");
@@ -215,6 +270,7 @@ static void run_tests() {
     test_float32();
     test_never_ascii();
     test_refused();
+    test_the_parameters_of_every_row();
 #else
     if (!have_hdf5()) std::printf("SKIPPED: the core was built without HDF5\n");
 #endif
