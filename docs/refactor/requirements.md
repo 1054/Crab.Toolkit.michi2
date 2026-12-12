@@ -823,6 +823,7 @@ CrabPdBI（`Crab.Toolkit.Python/lib/crab/crabpdbi/CrabPdBI.py`，1509 行，只�
 - 做的时候定的：① RADEX 的 `bin/` 在 make.libs 里是混的（`radex` 是 arm64，`radex_LVG`、`radex_uniform_sphere` 是 x86_64），所以布局里按平台分 `bin/`、`bin_mac/`、`bin_linux/`，arm64 的均匀球版本没有，留到第 6 步编；② 这台机器上的数据共 769 MB（dl14 511、fsps 162、siebenmorgen 46、dl07 43、radex 7），压缩后估计 230 MB 上下，附加数据包就按这个大小打算；③ `--download` 已能用（测试里用 `file://` 的地址走了一遍），链接等出处与条款的表你看过再公开。
 - 第 2 步做完：`michi2 makelib`（向导）、`michi2 makelib list [KIND]`、`michi2 makelib <种类> [--preset NAME | --recipe FILE] [--set NAME=值] [--name] [--out] [--formats]`。八个种类、15 个预设：`lvg`（co_ci_varying_abundance*、co_ci）、`bc03`（multiage*、age200myr、age400myr）、`fsps`（tau_varying*、const_50myr、tau_0p1gyr、tau_1gyr）、`fsps_ssp`、`mullaney_agn`、`dl07_dust`、`dl14_dust`（各一个默认预设）、`radio_powerlaw`（varied_slope*、single）。`--set`：区间写 `首,末,步长`，列表写逗号隔开，三个值的列表写成 `[a, b, c]`；有些参数只能取现有的值（BC03 的年龄、FSPS 的 τ、Draine & Li 的 Umin 和 qPAH），不在其中的会被拒绝并列出有哪些。门槛达到：15 个预设做出来的库与基线逐字节相同；原有 51 个测试都跟到了新接口；新增 `tests/test_makelib_kinds.py` 48 个。设计在 4.7 节"第 2 步做成的"。
 - 第 1–2 步的报告发给你之后，你的答复（2026-12-12）："很好！你定的几点处理方法都没问题。"——报告里请你看的四处做法就这样定了：① 不带 `makelib sed` 了，SED 的各个种类各有自己的子命令；② 一个预设就是一份完整的配方（原来 15 个配方文件搬过去、内容不变），`--recipe` 接自己写的或向导存下的；③ 向导里回答"`名字 取值`"，命令行里写 `--set 名字=取值`；④ 向导存的 YAML 留预设开头那段说明，正文是重新写出来的（行内注释不保留）。第 1–2 步就此确认，之后按计划连续做。
+- 第 3 步做完：CrabPdBI 整个拷进包里成为 `michi2.pdbi`（函数一行没动；只换了开头的文档、去了结尾的空行），`tests/test_pdbi.py` 20 个。搬的时候看到它原样的几处问题（CO(2-1)、CO(3-2) 的流量是在别的线之间插值出来的；正则的标志传错了位置；几种输入报的是别的错或退出码是 0），**都没有改，记在设计 4.7 节"第 3 步做成的"里，等你定要不要在包里这一份上改**。
 
 ## 附录 A：18 项答复与本文的对应
 

@@ -50,6 +50,9 @@ def test_the_wheel_installs_and_the_command_runs_outside_the_checkout(tmp_path):
     # the third-party data are not in the wheel: `setup` puts them where the recipes read them, by $MICHI2_THIRD_PARTY here
     with zipfile.ZipFile(wheel) as archive:
         assert not [name for name in archive.namelist() if name.startswith('data/')]
+        assert 'michi2/pdbi.py' in archive.namelist()  # CrabPdBI travels with the package
+    said = run([python, '-c', 'from michi2 import pdbi; print(pdbi.calc_radio_line_frequencies("CO(1-0)"), round(float(pdbi.convert_flux2lsun(1.0, 115.2712018, 2.0, 100.0)), 4))'], tmp_path)
+    assert '115.2712018 397.2852' in said  # 1.0339577e-3 * 100 Mpc^2 * 115.27 GHz / (1 + 2)
     table = tmp_path / 'table'
     write_mullaney(table)
     little = tmp_path / 'make.libs/make_lib_SED/01_SED_Models/MullaneyAGNspec'

@@ -517,6 +517,13 @@ of the library, `--out` the directory (`makelib_output` unless said), and
 `--keep` too, the others `--models`. The header of the library says the
 recipe and every `--set`.
 
+**Lines.** The frequencies of the lines of the radio, the millimetre and the
+far-infrared, the lines within a range of frequencies, and the flux of a line
+and its luminosities turned into one another are those of CrabPdBI, which is in
+the package as `michi2.pdbi` (`from michi2 import pdbi`; its page says what it
+has, and how it is as it was in Crab.Toolkit.Python). The kinds of library that
+make templates of lines call it.
+
 **The wizard.** `michi2 makelib` alone asks for a library in three steps, on
 the standard input: the kind, with whether the third-party data it reads are
 there; its preset and its parameters -- Enter keeps them all, `name values`
