@@ -1,34 +1,105 @@
 """Plots made with the public interface of Matplotlib only (F4): figures
 are made without pyplot, and saved as PDF or PNG."""
 
+import math
 from pathlib import Path
 
 import matplotlib
-
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
+from matplotlib import ticker
 
 import numpy as np
 
 STYLES = ('-', '--', '-.', ':')
+# The look of the figures of the plotting scripts of michi2 v05: Computer Modern on a figure of 8 by 5 inches, the ticks in on the
+# four sides, a light dashed grid. Matplotlib's own math layout stands in for LaTeX, so that no TeX is needed.
+LOOK = {
+    'font.family': ['cmr10', 'STIXGeneral', 'DejaVu Serif'],
+    'mathtext.fontset': 'cm',
+    'axes.unicode_minus': False,  # cmr10 has no minus sign of its own
+    'axes.formatter.use_mathtext': True,  # what Matplotlib asks of cmr10
+    'xtick.top': True,
+    'ytick.right': True,
+    'xtick.direction': 'in',
+    'ytick.direction': 'in',
+    'xtick.major.size': 10,
+    'ytick.major.size': 10,
+    'xtick.minor.size': 5,
+    'ytick.minor.size': 5,
+    'axes.grid': True,
+    'grid.linestyle': '--',
+    'grid.linewidth': 0.25,
+    'grid.alpha': 0.8,
+    'grid.color': 'b0b0b0',
+}
 
 
-def figure(width, height, rows=1, columns=1):
+def look():
+    """The look of the figures of michi2 v05 (LOOK) around the figures that are made -- and saved: the math layout is read
+    when the figure is drawn -- in it. Nothing of it is left afterwards."""
+    return matplotlib.rc_context(LOOK)
+
+
+def plain_or_power(value, position=None):
+    """A tick of a logarithmic axis as the plotting scripts of michi2 v05 wrote it: a plain number from 0.001 to 1000, a power
+    of ten beyond."""
+    if value > 1000 or value < 0.001:
+        return '10$^{%g}$' % np.log10(value)
+    return '%g' % value
+
+
+def logarithmic(axis):
+    """A tick at every power of ten and a small one at each of 2 to 9 times it, as the scripts of michi2 v05 had their log axes."""
+    axis.set_major_locator(ticker.LogLocator(base=10, numticks=30))
+    axis.set_minor_locator(ticker.LogLocator(base=10, numticks=30, subs=np.arange(2.0, 10.0)))
+    axis.set_major_formatter(ticker.FuncFormatter(plain_or_power))
+
+
+def chi2_labels(ax, chi2, degrees, x=0.05, y=0.95):
+    """The chi2 of the solutions drawn, at the top left of the axes as the plotting scripts of michi2 v05 wrote it: chi2 and --
+    when `degrees` is above 0 -- chi2_r., the chi2 over it, on the first line; under them the values of the solutions in `chi2`
+    ((the chi2, the colour it is drawn in), the worst first): the first, the last and every seventh-ish one in between, and a
+    row of dots before the last. Returns where the text ends, in the coordinates of the axes."""
+    chi2 = list(chi2)
+    ax.text(x, y, r'$\chi^2$:', transform=ax.transAxes)
+    columns = [(x + 0.04, lambda value: '%.1f' % value)]
+    if degrees > 0:
+        ax.text(x + 0.10, y, r'$\chi^2_{r.}$:', transform=ax.transAxes)
+        columns.append((x + 0.14, lambda value: '%.2f' % (value / degrees)))
+    step = len(chi2) // 7 + 1
+    row = 0
+    for n, (value, colour) in enumerate(chi2):
+        last = n + 1 == len(chi2)
+        if last:
+            for at, _ in columns:
+                ax.text(at, y - 0.03 * row, '......', color=colour, transform=ax.transAxes)
+            row += 1
+        if (n + 1) % step == 0 or n == 0 or last:
+            for at, write in columns:
+                ax.text(at, y - 0.03 * row, write(value), color=colour, transform=ax.transAxes)
+            row += 1
+    return x + 0.10 * len(columns)
+
+
+def figure(width, height, rows=1, columns=1, dpi=None):
     """A figure of `rows` by `columns` axes, with an Agg canvas (the PDF and
-    the PNG are both had from it)."""
-    fig = Figure(figsize=(width, height))
+    the PNG are both had from it), of `dpi` dots an inch (100 when not given)."""
+    fig = Figure(figsize=(width, height), dpi=dpi)
     FigureCanvasAgg(fig)
     axes = np.array(fig.subplots(rows, columns, squeeze=False))
     return fig, axes
 
 
-def save(fig, path, formats=('pdf',)):
-    """Save `fig` to `path` without its extension, in every format; the files written."""
+def save(fig, path, formats=('pdf',), tight=True):
+    """Save `fig` to `path` without its extension, in every format; the files
+    written. `tight`: cropped to what the figure holds; else as the figure is
+    laid out."""
     path = str(path)
     stem = path[: -len(formats[0]) - 1] if any(path.endswith('.' + fmt) for fmt in formats) else path
     written = []
     for fmt in formats:
-        fig.savefig('%s.%s' % (stem, fmt), bbox_inches='tight')
+        fig.savefig('%s.%s' % (stem, fmt), **({'bbox_inches': 'tight'} if tight else {}))
         written.append(Path('%s.%s' % (stem, fmt)))
     return written
 

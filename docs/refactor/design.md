@@ -239,7 +239,8 @@ src/michi2/
   adapters/sed.py   观测的准备、滤光片曲线、物理量、画图（sed_filters.yaml 是它认识的波段）
   adapters/lvg.py   谱线表、物理量、画图
   postprocess/      v05 定义的分箱剖面（CrabBin 的移植）、Δχ² 区间、分位数、多峰
-  plotting/         取代 CrabPlot（只用 Matplotlib 的公开接口，不用 pyplot）
+  plotting/         取代 CrabPlot（只用 Matplotlib 的公开接口，不用 pyplot）；look() 给出 v05 那套外观：
+                    Computer Modern（用 Matplotlib 自带的数学排版，不需要 TeX）、四边朝内的刻度、浅色虚线网格
   lib/              ASCII、FITS、HDF5 的读写、转换、校验
   makelib/          造库：lvg/（RADEX）、sed/；配方是 YAML（M5）
   webui/            Web 界面，只调用上面的 API（M6）
@@ -259,6 +260,8 @@ src/michi2/
 - `coefficients.prior_max` 可以是 `auto`：剖面拟合的最优系数的 10 倍（先做一次剖面拟合，放在 `profile/`，得到的上限写进 `run.resolved.yaml`）。某个成分在最优解里的系数是 0 时（最优解用不上它），取它在这次剖面拟合的所有解里最大的系数的 10 倍，先验才不会截掉别的解；`run.resolved.yaml` 的 `coefficients_auto.from_the_largest_coefficient` 记下这件事。
 - `sed.filters` 默认 `auto`（2026-12-12 你定的）：包里认识的波段走曲线；其余的点——不认识的波段，或者曲线不覆盖它的波长——是它波长上的 delta 函数，是哪些写在提示里。`none` 每个点按表里的波长拟合（v05 实际上就是这样，见第 4.1 节和附录 A）。自己给的 YAML 里设成 `null` 的波段是 delta 函数。曲线里波长重复的行（打印时小数位不够）合并成一行、透射率取平均，core 与 Python 两边同一个做法；波长下降的曲线明确报错。批量的立方体用 `batch.band` 给出各波段的名字，没有名字的点是 delta 函数。
 - `sed.agn_luminosity` 默认 `template`（2026-12-12 你定的）：Mullaney 库的 L_AGN 用每个解自己的 Lbol（从库里读，不用拟合表里只印了六位有效数字的值）；`v05` 用 2 型的常数。对 v05 的拟合表做事后处理时，配置里没有说就是 `v05`，使它的表能复现。
+- `observation.name`：源的名字，写在 SED 图的右上角（旧脚本的 `-source-name`）；不给就不写。
+- SED 图按 `bin/michi2_plot_SED_fitting_results_for_michi2_v05.py` 的画法重做（2026-12-12 你提的）：8×5 英寸、边距（0.12, 0.16, 0.96, 0.92）；对数轴，0.1 μm 到 1 mm（有点在外面才扩），流量范围按红移（z < 0.01：0.08–10⁸；< 0.05：0.008–10⁷；< 0.1：0.0008–10⁶；其余 10⁻⁶–10⁴），有点在外面才扩；刻度朝内、四边都有，主刻度 10 pt、副刻度 5 pt；刻度标签 0.001 到 1000 写普通数字、之外写 10 的幂；坐标轴标题 16 pt、刻度字 12 pt。观测点是蓝色圆点（`#1b81e5`，6 pt，边 1.5，α = 0.6，误差棒带帽）。Δχ² = 5.89 内的解最多画 15 个（χ² 相同的简并解只算一个），最差的先画、最佳解最后画在最上面；每个解的总模型是实线（1 pt，zorder 8），灰度按脚本的办法随 χ² 从黑到中灰；成分是虚线（0.5 pt，α = 0.5）：星族青色、AGN 金色、暖尘埃红、冷尘埃蓝、射电紫，星族只画到 50 μm、射电只从 2 mm 画起。左上角写 χ² 和 χ²ᵣ.（点数减成分数）、画出来的解的 χ²（第一个、每七分之一、最后一个，最后一个前面一行省略号，各用自己的灰度），旁边写 z；右上角写源的名字。不用图例和标题，和脚本一样。字体是 Computer Modern（matplotlib 自带的 cmr10 加数学排版），不依赖 TeX；这些外观放在一个 `rc_context` 里（`plotting.look()`），出图之后不留痕迹。PNG 是 300 dpi。
 
 ### 4.4 一个进程处理多个观测（设计 7）
 
@@ -286,7 +289,8 @@ src/michi2/
   tables/                  v05 的两种表（best-fit_param_<名>.txt、chi-square_table_<名>.txt，
                            名字、列、数值与旧脚本逐字节相同），和新的五种（parameters、
                            templates、samples、channels、minima），新的每种 ASCII 和 FITS 各一份
-  plots/                   sed 或 sled（观测、最佳模型及其成分、Δχ² 内的模型）、chisq
+  plots/                   sed（v05 的 SED 绘图脚本那张图：8×5 英寸，按脚本的版面；用户指南第 5 节）、
+                           sled（观测、最佳模型及其成分、Δχ² 内的模型）、chisq
                            （每两个量的 χ² 分布图）、corner（后验足够展宽时才有）、chains
   profile/                 只有 prior_max auto 时有：取系数先验的那次剖面拟合
 ```
@@ -370,13 +374,14 @@ M3 的测试（2026-12-11；C++ 的由 CTest 跑，17 个；Python 的 `tests/te
 - 随机数：`test_random` 钉住了一组数值，CI 的两个平台都要对上。
 - 真实数据：LVG 演示的全部 5576 个模板和 Arp 220 的 427 680 个组合走一遍 `run`。
 
-M4 的测试（2026-12-11 起至 2026-12-12；`tests/test_package_lvg.py` 17 个、`test_package_sed.py` 24 个、`test_package_batch.py` 4 个、`test_package_install.py` 1 个、`test_package_postprocess.py` 3 个，共 49 个，约 1 分钟）：
+M4 的测试（2026-12-11 起至 2026-12-12；`tests/test_package_lvg.py` 17 个、`test_package_sed.py` 25 个、`test_package_batch.py` 4 个、`test_package_install.py` 1 个、`test_package_postprocess.py` 3 个、`test_package_plots.py` 5 个，共 55 个，约 1 分钟）：
 
 - "适配层"一行：v05 的 LVG 演示表（10 张）和 Arp 220 表（36 张）经 `postprocess` 写出的 `best-fit_param_*` 和 `chi-square_table_*`，与旧绘图脚本在同一份表上写出的文件逐字节相同（比旧测试的比较更严）。
 - "端到端"一行：LVG 演示和 Arp 220 各一条命令。Arp 220 从原始测光表开始：准备出来的观测文件与 2019 年的 `fit_5.in` 逐字节相同；核心穷举 427 680 个组合；v05 冻结表里的 601 个解都在其中，χ² 和系数在 v05 没有提前停步的行上一致到它打印的六位有效数字，在停步的行上核心更低（M1 的结论）；v05 的 601 个解没有一个在最佳 χ² 的 5.89 之内。
 - "物理量"一行：每个导出量一条独立公式的测试。其中 L_IR 是把库里的模板在频率上数值积分、用 astropy 的单位换算成 L☉，与 `a·10^lgLTIR·4πdL²/(1+z)` 对照（差 1.8%，来自库里积分时的网格）；M_H₂ 的常数用 astropy 的单位重算。
 - 滤光片曲线：Python 这边用自然三次样条算出的带曲线的模型与核心一致到 10⁻¹⁵；样条与 scipy 的对照；仓库里全部曲线（25 个点过曲线，其中 2MASS J 有重复波长）时也是。
 - 两个默认值（2026-12-12 定的）：`michi2 init --sed` 的配置不改，Arp 220 的最佳 χ² 是 575.708（测试目录里的 13 个点过曲线）和 586.610（仓库 `data/deploy_SED/filters` 的全部曲线，25 个点），最优解里 AGN 的系数是 0；`sed.filters: none` 时是 587.449。v05 的拟合表在不给配置时 L_AGN 的表与旧脚本逐字节相同，给 `template` 时每个解的 L_AGN 按 Lbol 之比变化（从库里读的 Lbol）、其余 34 张表逐字节不变。marginal 模式下最优系数为 0 的成分，它的先验上限是剖面拟合里最大系数的 10 倍。
+- SED 图（`tests/test_package_plots.py` 与 `test_package_sed.py` 里的一个）：尺寸和版面、两个轴的范围、总模型和成分的线型与颜色、星族和射电画到哪儿、观测点、左上角和右上角每一段文字的位置与内容、刻度标签的写法、命令行写出的 PNG 是 2400×1500；v05 的外观只在 `plotting.look()` 的上下文里，出来之后 rcParams 与进去之前相同。
 - 批量：表（两个进程）和立方体；立方体给了波段名就走曲线，χ² 与单次拟合相同，没有名字就是 delta 函数；一个像素失败不影响其余；像素的流量和误差同乘 s 时 χ² 不变、光度移动 log₁₀s；最优解里为 0 的量在像素表里是 −inf，在图里是 NaN。
 - 安装：`pip wheel` 构建（核心在 wheel 里），装进一个干净的环境，在仓库之外运行并完成一次拟合。
 

@@ -10,6 +10,7 @@ observation:
   file: datatable_photometry.txt        # the wavelength in um, the flux in mJy, its error, the band, the reference
   redshift: 0.018126
   # distance_mpc: 80.0                  # instead of the luminosity distance the redshift gives
+  # name: Arp220                        # written at the top right of the figure
 
 components:                            # numbered LIB1, LIB2, ... in this order; unpack them with `michi2 lib deploy SED`
   - {name: stellar,    library: lib.FSPS.CSP.tau.1Gyr.Padova.BaSeL.Z0.0190.EBV.SED}

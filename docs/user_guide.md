@@ -151,7 +151,7 @@ The file says whether it is a `sed` fit or an `lvg` fit (`fit_type`), so that
 | Key | What it says |
 |---|---|
 | `run` | `name`; `output_dir` (`run_<name>` when not given); `seed`; `threads` (0: every thread there is) |
-| `observation` | `file`; `redshift`; `distance_mpc` (instead of the luminosity distance the redshift gives); `stretch` |
+| `observation` | `file`; `redshift`; `distance_mpc` (instead of the luminosity distance the redshift gives); `stretch`; `name` (the name of the source, on the figure of a SED fit) |
 | `components` | a list: `name`, `library` (a file in any of the three formats), and for a library whose header does not tell what it is `kind` (stellar, agn, dust, radio, graybody) and, of dust, `role` (warm or cold) |
 | `constraints` | expressions the core checks (below) |
 | `coefficients` | `non_negative` (true); `mode`: `profile` or `marginal`; `prior_max`: `auto` (ten times the profile's best coefficients; of a component whose best coefficient is 0, ten times its largest over that fit), a number, or one number (or null, for a tied coefficient) per component |
@@ -217,13 +217,31 @@ input/              the observation file for the core (prepared), the list of fi
 core/               what the core wrote: spec.json, bestfit.json, posterior.json,
                     samples.json and samples.bin, evidence.json, diagnostics.json
 tables/             below
-plots/              sed or sled (the observation, the best model and its components, the
-                    models within chi2_min + delta), chisq (the chi2 distribution of every
-                    pair of quantities), corner (when the posterior is spread over enough
-                    solutions for it to show anything), chains (after chains or nested
-                    sampling)
+plots/              sed (the figure of the SED plotting script of v05, below),
+                    sled (the observation, the best model and its components, the
+                    models within chi2_min + delta), chisq (the chi2 distribution of
+                    every pair of quantities), corner (when the posterior is spread
+                    over enough solutions for it to show anything), chains (after
+                    chains or nested sampling)
 profile/            with --marginal: the fit of the profile the prior is taken from
 ```
+
+**The figure of the SED** is the figure of the SED plotting script of v05:
+8 by 5 inches, on log axes from 0.1 um to 1 mm (further only where a point
+is outside) and with the flux range the script had by redshift, the ticks
+in on the four sides, a light grid, the labels as the script wrote them
+(a plain number to 1000, a power of ten beyond). The photometry is in blue
+circles; the best solution is a near-black line with its components dashed
+in the colours of what they are — cyan for a stellar population, gold for an
+AGN, red and blue for the warm and the cold dust, purple for the radio; the
+stellar one is drawn to 50 um and the radio one from 2 mm, as the script
+had it —, and under them the other solutions within chi2_min + 5.89 (at most
+15, grey by their chi2, the best drawn last). chi2 and chi2_r. (the chi2
+over the number of points less the number of components) are at the top
+left with those of the solutions drawn, z next to them, and the name of the
+source (`observation.name`) at the top right. It is in Computer Modern, as
+the LaTeX of the script was, from the math layout of Matplotlib: no TeX is
+needed. A PNG of it has 300 dots an inch.
 
 **The tables of michi2 v05**, with their names and columns, so that what reads
 them keeps working:

@@ -369,17 +369,20 @@ def pairs_of(config, quantities, primary):
     return [(a, b) for i, b in enumerate(primary) for a in primary[:i] if a in names and b in names]
 
 
-def standard_plots(fit, directory, config, formats, main=None, name='fit', delta=1.0, primary=()):
+def standard_plots(fit, directory, config, formats, main=None, name='fit', delta=1.0, primary=(), as_v05=False):
     """The plots every fit has, written into `directory`: the figure `main` (a function of the fit, or None) as `<name>`, the chi2
     distribution as `chisq` (the pairs of `primary`), a corner plot of the posterior when it is spread over enough solutions for one to
-    show it, and the chains when the solver ran any. The files written."""
+    show it, and the chains when the solver ran any. With `as_v05` the main figure is made and saved in the look of the plotting
+    scripts of michi2 v05, as it is laid out. The files written."""
+    import contextlib
     from .. import plotting
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     written = []
     title = fit.context.config['run']['name']
     if main is not None and fit.channels:
-        written += plotting.save(main(fit), directory / name, formats)
+        with plotting.look() if as_v05 else contextlib.nullcontext():
+            written += plotting.save(main(fit), directory / name, formats, tight=not as_v05)
     shown = [quantity for quantity in fit.quantities if quantity.legacy and quantity.varied]
     if shown and len(fit.solutions):
         pairs = [(fit.quantity(a), fit.quantity(b)) for a, b in pairs_of(config, shown, primary)]

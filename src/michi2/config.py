@@ -111,6 +111,7 @@ SCHEMA = {'type': 'object', 'keys': {
         'redshift': {'type': 'number', 'default': None, 'min': 0.0},
         'distance_mpc': {'type': 'number', 'default': None, 'min': 0.0, 'above': True},  # overrides the distance the redshift gives
         'stretch': {'type': 'number', 'default': None, 'min': 0.0, 'above': True},  # observed x -> the frame of the libraries; else from the redshift
+        'name': {'type': 'text', 'default': None},  # the name of the source, written on the figure of a SED fit
     }},
     'components': {'type': 'list', 'of': {'type': 'object', 'keys': {
         'name': {'type': 'text', 'default': None},  # none: component1, component2, ...

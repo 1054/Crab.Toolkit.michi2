@@ -28,8 +28,10 @@ distance in Mpc, z the redshift:
 """
 
 import copy
+import math
 from pathlib import Path
 
+import matplotlib
 import numpy as np
 import yaml
 
@@ -696,43 +698,112 @@ class SedAdapter(Adapter):
         return fit
 
     def plot(self, fit, directory, config, formats=('pdf',)):
-        return standard_plots(fit, directory, config, formats, sed, 'sed', SED_DELTA, PRIMARY)
+        return standard_plots(fit, directory, config, formats, sed, 'sed', SED_DELTA, PRIMARY, as_v05=True)
 
 
-def sed(fit, delta=SED_DELTA, at_most=30):
-    """The spectral energy distribution: the photometry with its errors, the model of the best solution and its components, on log
-    axes; the models of the solutions within chi2_min + `delta` as thin lines (at most `at_most` of them)."""
+COLOURS = {'stellar': 'cyan', 'agn': 'gold', 'warm': 'red', 'cold': 'blue', 'radio': 'purple'}  # a component, by what it is
+OTHER_COLOURS = ('green', 'magenta', 'orange', 'brown', 'pink', 'navy')  # a library that is none of these: the next one, in order
+
+
+def colour_of(component, others=0):
+    """The colour a component is drawn in, as the SED plotting script of michi2 v05 had it: cyan for a stellar population, gold for
+    an AGN, red for the warm and blue for the cold dust, purple for the radio. A library that is none of these takes the next of
+    OTHER_COLOURS (`others`: how many of them came before it)."""
+    what = component.role if component.kind == 'dust' and component.role in ('warm', 'cold') else component.kind
+    return COLOURS.get(what) or OTHER_COLOURS[others % len(OTHER_COLOURS)]
+
+
+def flux_range(redshift):
+    """The range of the flux axis of the figure of the SED, as the plotting script of michi2 v05 had it by redshift: the nearer,
+    the more flux."""
+    if redshift < 0.01:
+        return 0.8e-1, 1e8
+    if redshift < 0.05:
+        return 0.8e-2, 1e7
+    if redshift < 0.1:
+        return 0.8e-3, 1e6
+    return 1e-6, 1e4
+
+
+def within(fit, delta, at_most):
+    """The solutions within chi2_min + `delta` but the best one, from the worst to the best, at most `at_most` of them spread over
+    the range. Those of one chi2 to a digit are one: a component that a solution does without makes as many solutions as the library
+    has templates."""
+    solutions = fit.solutions
+    close = np.flatnonzero(np.isfinite(solutions.chi2) & (solutions.chi2 <= fit.best_chi2 + delta))
+    close = close[close != fit.best]
+    order = close[np.argsort(solutions.chi2[close], kind='stable')]
+    if not len(order):
+        return order
+    sorted_chi2 = solutions.chi2[order]
+    order = order[np.concatenate(([True], np.diff(sorted_chi2) > 1e-9 * sorted_chi2[1:]))]
+    return order[np.linspace(0, len(order) - 1, min(len(order), at_most)).round().astype(int)][::-1]
+
+
+def sed(fit, delta=SED_DELTA, at_most=15):
+    """The spectral energy distribution as the SED plotting script of michi2 v05 drew it: the photometry in blue circles, the model
+    of the best solution as a black line with its components dashed in the colours of what they are, and under them the same of the
+    solutions within chi2_min + `delta` (at most `at_most` of them, grey by their chi2); chi2, chi2_r. and z at the top left, the name
+    of the source (observation.name) at the top right. On log axes from 0.1 um to 1 mm, the flux range by redshift as the script had
+    it, widened where a point would fall outside. Made in the look of v05 (plotting.look), which is to stay open until the figure
+    is saved."""
+    with plotting.look():
+        return _sed(fit, delta, at_most)
+
+
+def _sed(fit, delta, at_most):
     columns = {column[0]: column[1] for column in fit.channels}
     wave = np.asarray(columns['wave_um'], dtype=float)
-    flux, error = columns['observed'], columns['error']
-    fig, axes = plotting.figure(7.2, 5.2)
+    flux, error = np.asarray(columns['observed'], dtype=float), np.asarray(columns['error'], dtype=float)
+    context, solutions, best, z = fit.context, fit.solutions, fit.best, fit.context.redshift
+    fig, axes = plotting.figure(8.0, 5.0, dpi=300)
     ax = axes[0][0]
-    solutions, best, z = fit.solutions, fit.best, fit.context.redshift
-    close = np.flatnonzero(np.isfinite(solutions.chi2) & (solutions.chi2 <= fit.best_chi2 + delta))
-    close = close[close != best]
-    if len(close):
-        every = np.linspace(0, len(close) - 1, min(len(close), at_most)).round().astype(int)
-        for row in close[every]:
-            grid, spectra = spectra_of(fit.context, solutions, row)
-            ax.plot(grid * (1.0 + z), np.sum(spectra, axis=0), '-', color='0.6', lw=0.4, alpha=0.5, zorder=2)
-        ax.plot([], '-', color='0.6', lw=0.8, label='within $\\chi^2_{\\mathrm{min}}$ + %g: %d models' % (delta, len(close)))
-    grid, spectra = spectra_of(fit.context, solutions, best)
-    for component, spectrum in zip(fit.context.components, spectra):
-        here = columns.get('model_%s' % column_name(component.name))
-        if here is None:
-            continue
-        ax.plot(grid * (1.0 + z), np.where(spectrum > 0, spectrum, np.nan), '-', lw=1.0, label='best model: %s' % component.name, zorder=3)
-        ax.plot(wave, here, 's', ms=3.5, zorder=4)
-    ax.plot(wave, columns['model'], '-', color='C3', lw=1.2, label='best fit ($\\chi^2$ = %.3g)' % fit.best_chi2, zorder=4)
-    ax.errorbar(wave, flux, yerr=error, fmt='o', color='k', ms=4, capsize=2, label='observed', zorder=5)
+    fig.subplots_adjust(left=0.12, right=0.96, bottom=0.16, top=0.92)
+    drawn = list(within(fit, delta, at_most)) + [best]  # the best last: on top
+    chi2 = solutions.chi2[drawn]
+    # grey by chi2, as the script: black to the best, a middle grey to the worst within delta
+    span = math.log10(chi2.max()) - math.log10(chi2.min())
+    grey = matplotlib.colors.LogNorm(vmin=chi2.min() * 10 ** (-0.05 * span), vmax=chi2.max() * 10 ** (0.85 * span)) if span > 0.0 else None
+    others, colours = 0, []
+    for component in context.components:  # the colour of every component, once
+        colours.append(colour_of(component, others))
+        others += int(colours[-1] in OTHER_COLOURS)
+    labels = []
+    for n, row in enumerate(drawn):
+        colour = matplotlib.colormaps['gray'](grey(chi2[n])) if grey is not None else 'black'
+        labels.append((float(chi2[n]), colour))
+        grid, spectra = spectra_of(context, solutions, row)
+        x = grid * (1.0 + z)
+        for k, spectrum in enumerate(spectra):
+            shown = np.ones(len(x), dtype=bool)
+            if context.components[k].kind == 'stellar':
+                shown = x < 50.0  # as the script: the stellar component to 50 um, the radio one from 2 mm
+            elif context.components[k].kind == 'radio':
+                shown = x >= 2000.0
+            ax.plot(np.where(shown, x, np.nan), np.where(shown & (spectrum > 0.0), spectrum, np.nan), '--', lw=0.5, color=colours[k], alpha=0.5, zorder=2)
+        ax.plot(x, np.sum(spectra, axis=0), '-', lw=1.0, color=colour, zorder=8)
+    ax.errorbar(wave, flux, yerr=error, fmt='o', color='#1b81e5', markersize=6, markeredgewidth=1.5, alpha=0.6, capsize=4, linestyle='none', zorder=10)
     ax.set_xscale('log')
     ax.set_yscale('log')
-    ax.set_xlabel('Observed wavelength [$\\mu$m]')
-    ax.set_ylabel('Flux density [mJy]')
+    for axis in (ax.xaxis, ax.yaxis):
+        plotting.logarithmic(axis)
+    low, high = flux_range(z)
     positive = flux[flux > 0]
+    top = np.nanmax([np.nanmax(flux + error), np.nanmax(columns['model'])])
     if positive.size:
-        ax.set_ylim(positive.min() * 0.4, max(np.max(flux + error), np.nanmax(columns['model'])) * 3.0)
-    ax.set_xlim(wave.min() / 1.6, wave.max() * 1.6)
-    ax.legend(fontsize=7, loc='upper left')
-    ax.set_title('%s: the photometry and the best model' % fit.context.config['run']['name'], fontsize=10)
+        low = min(low, positive.min() * 0.5)
+    if np.isfinite(top):
+        high = max(high, 2.0 * top)
+    ax.set_ylim(low, high)
+    # from 0.1 um to 1 mm as the script had it, further only where a point is outside
+    ax.set_xlim(wave.min() / 1.6 if wave.min() < 0.1 else 0.1, wave.max() * 1.6 if wave.max() > 1e6 else 1e6)
+    ax.set_xlabel(r'Observed-frame wavelength [$\mu$m]', fontsize=16)
+    ax.set_ylabel('Flux density [mJy]', fontsize=16)
+    ax.tick_params(axis='both', which='major', labelsize=12)
+    given = context.config['observation']
+    end = plotting.chi2_labels(ax, labels, len(wave) - len(context.components))
+    if given.get('redshift') is not None:
+        ax.text(end, 0.95, '$z$ = %s' % given['redshift'], transform=ax.transAxes)
+    if given.get('name'):
+        ax.text(0.97, 0.90, str(given['name']), transform=ax.transAxes, fontsize=16, horizontalalignment='right')
     return fig

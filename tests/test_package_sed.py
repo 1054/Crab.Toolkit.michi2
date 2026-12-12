@@ -36,13 +36,15 @@ needs_the_fit = pytest.mark.skipif(not (FROZEN / ('fit_5.%s.out' % L.platform_ke
                                    reason='no frozen michi2_v05 output for this platform; run tests/baseline/make_baseline.py sed')
 
 
-def a_configuration(directory, sed=None, **more):
-    """The configuration of the Arp220 run as `michi2 init --sed` writes it, with `sed` over its `sed:` block and `more` over the
-    top-level keys (a `sed` in `more` replaces the block), written to `directory`/michi2.yaml and validated."""
+def a_configuration(directory, sed=None, observation=None, **more):
+    """The configuration of the Arp220 run as `michi2 init --sed` writes it, with `sed` over its `sed:` block, `observation` over its
+    `observation:` block and `more` over the top-level keys (a block in `more` replaces it), written to `directory`/michi2.yaml and
+    validated."""
     path = Path(directory) / 'michi2.yaml'
     assert cli.main(['init', '--sed', '-o', str(path), '--force']) == 0
     given, _ = cli._read(path)
     given['sed'].update(sed or {})
+    given['observation'].update(observation or {})
     given.update(more)
     with open(path, 'w') as stream:
         yaml.safe_dump(given, stream, sort_keys=False)
@@ -561,6 +563,51 @@ def test_prior_max_auto():
     fit.solutions.coefficient[:, 1] = 0.0
     with pytest.raises(RuntimeError, match='the coefficient of b is 0 in every solution of the profile fit'):
         _prior_max(fit, set())
+
+
+@needs_libraries
+def test_the_figure_of_the_sed_is_as_v05_drew_it(sed_dir):
+    """The figure of the SED as the plotting script of v05 drew it: 8 by 5 inches, laid out as the script had it; the photometry in
+    blue circles; the best solution a near-black line, its components dashed in the colours of what they are, the solutions within
+    5.89 under it, grey by their chi2; chi2, chi2_r. and z at the top left, the name of the source at the top right; on log axes from
+    0.1 um to 1 mm, the flux range the script had by redshift."""
+    import matplotlib.image as mpimg
+    extra = L.SED_CONSTRAINTS + ('stellar_INDEX EQ 8', 'warm_dust_INDEX EQ 22', 'agn_INDEX EQ 2')  # two solutions within 5.89
+
+    def fitted(outputs):
+        full = a_configuration(sed_dir, sed=AS_V05, observation={'name': 'Arp220'}, constraints=extra, run={'output_dir': 'run_' + outputs['plot_format']},
+                               outputs=dict({'old_tables': False}, **outputs), solver={'type': 'enumerate'})
+        return run_fit(full, base=str(sed_dir), log=lambda *a: None)
+    fit = fitted({'plots': False, 'plot_format': 'pdf'}).fit
+    inside = np.flatnonzero(fit.solutions.chi2 <= fit.best_chi2 + sed.SED_DELTA)
+    assert len(inside) == 2 and set(inside) == {fit.best, int(sed.within(fit, sed.SED_DELTA, 15)[0])}  # the best, and one other
+    fig = sed.sed(fit)
+    ax = fig.axes[0]
+    assert list(fig.get_size_inches()) == [8.0, 5.0] and fig.dpi == 300
+    assert (fig.subplotpars.left, fig.subplotpars.right, fig.subplotpars.bottom, fig.subplotpars.top) == pytest.approx((0.12, 0.96, 0.16, 0.92))
+    assert ax.get_xscale() == 'log' and ax.get_yscale() == 'log'
+    assert ax.get_xlim() == (0.1, 1e6) and ax.get_ylim() == (0.008, 1e7)  # the ranges the script had for 0.01 <= z < 0.05
+    assert ax.get_xlabel() == 'Observed-frame wavelength [$\\mu$m]' and ax.get_ylabel() == 'Flux density [mJy]'
+    lines = ax.get_lines()
+    solid = [line for line in lines if line.get_linestyle() == '-']
+    assert len(solid) == 2 and solid[0].get_color()[0] > 0.5 and solid[1].get_color()[:3] == pytest.approx((0.024, 0.024, 0.024), abs=0.001)
+    dashed = [line for line in lines if line.get_linestyle() == '--']
+    assert [line.get_color() for line in dashed[:5]] == ['cyan', 'gold', 'red', 'blue', 'purple'] and all(line.get_alpha() == 0.5 for line in dashed)
+    assert np.nanmax(dashed[0].get_xdata()) < 50.0 and np.nanmin(dashed[4].get_xdata()) >= 2000.0  # the stellar component to 50 um, the radio one from 2 mm
+    points = ax.containers[0][0]
+    assert (points.get_marker(), points.get_color(), points.get_markersize(), points.get_alpha()) == ('o', '#1b81e5', 6.0, 0.6)
+    written = [(item.get_text(), item) for item in ax.texts]
+    assert [text for text, _ in written] == ['$\\chi^2$:', '$\\chi^2_{r.}$:', '592.9', '7.14', '......', '......', '587.4', '7.08', '$z$ = 0.018126', 'Arp220']
+    text = dict(written)
+    assert text['592.9'].get_position() == pytest.approx((0.09, 0.95)) and text['587.4'].get_position() == pytest.approx((0.09, 0.89))
+    assert text['Arp220'].get_position() == (0.97, 0.9) and text['Arp220'].get_fontsize() == 16 and text['Arp220'].get_ha() == 'right'
+    assert ax.get_xgridlines()[0].get_visible() and ax.get_xgridlines()[0].get_linestyle() == '--'
+    fig.canvas.draw()
+    shown = [label.get_text() for label in ax.xaxis.get_majorticklabels() if 0.1 <= label.get_position()[0] <= 1e6]
+    assert shown == ['0.1', '1', '10', '100', '1000', '10$^{4}$', '10$^{5}$', '10$^{6}$']  # as the script wrote them: plain to 1000, powers of ten beyond
+    # by the command line the figure is as it is laid out: 300 dots an inch
+    outcome = fitted({'plots': True, 'plot_format': 'png'})
+    assert mpimg.imread(outcome.directory / 'plots' / 'sed.png').shape[:2] == (1500, 2400)
 
 
 @needs_libraries

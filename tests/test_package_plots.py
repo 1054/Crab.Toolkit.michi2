@@ -1,0 +1,76 @@
+"""The figures of a fit (milestone M4): the look of the plotting scripts of michi2 v05, and what the figure of the SED puts where."""
+
+import matplotlib
+import matplotlib.image as mpimg
+import numpy as np
+import pytest
+
+from michi2 import plotting
+from michi2.adapters import sed
+
+
+def test_the_ticks_of_a_logarithmic_axis_as_the_scripts_of_v05_wrote_them():
+    """A plain number from 0.001 to 1000, a power of ten beyond; a tick at every power of ten, a small one at 2 to 9 times it."""
+    plain = [0.001, 0.01, 0.1, 1, 10, 100, 1000]
+    assert [plotting.plain_or_power(value) for value in plain] == ['0.001', '0.01', '0.1', '1', '10', '100', '1000']
+    assert plotting.plain_or_power(1e4) == '10$^{4}$' and plotting.plain_or_power(1e-5) == '10$^{-5}$'
+    fig, axes = plotting.figure(8.0, 5.0)
+    ax = axes[0][0]
+    ax.plot([1.0, 2.0], [1.0, 2.0])
+    ax.set_xscale('log')
+    plotting.logarithmic(ax.xaxis)
+    ax.set_xlim(0.1, 1e6)
+    fig.canvas.draw()
+    inside = [label for label in ax.xaxis.get_majorticklabels() if 0.1 <= label.get_position()[0] <= 1e6]
+    assert [label.get_text() for label in inside] == ['0.1', '1', '10', '100', '1000', '10$^{4}$', '10$^{5}$', '10$^{6}$']
+    minor = ax.xaxis.get_minorticklocs()
+    assert len(minor[(minor >= 0.1) & (minor <= 1e6)]) == 7 * 8  # 2 to 9 times each of the seven powers of ten inside
+
+
+def test_the_look_is_there_only_where_it_is_asked_for():
+    """Computer Modern, the ticks in on the four sides, a grid: in the context, and gone after it."""
+    before = dict(matplotlib.rcParams)
+    with plotting.look():
+        assert matplotlib.rcParams['font.family'][:1] == ['cmr10'] and matplotlib.rcParams['mathtext.fontset'] == 'cm'
+        assert matplotlib.rcParams['axes.grid'] and matplotlib.rcParams['xtick.top'] and matplotlib.rcParams['xtick.direction'] == 'in'
+    assert dict(matplotlib.rcParams) == before
+
+
+def test_the_chi2_at_the_top_left():
+    """One solution: a row of dots under chi2 and chi2_r., its values under that. More of them: the first, every seventh-ish one and
+    the last, each in its own colour, the worst first and a row of dots before the best. No chi2_r. without degrees of freedom."""
+    fig, axes = plotting.figure(8.0, 5.0)
+    ax = axes[0][0]
+    assert plotting.chi2_labels(ax, [(1841.25, 'black')], 83) == pytest.approx(0.25)
+    assert [text.get_text() for text in ax.texts] == ['$\\chi^2$:', '$\\chi^2_{r.}$:', '......', '......', '1841.2', '22.18']  # 1841.25 over 83
+    assert np.array([text.get_position() for text in ax.texts]) == pytest.approx(np.array([(0.05, 0.95), (0.15, 0.95), (0.09, 0.95), (0.19, 0.95), (0.09, 0.92), (0.19, 0.92)]))
+    fig, axes = plotting.figure(8.0, 5.0)
+    ax = axes[0][0]
+    assert plotting.chi2_labels(ax, [(float(n), '0.5') for n in range(1, 16)], 0) == pytest.approx(0.15)
+    assert [(text.get_text(), text.get_color()) for text in ax.texts] == [
+        ('$\\chi^2$:', 'black'), ('1.0', '0.5'), ('3.0', '0.5'), ('6.0', '0.5'), ('9.0', '0.5'), ('12.0', '0.5'), ('......', '0.5'), ('15.0', '0.5')]
+    assert [text.get_position()[1] for text in ax.texts[1:]] == pytest.approx([0.95, 0.92, 0.89, 0.86, 0.83, 0.80, 0.77])
+
+
+def test_a_figure_is_saved_as_it_is_laid_out_or_cropped_to_what_it_holds(tmp_path):
+    fig, axes = plotting.figure(8.0, 5.0, dpi=300)
+    axes[0][0].plot([1.0, 2.0], [1.0, 2.0])
+    written = plotting.save(fig, tmp_path / 'as_laid_out', ('png',), tight=False)
+    assert [path.name for path in written] == ['as_laid_out.png'] and mpimg.imread(written[0]).shape[:2] == (1500, 2400)
+    cropped = plotting.save(fig, tmp_path / 'cropped.png', ('png',))
+    assert [path.name for path in cropped] == ['cropped.png'] and mpimg.imread(cropped[0]).shape[0] < 1500
+
+
+def test_the_range_of_the_flux_and_the_colours_as_the_script_had_them():
+    """The flux range of the figure by redshift: the nearer, the more; a component's colour by what it is."""
+
+    class Component:
+        """What colour_of needs of a component."""
+
+        def __init__(self, kind, role=None):
+            self.kind, self.role = kind, role
+
+    assert [sed.flux_range(z) for z in (0.001, 0.01, 0.05, 0.1, 1.4456)] == [(0.08, 1e8), (0.008, 1e7), (0.0008, 1e6), (1e-6, 1e4), (1e-6, 1e4)]
+    assert [sed.colour_of(Component(kind, role)) for kind, role in (('stellar', None), ('agn', None), ('dust', 'warm'), ('dust', 'cold'), ('radio', None))] == [
+        'cyan', 'gold', 'red', 'blue', 'purple']
+    assert [sed.colour_of(Component('graybody'), n) for n in range(3)] == ['green', 'magenta', 'orange']
