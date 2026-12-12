@@ -186,8 +186,14 @@ class Component:
         """Of every parameter: whether it is a property of the template (the same on every channel of it). What is not -- the optical
         depth or the excitation temperature of a line in an LVG library -- is a property of a channel, and is not a quantity of a fit."""
         if self.level is None:
-            _, _, parameters = read_template(self.library, self.info, 0)
-            level = parameters.ndim == 2 and [bool(np.all(parameters[:, n] == parameters[0, n])) for n in range(min(parameters.shape[1], self.info.npar))]
+            if library_format(str(self.library)) != 'ascii':
+                # such a library has the parameters of the first line of every template only: the record of its header says which of them
+                # are a property of a line (CHANNELPARS, which `michi2 makelib` writes); where it says nothing, they are all the template's
+                of_a_line = [word.strip() for word in str(self.info.header.get('CHANNELPARS', '')).split(',') if word.strip()]
+                level = [name not in of_a_line for name in self.info.par_name]
+            else:
+                _, _, parameters = read_template(self.library, self.info, 0)
+                level = parameters.ndim == 2 and [bool(np.all(parameters[:, n] == parameters[0, n])) for n in range(min(parameters.shape[1], self.info.npar))]
             self.level = list(level or []) + [True] * (self.info.npar - len(level or []))
         return self.level
 

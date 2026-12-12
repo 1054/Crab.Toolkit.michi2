@@ -22,9 +22,10 @@ import numpy as np
 
 from .. import plotting
 from ..config import translate_constraints
+from ..lib import library_format, read_library
 from .base import (
     Adapter, Component, Context, FitResult, Preparation, Quantity, column_name, core_spec, line_texts, logged, near_the_table, legacy_setup, peek_library, profile_weights,
-    read_fit_info, read_template, register, resolved, standard_plots, write_points, solutions_from_core, solutions_from_fit_out,
+    read_fit_info, read_template, register, resolved, standard_plots, template_parameters, write_points, solutions_from_core, solutions_from_fit_out,
 )
 
 LVG_DELTA = 3.505883  # the delta chi2 the LVG script of v05 used: 3 parameters of interest, 68.3 per cent
@@ -156,14 +157,49 @@ def read_observation(path):
     return np.array(codes), np.array(fluxes), np.array(errors), names
 
 
+# a library in the FITS or the HDF5 format keeps the parameters of the first line of every template only (docs/library_format.md)
+OTHER_FORMAT = ('fits', 'fits.gz', 'hdf5')
+ONLY_THE_FIRST_LINE = ('%s is in the FITS or the HDF5 format, which keeps the parameters of the first line of every template only: what the '
+                       'library says of the other lines (tau, T_ex, T_RJ) is not given here. The ASCII library has it.')
+
+
+def line_label(code, species):
+    """The name of a line from its code -- ID_species * 10^6 + J_upper * 10^3 + J_lower -- and the names of the species by
+    their id; the id itself for a species that is not known."""
+    identifier, rest = divmod(int(round(float(code))), 1000000)
+    upper, lower = divmod(rest, 1000)
+    return '%s(%d-%d)' % (species.get(identifier, '%d' % identifier), upper, lower)
+
+
+def species_of(component):
+    """The names of the species of a library by their id, for a library in the FITS or the HDF5 format: from the record of
+    its header ('SPECIES = 101 CO, 102 C_atom', which `michi2 makelib` writes), and from the first line of its first template."""
+    found = {}
+    for piece in str(component.info.header.get('SPECIES', '')).split(','):
+        words = piece.split()
+        if len(words) == 2 and words[0].isdigit():
+            found[int(words[0])] = words[1]
+    names = component.info.par_name
+    if CODE['species'] in names and CODE['name'] in names:
+        _, _, values, texts = template_parameters(component.library, component.info)
+        if len(values):
+            at_id, at_name = names.index(CODE['species']), names.index(CODE['name'])
+            found.setdefault(int(values[0, at_id]), texts[0][at_name] or '%d' % int(values[0, at_id]))
+    return found
+
+
 def line_names(component, codes):
     """A label for every code of the observation, from what the library says
     of its lines: 'CO(1-0)', 'C_atom(1-0)'; the code itself when the library
     does not say. Every template of a library has the same lines in the same
-    order, so the first tells."""
+    order, so the first tells. A library in the FITS or the HDF5 format has
+    what a line is from its code alone."""
     names = component.info.par_name
     if not all(CODE[key] in names for key in CODE):
         return ['%d' % code for code in codes]
+    if library_format(str(component.library)) in OTHER_FORMAT:
+        species, x = species_of(component), np.asarray(read_library(str(component.library)).x, dtype=float)
+        return [line_label(code, species) if np.any(x == code) else '%d' % code for code in codes]
     x, _, parameters = read_template(component.library, component.info, 0)
     species = line_texts(component.library, component.info, 0, CODE['name'])
     upper, lower = names.index(CODE['upper']), names.index(CODE['lower'])
@@ -209,7 +245,11 @@ def channels_of(fit, model=None):
     total = np.sum(per_component, axis=0)
     for k, component in enumerate(components):
         columns.append(('model_%s' % component.name, per_component[k], 'f8', 'the line of %s in the best model' % component.name))
-    if best >= 0 and components[0].info.npar:
+    if best >= 0 and components[0].info.npar and library_format(str(components[0].library)) in OTHER_FORMAT:
+        note = ONLY_THE_FIRST_LINE % Path(components[0].library).name
+        if note not in context.notes:
+            context.notes.append(note)
+    elif best >= 0 and components[0].info.npar:
         # what the library says of each line in the best template, when it is not the same for every line
         x, _, parameters = read_template(components[0].library, components[0].info, int(fit.solutions.index[best, 0]))
         at = np.array([int(np.argmin(np.abs(x - code))) for code in codes])

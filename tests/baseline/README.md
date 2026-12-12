@@ -13,6 +13,12 @@ plotting scripts) have changed.
 | `sed_arp220/fit_5.<platform>.out`, `.info` | michi2_v05 on that configuration (`-sampling 600`, one thread, the two default constraints) |
 | `sed_arp220/plot_<platform>/` | the tables that the SED plotting script writes for that fit |
 
+`radex/co_t5_n2.inp`, `radex/co_t5_n2.out`, `radex/catom_not_converged.out` are
+what the public RADEX (30nov2011, built with gfortran on an arm64 Mac) read
+and wrote for one run each: the input, a run that converged, and one that did
+not ("**** iterations"). `tests/test_makelib.py` reads them, and with
+`MICHI2_RADEX` set runs the first again and compares.
+
 `<platform>` is `mac` or `linux`. The michi2_v05 output of the SED run is kept
 per platform because which trials it samples depends on `rand()`, whose sequence
 differs between platforms. With one thread it is deterministic: a second run

@@ -8,6 +8,8 @@
     michi2 lib deploy {SED,LVG} [NAMES ...]    the libraries of a checkout, unpacked
     michi2 lib info FILE ...                   what a library is
     michi2 lib check|convert ...               the library tools of the core
+    michi2 makelib list                        the recipes of the package, and one's own
+    michi2 makelib lvg RECIPE [options]        a library of line ladders: RADEX over the grid of a recipe
     michi2 core ARGS ...                       the core itself
 
 A configuration is a YAML file. Whatever it says can be changed on the
@@ -96,6 +98,22 @@ def _parser():
         tool = inner.add_parser(verb, help='given to michi2-core lib %s' % verb)
         tool.add_argument('rest', nargs=argparse.REMAINDER, metavar='...')
         tool.set_defaults(function=_lib_core, verb=verb)
+
+    makelib = commands.add_parser('makelib', help='make the libraries: from a recipe (YAML) and the models it names')
+    inner = makelib.add_subparsers(dest='what', metavar='<what>', required=True)
+    listing = inner.add_parser('list', help="the recipes of the package, and one's own in a directory")
+    listing.add_argument('directory', nargs='?', default='.', metavar='DIR', help='where to look for recipes besides those of the package (default: here)')
+    listing.set_defaults(function=_makelib_list)
+    lvg = inner.add_parser('lvg', help='a library of line ladders (LVG): RADEX over the grid of a recipe')
+    lvg.add_argument('recipe', metavar='RECIPE', help='the YAML file, or the name of a recipe of the package (michi2 makelib list)')
+    lvg.add_argument('--out', metavar='DIR', help='where the library goes (default: %(default)s)')
+    lvg.add_argument('--processes', type=int, metavar='N', help='how many runs of RADEX at a time (default: what the recipe says)')
+    lvg.add_argument('--radex', metavar='PATH', help='the RADEX executable (default: what the recipe says, else $MICHI2_RADEX)')
+    lvg.add_argument('--data-dir', metavar='PATH', help='the files of molecular data (default: what the recipe says, else $MICHI2_RADEX_DATA, else ../data next to RADEX)')
+    lvg.add_argument('--formats', metavar='LIST', help='comma-separated, in the place of what the recipe says: ascii, fits, fits.gz, hdf5')
+    lvg.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='any key of the recipe, as many times as needed: --set redshift=0.05')
+    lvg.add_argument('--keep', action='store_true', help='keep the directory RADEX ran in')
+    lvg.set_defaults(function=_makelib_lvg, out='makelib_output')
 
     core = commands.add_parser('core', help='michi2-core itself (its help: michi2 core help)')
     core.add_argument('rest', nargs=argparse.REMAINDER, metavar='...')
@@ -260,6 +278,50 @@ def _info(args, log):
             values = info.npar_values[n]
             log('    PAR%-2d %-20s %-10s %s' % (n + 1, name, '[%s]' % info.par_unit[n] if info.par_unit[n] else '', ('%s values' % values) if values else ''))
         log('    columns: %s' % ', '.join('%s [%s]' % (name, unit) if unit else name for name, unit in zip(info.column_name, info.column_unit)))
+    return 0
+
+
+def _makelib_list(args, log):
+    from .makelib import recipes
+    found = recipes()
+    here = []
+    for path in sorted(Path(args.directory).glob('*.yaml')):
+        if path.stem not in [name for name, _, _ in found] and 'kind: lvg' in path.read_text():
+            here.append((path.stem, path, next((line for line in path.read_text().split('\n') if line.startswith('#')), '')))
+    for name, path, first in found + here:
+        log('%-28s %s%s' % (name, path, '   -- %s' % first.lstrip('#').strip() if first else ''))
+    log('%d recipes: `michi2 makelib lvg <name>` runs one of the package; a file of your own is given by its path.' % len(found + here))
+    return 0
+
+
+def _makelib_lvg(args, log):
+    from .config import ConfigError
+    from .makelib import load as load_recipe, make, recipes
+    given = args.recipe
+    of_package = {name: path for name, path, _ in recipes()}
+    if given in of_package:
+        args.recipe = str(of_package[given])
+    elif not Path(given).is_file():
+        raise ConfigError('there is no recipe %s, and no recipe of the package is called so: `michi2 makelib list` has them' % given)
+    recipe, path = load_recipe(args.recipe, args.set)
+    if args.formats is not None:
+        found = [form.strip() for form in args.formats.split(',')]
+        if not all(form in ('ascii', 'fits', 'fits.gz', 'hdf5') for form in found) or not found:
+            raise ConfigError('--formats: ascii, fits, fits.gz, hdf5, comma-separated; not %s' % args.formats)
+        recipe.formats = found
+    if args.keep:
+        recipe.run['keep_work'] = True
+    made = make(recipe, args.out, log=log, radex=args.radex, data_dir=args.data_dir, processes=args.processes)
+    library = made['library']
+    for file in made['files']:
+        log('Wrote %s%s' % (file, ': %d templates of %d lines, %d parameters' % (library.ntpl, library.nchan, library.npar) if file.suffix == '.lvg' else ''))
+    log('The record of the runs: %s' % made['record'])
+    if made['not_converged']:
+        log('Note: %d runs of RADEX did not converge; their lines are in the library as RADEX left them, and they are listed in the header of '
+            'the library and in the record of the runs. run.on_nonconvergence: stop writes no library then.' % len(made['not_converged']))
+    if made['failed']:
+        log('Note: %d runs of RADEX failed; the lines of those templates are NaN, as run.on_failure says.' % made['failed'])
+    log('Done: %s' % made['files'][0])
     return 0
 
 

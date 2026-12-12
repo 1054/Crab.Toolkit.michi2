@@ -24,7 +24,8 @@ keep working as they are; section 7 says how the new version differs from them.
 6. [Many pixels](#6-many-pixels)
 7. [Fits made by michi2 v05](#7-fits-made-by-michi2-v05)
 8. [The libraries](#8-the-libraries)
-9. [The command line](#9-the-command-line)
+9. [Making a library of line ladders](#9-making-a-library-of-line-ladders)
+10. [The command line](#10-the-command-line)
 
 ## 1. Install
 
@@ -455,7 +456,139 @@ michi2 lib check --lib FILE                      # given to michi2-core lib chec
 michi2 lib convert --in FILE --out FILE [...]    # given to michi2-core lib convert
 ```
 
-## 9. The command line
+One thing the three formats do not hold the same: in a library of line
+ladders every line of a template has parameters of its own (tau, T_ex, T_RJ,
+J), and the FITS and the HDF5 format keep those of the first line of each
+template only ([library_format.md](library_format.md)). A fit is the same
+fit either way (it takes the codes and the fluxes of the lines from the
+library); with such a library in FITS or HDF5 the lines are named from their
+codes, the table of the lines (`channels`) has no tau and T_ex of the lines,
+and a note says why. The ASCII library has them all.
+
+## 9. Making a library of line ladders
+
+A library of line ladders is RADEX (van der Tak et al. 2007) run on every
+point of a grid, gathered into a library. A *recipe* says how: a YAML file
+with the grid, what RADEX is asked at a point of it, the species, and the
+columns of the library. Two recipes come with the package, and they are the
+SuperMongo recipes of `make.libs` in Python:
+
+| recipe | what it makes |
+|---|---|
+| `co_ci_varying_abundance` | CO and C I with [C I]/[CO] on a grid: the library of the line-ladder demo (section 3) |
+| `co_ci` | CO and C I with fixed abundances, at z = 2.125 |
+
+```bash
+michi2 makelib list                              # the recipes of the package, and the *.yaml around
+michi2 makelib lvg co_ci_varying_abundance --radex /path/to/radex --data-dir /path/to/data
+michi2 makelib lvg my_recipe.yaml --out DIR --processes 8 --set redshift=0.05 --formats ascii,fits
+```
+
+**RADEX is not distributed with michi2.** It is the radiative transfer code
+of van der Tak et al. (2007); its public version (`30nov2011`) is to be had
+from the page of its author, https://personal.sron.nl/~vdtak/radex/ . It
+builds with `gfortran -O2` by its Makefile, with nothing else, and
+`method = 2` in `radex.inc` is the geometry the recipes here are for (an
+expanding sphere: the LVG approximation). The files of molecular data are
+those of LAMDA (https://home.strw.leidenuniv.nl/~moldata/).
+`--radex` is the executable, or `$MICHI2_RADEX`; `--data-dir` the directory
+of the files of molecular data, or `$MICHI2_RADEX_DATA`, else `../data` next
+to the executable. The library of the demo takes 6273 runs of RADEX, 11 s
+with twelve at a time on a laptop.
+
+What is written, into `--out` (`makelib_output` unless said):
+
+- `<name>.fits` and `<name>.lvg`: the same library in the two formats
+  (`formats` of the recipe; `fits.gz` and `hdf5` are taken too). It is what
+  the formats say, to the digit: the FITS library holds the numbers the ASCII
+  one prints.
+- `<name>.runs.txt`: a line for every run of RADEX -- the point of the grid,
+  the column it was given, how many attempts, how many iterations, whether it
+  converged, and what went wrong.
+- a directory RADEX ran in, removed at the end unless `keep_work: true` or a
+  run failed.
+
+The first lines of the header of the library are its record: the date, the
+version of michi2, the recipe as it was read and its SHA-256, RADEX by its
+SHA-256 and the version it says of itself, the files of molecular data by
+their SHA-256, how many runs there were and how many failed or did not
+converge, and which ones; and `SPECIES`, the names of the species by their
+id, and `CHANNELPARS`, the parameters that belong to a line rather than to a
+template -- what a fit in the FITS or the HDF5 format needs to treat the
+library as it treats the ASCII one (section 8). In the ASCII library the
+record is the top of the file; in the FITS and the HDF5 one the `HEADER`
+extension keeps it.
+
+### The recipe
+
+The recipe of the demo is the model to copy; these are its parts.
+
+- `kind: lvg`, `name`: the files are `<name>.lvg` and `<name>.fits`.
+- `redshift` and `distance_mpc`: the library is for this redshift, and its
+  fluxes are for this luminosity distance. `calc_lumdist` is the distance as
+  the SuperMongo macro of `make.libs` gave it (a table of 41 values; which
+  cosmology they were computed with is not recorded).
+- `grid`: the parameters that are independent, **the slowest first** (the
+  order of the loops in the recipes of `make.libs`); a list of values, or
+  `first`, `last`, `step`.
+- `model`: what is evaluated at a point of the grid, in this order. RADEX is
+  asked for `T_kin`, `T_background` and `line_width`, so they are there or on
+  the grid.
+- `partners`: the collision partners RADEX is given, with their densities.
+- `species`: one run of RADEX at every point of the grid for each: its `id`
+  (a line is `id*1e6 + J_upper*1e3 + J_low`), its file of molecular data
+  (`data`, looked for in the directory of the data), the `abundance`, the
+  `column` RADEX is given (with `abundance` in it), and the range of
+  `frequency` in GHz its lines are reported in. Runs that RADEX would be
+  given the same are made once.
+- `derived`: what is evaluated of a line: the names of the grid and of the
+  model, `z`, `distance_mpc`, `id`, `abundance`, `column`, and of the line
+  `J_upper`, `J_low`, `E_up`, `frequency`, `wavelength`, `T_ex`, `tau`,
+  `T_RJ`, `pop_up`, `pop_low`, `flux_K_kms`, `flux_erg`.
+- `library`: the two columns every library has (`channel`: the coordinate of
+  a line; `template`: the value of a template on it) and the `parameters`
+  after them, each with its printf `format`. A parameter on the grid says
+  which with `grid:` -- **from the one that varies fastest to the slowest**,
+  which is the reverse of the `grid` above, as michi2 v05 orders them.
+- `run`: `processes` at a time, `attempts` for a run that fails,
+  `timeout_seconds`, `on_failure`, `on_nonconvergence`, `keep_work`.
+
+An expression has numbers, the names it is given, `+ - * / **`, and the
+functions `sqrt`, `exp`, `log`, `log10`, `abs` and `sig(value, digits)`
+(the value rounded to so many significant digits). In a mapping written with
+braces an expression with a comma in it goes between quotes:
+`{name: CO, column: 'sig(column_H2*abundance, 10)'}`. A number goes into the
+input of RADEX with ten significant digits, and the recipe of the demo
+rounds the column it gives RADEX to ten twice, as the recipes of `make.libs`
+did: it is what makes their libraries come out the same to the last digit.
+The grid must climb, and `distance_mpc` is above 0.
+
+### When RADEX fails or does not converge
+
+A run that fails (RADEX ends with another code than 0, writes no output,
+prints no line) is run again, at most `attempts` times in all, the last time
+with an ear to what RADEX prints. If it fails after that: `on_failure: stop`
+(the default) writes no library and says which point of the grid failed;
+`nan` writes the library with NaN where the run failed, said in its header.
+The record of the runs is written either way.
+
+RADEX writes its lines even when it did not converge in its 9999 iterations.
+`on_nonconvergence: keep` (the default) keeps them, as the libraries of
+`make.libs` do, and lists the runs in the header of the library and in the
+record; `stop` writes no library. The recipe of the demo has no such run on
+the machine this was written on; `co_ci` has 32 among its 5520.
+
+### Against the libraries that exist
+
+`python -m pytest tests/test_makelib.py`, with `MICHI2_RADEX` set, makes the
+library of the demo and compares it with the one in `demo/`: every line above
+1 mK is the same to the last digit printed. The lines below are what RADEX
+calculates to round-off (T_RJ under a microkelvin), and the library of the
+demo was made with another build of RADEX: there a quarter of them differ in
+the last digits, by at most 1e-9 K. With the build that made a library, a
+recipe gives it back row for row.
+
+## 10. The command line
 
 ```
 michi2 init (--sed | --lvg) [-o FILE] [--force]     a configuration to begin with
@@ -464,6 +597,8 @@ michi2 lvg fit [CONFIG] [options]                   a fit of line ladders
 michi2 sed|lvg postprocess FIT_OUT [options]        the same, from a fit of michi2 v05
 michi2 batch CONFIG [options]                       many pixels: parameter maps
 michi2 lib deploy|info|check|convert ...            the libraries
+michi2 makelib list [DIR]                           the recipes of line ladders
+michi2 makelib lvg RECIPE [options]                 a library of line ladders: RADEX over a grid
 michi2 core ARGS ...                                the core itself (its usage: michi2 core help)
 ```
 
@@ -473,6 +608,8 @@ michi2 core ARGS ...                                the core itself (its usage: 
 `--budget SECONDS`, `--no-plots`. Of `postprocess`: `--config YAML`,
 `--info FILE`, `--out DIR`, `--distance MPC` (a line-ladder fit),
 `--redshift Z` (a SED fit), `--set`, `--no-plots`. Of `batch`: `--out DIR`,
-`--processes N`, `--set`. Of `michi2` itself: `--core PATH`, `--quiet`.
+`--processes N`, `--set`. Of `makelib lvg`: `--out DIR`, `--processes N`,
+`--radex PATH`, `--data-dir PATH`, `--formats LIST`, `--set`, `--keep`
+(section 9). Of `michi2` itself: `--core PATH`, `--quiet`.
 What is wrong with what was given is told in one line and the exit code is 1;
 `--debug` shows the traceback instead.

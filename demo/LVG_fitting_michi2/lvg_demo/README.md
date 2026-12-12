@@ -10,6 +10,9 @@ X_CI/X_CO vary (5576 templates).
 | `lib_z_0.000_with_CO_and_C_atom_dV_5_vary_XCICO.lvg.zip` | the LVG library, zipped; the run script unzips it |
 | `run_lvg_fitting_michi2.sh` | fits and plots |
 
+The library is made again with `michi2 makelib lvg co_ci_varying_abundance`, the
+recipe of the package for it (RADEX is needed; the user guide, section 9).
+
 Run it from anywhere, after `source SETUP.bash` (BASH shell):
 
 ```bash
