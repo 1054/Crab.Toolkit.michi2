@@ -1,0 +1,19 @@
+# The four models of the default preset, each put by a spline in log10 on 281 wavelengths from 1 nm to 10 mm: short of the model
+# the flux is 1e-99 mJy, beyond it the flux falls from the last point as the wavelength to the power -3.8, and the first model is
+# cut to 0.02-200 um before: the library lib.SiebenmorgenAGN.Extrapolated.SED of michi2 v05, made on 2018-01-30. For the rest as
+# the default preset.
+kind: sed.siebenmorgen_agn
+name: lib.SiebenmorgenAGN.Extrapolated
+formats: [ascii, fits]
+spectra:  # the files of the models, in the third-party data (siebenmorgen/)
+  - R0300_Vc015_Ac0045_Ad0030.th1  # type 1: the radius 0300, the filling factor 015, the cloud depth 0045, the disk depth 0030, the angle 1
+  - R1545_Vc385_Ac0045_Ad0300.th9  # type 2
+  - R1545_Vc385_Ac0045_Ad0300.th3  # type 3
+  - R1545_Vc777_Ac0450_Ad1000.th1  # type 4
+extrapolate: true
+wavelength: {first: -3.0, last: 4.0, step: 0.025}  # log10 of the wavelength in um: 281 values, from 1 nm to 10 mm
+floor: 1.0e-99  # mJy, short of the model
+slope: 3.8  # beyond the model the flux falls as the wavelength to the power -3.8
+cut: [0.02, 200.0]  # um: the first model is kept within these
+band: [1.0, 1000.0]  # the band of Lbol, in um
+step: 0.005  # of the integral, in dex

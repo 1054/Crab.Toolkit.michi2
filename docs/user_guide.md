@@ -491,7 +491,9 @@ named -- and *parameters*, which `--set` changes on top of a preset:
 | `dl14_dust` | `default`, `fir_40_122um`: the same, their files updated in 2014 -- the second with a third band, 40–122 µm |
 | `mbb_dust` | `default`: modified blackbodies, the slope β and the temperature on a grid |
 | `fir_thick_dust` | `default`, `lambda_eff_100um`, `lambda_eff_80_100_120um`, `lambda_eff_80_100_300um`: dust grey and thick in the far-infrared |
+| `siebenmorgen_agn` | `plain`, `extrapolated`, `single_hotest`, `extrapolated_single_hotest`, `grid`: the models of Siebenmorgen et al. |
 | `radio_powerlaw` | `varied_slope`, `single`: power laws of the radio continuum |
+| `radio_mm_fir_lines` | `default`, `all_lines`: the lines of the radio, the millimetre and the far-infrared |
 | `hfls3_sb` | `default`: the starburst template of HFLS-3 |
 
 ```bash
@@ -513,9 +515,15 @@ three values one by one are `[a, b, c]`; the three of a line may be an expressio
 (``wavelength=log10(3.0),6.01,0.01``, ``t_dust=1,2,1.0/19.0``). Some parameters name what there is
 -- the ages of BC03 among those it printed (`ages`), the time scales FSPS was
 run for (`tau`), the minimum radiation fields and the mixtures of PAHs of
-Draine & Li (`umin`, `qpah`) --, and a value that is not among them is
-refused with the list of those there are. Any other key of the recipe is set
-as before, its value read as YAML: `--set ebv.last=2.0`. `--name` is the name
+Draine & Li (`umin`, `qpah`), the values on the five axes of the grid of
+Siebenmorgen et al. (`grid.r`, `grid.vc`, …) --, and a value that is not
+among them is refused with the list of those there are. The lines of
+`radio_mm_fir_lines` are named as CrabPdBI names them, the brackets of the
+ions may be left out (``lines=CO(1-0),CII(1-0)``); a list of them that begins
+with `[` is written as YAML: ``--set "lines=['[CII](1-0)']"``. A number with
+zeros in front is the decimal it looks like (`grid.r=0300` is 300), where
+YAML would read an octal. Any other key of the recipe is set as before, its
+value read as YAML: `--set ebv.last=2.0`. `--name` is the name
 of the library, `--out` the directory (`makelib_output` unless said), and
 `--formats` the formats; `lvg` has `--radex`, `--data-dir`, `--processes` and
 `--keep` too, the others `--models`. The header of the library says the
@@ -685,15 +693,19 @@ recipe gives it back row for row.
 A library of SED templates is what the models printed, read as a *recipe*
 says: the spectra of BC03 and FSPS dimmed by the law of Calzetti et al. (2000)
 on a grid of E(B−V), the dust emission of Draine & Li (2007), the AGN spectra
-of Mullaney et al. (2011), power laws of the radio continuum, modified blackbodies
-and dust grey and thick in the far-infrared, the starburst template of HFLS-3. A library is
+of Mullaney et al. (2011) and the models of Siebenmorgen et al., power laws
+of the radio continuum, modified blackbodies and dust grey and thick in the
+far-infrared, the lines of the radio, the millimetre and the far-infrared, the
+starburst template of HFLS-3. A library is
 rest-frame (the `(1+z)` of the formula in its header is applied in the fit),
 so nothing of a redshift goes into it. The kinds are those of the table in
 section 9, and their presets are in `michi2/makelib/presets/<kind>/`: each is
 one of the libraries that were made before -- most came with michi2 v05;
 `tau_varying` of `fsps` is the library of 2025; the modified blackbodies, the HFLS-3
-template and the three other grids of the dust grey and thick are those of
-make.libs --, and gives it back (the last subsection but one).
+template, the three other grids of the dust grey and thick and the two libraries
+of the hottest model of Siebenmorgen et al. are those of make.libs, and the grid
+of its models was never made whole --, and gives it back (the last subsection
+but one).
 
 | kind: preset | what it makes |
 |---|---|
@@ -709,8 +721,14 @@ make.libs --, and gives it back (the last subsection but one).
 | `mbb_dust`: `default` | modified blackbodies, β from 1.5 to 3.2 (18) and T from 10 to 100 K (46), `lib.dust.MBB`; made in 2019, not shipped with v05 |
 | `fir_thick_dust`: `default` | dust grey and thick, λ_eff from 80 to 200 µm (10), β from 1.6 to 2.4 (9), T from 10 to 100 K in log10 (20): `lib.FIR.optical.thick.graybody.dust` |
 | `fir_thick_dust`: `lambda_eff_100um`, `lambda_eff_80_100_120um`, `lambda_eff_80_100_300um` | the same on the three other grids the scripts of 2023 had; libraries that were not kept |
+| `siebenmorgen_agn`: `plain` | four models of Siebenmorgen et al., the coldest to the hottest, on the 473 wavelengths of their files: `lib.SiebenmorgenAGN` |
+| `siebenmorgen_agn`: `extrapolated` | the same four put by a spline in log10 on 281 wavelengths from 1 nm to 10 mm, extrapolated beyond the models: `lib.SiebenmorgenAGN.Extrapolated` |
+| `siebenmorgen_agn`: `single_hotest`, `extrapolated_single_hotest` | the hottest of the four alone, as in the two above; libraries that were not kept |
+| `siebenmorgen_agn`: `grid` | every model of the grid, 3600, on the wavelengths of its file; ``--set grid.r=300,1000`` and the like choose a part of it; never made whole before |
 | `mullaney_agn`: `default` | the three types of AGN of Mullaney et al. (2011) |
 | `radio_powerlaw`: `varied_slope`, `single` | power laws of the radio continuum, the slope on a grid or one |
+| `radio_mm_fir_lines`: `default` | the lines of the radio, the millimetre and the far-infrared, each a Gaussian: 3 widths by 2 starburstinesses, `lib.Radio.mm.FIR.lines` |
+| `radio_mm_fir_lines`: `all_lines` | the same with every line CrabPdBI has from 30 µm to 1 mm: 23 today, where the library of 2018 has 19 |
 | `hfls3_sb`: `default` | the starburst template of HFLS-3, `lib.HFLS-3_SB`; made in 2017, not shipped with v05 |
 
 ```bash
@@ -752,6 +770,7 @@ there (`--force` writes over it); `--only radex,dl07` takes some of the data;
 | `dl07/` | their original files: `U0.10/U0.10_0.10_MW3.1_00.txt`, … | `DL07spec.tgz` in `01_SED_Models/DL07/` |
 | `mullaney/` | `Mullaney_AGN_table3.txt` | `01_SED_Models/MullaneyAGNspec/` |
 | `hfls3/` | the starburst template of HFLS-3: `sed_z101_U101_radio.Riechers.txt` | `02_Make_Lib_SED/HFLS-3_SB_Template/` |
+| `siebenmorgen/` | the 3600 models of Siebenmorgen et al.: `R0300_Vc015_Ac0000_Ad0000.th1`, … | `agnsed.zip` in `01_SED_Models/AGN_Siebenmorgen/` |
 
 `radex/`, for the line ladders, is in section 9; what the directory holds
 altogether is in its `README.md`.
@@ -761,8 +780,10 @@ The models can be elsewhere too: the directory is then `--models DIR`, or
 one of one's own when the recipe is; a relative one is relative to where it
 is given (the recipe, or the command line), and a file named in a recipe is
 relative to it. The radio power laws, the modified blackbodies and the dust
-grey and thick need nothing; the HFLS-3 template reads `hfls3/`, a table of
-1985 wavelengths and fluxes. Where each model
+grey and thick need nothing, nor the lines of the radio, the millimetre and
+the far-infrared, which CrabPdBI -- in the package -- calibrates; the HFLS-3
+template reads `hfls3/`, a table of 1985 wavelengths and fluxes, and the
+models of Siebenmorgen et al. `siebenmorgen/`. Where each model
 comes from, how it is built and what was run for the libraries of v05 is in
 [models.md](models.md).
 
@@ -770,8 +791,10 @@ What is written, into `--out` (`makelib_output` unless said): `<name>.SED`,
 `<name>.fits`, `<name>.fits.gz` or `<name>.h5`, by `formats` of the recipe
 (`--formats` in its place). It is the same library in all of them, to the
 digit: every number is written as the ASCII format prints it, and the other
-formats hold that. The twenty presets take 45 seconds together on a
-laptop; the largest library, `tau_varying` of `fsps` (1800 spectra of 1963
+formats hold that. The twenty-nine presets take about 57 seconds together on a
+laptop; the largest is the grid of the models of Siebenmorgen et al. (3600
+spectra of 473 wavelengths, 136 MB in ASCII); the largest library that was
+shipped, `tau_varying` of `fsps` (1800 spectra of 1963
 wavelengths), is 417 MB in ASCII and 28 MB in FITS or HDF5; the one of dust
 grey and thick (1800 spectra of 1000 wavelengths) 164 MB and 14 MB. The first lines of
 the header are the record, as for a library of line ladders (section 9): the
@@ -782,7 +805,7 @@ was read, its SHA-256 and its path in the directory of the models.
 ### The recipe
 
 The recipe of each kind is in the table above; these are its parts. `kind` is
-`sed.` and one of the nine below, `name` is the name of the files, `formats`
+`sed.` and one of the eleven below, `name` is the name of the files, `formats`
 and `models` as in section 9. A list of values can be written out, or as
 `first`, `last`, `step`; a number that YAML does not read as one (`2e5`: it
 wants a sign, `2.0e+5`) is a number all the same, and the three of a line may
@@ -835,6 +858,38 @@ to 200 µm, or twenty from 10 to 100 K in log10, are such lines.
   its first column the wavelength in µm and its second the flux); `smooth`, the
   width in points of the running mean the wavelength times the flux is made into
   (13; 1: none). One template, without a parameter.
+- `sed.siebenmorgen_agn`: the models named one by one in `spectra`, as their
+  files are (`R0300_Vc015_Ac0045_Ad0030.th1`: the radius 300, the filling
+  factor 1.5, the depth of a cloud 0.45, the depth of the disk 30, the angle
+  1) -- or chosen on `grid`, the values on the five axes as the library has
+  them, every combination of them being a model: the radius the slowest and
+  the angle the fastest; a recipe that has a `grid` chooses on it whatever
+  `spectra` says, and `grid: null` is no grid. `AGN_TYPE` is the number of
+  the model in the list. Without `extrapolate` a spectrum is the model on
+  its own wavelengths, a flux that is not positive put at `floor` (1e-90
+  mJy). With it the spectrum is a natural cubic spline of the model in
+  log10 put on `wavelength`, a grid in log10 of the wavelength in µm; short
+  of the model the flux is `floor` (1e-99 mJy in the preset), beyond the
+  model it falls from the last point as the wavelength to the power
+  `-slope` (3.8); and `cut`, two wavelengths within which the first model
+  is kept before (0.02–200 µm in the preset, as the macro cut its first
+  type). `Lbol` is the flux integrated over `band` (1–1000 µm) with the step
+  `step` (0.005), in L☉ per Mpc², and the flux is normalised to it; the
+  library of 2018 printed it with seven significant digits, and prints it so
+  when the spectra are not extrapolated, in the exponent form otherwise.
+- `sed.radio_mm_fir_lines`: `lines`, the lines named as CrabPdBI names them
+  (`CO(1-0)`, `[CII](1-0)`, `[OI](3P1-3P2)`, `H2O(3_{1,2}-2_{2,1})`; the
+  brackets of the ions may be left out), or `all`: every line CrabPdBI has
+  within `range` in µm, the faint ones (HCN) left out; `linewidth`, the full
+  widths at half maximum in km/s; `starburst`, the starburstinesses;
+  `ir_color` (0.6), the IR colour of the calibrations, to which the
+  starburstiness is added; `velocity` (2500 km/s), how far on either side
+  of its centre a line is drawn; `resolution` (10 km/s), the step of the
+  velocity grid; `wavelength`, a grid in log10 of the wavelength in µm
+  with no flux, between the lines; `redshift` (3) and `l_ir` (1e12 L☉),
+  what the library is made for: its wavelengths and fluxes are divided by
+  1 + z, and `z`, `dL` (the luminosity distance in the cosmology of
+  CrabPdBI) and `LIR` are parameters, that a fit may undo it.
 
 ### What is kept of the old scripts
 
@@ -871,19 +926,43 @@ The libraries are made as the IDL programs and the SuperMongo macros of
   distance are multiplied into one factor before they meet the black body,
   that no number is lost on the way: the flux is 0 only where eˣ − 1
   overflows, x = hν/kT above 709.78. The opacity of the dust grey and
-  thick is 1 − exp(−τ) as −expm1(−τ), without the subtraction: with
-it, as
-  the script of 2023 wrote it, the last digit of a few numbers at the
-  longest wavelengths depended on the platform (the digest of the
+  thick is 1 − exp(−τ) as −expm1(−τ), without the subtraction: with it,
+  as the script of 2023 wrote it, the last digit of a few numbers at
+  the longest wavelengths depended on the platform (the digest of the
   library differed between a Mac and Linux).
+- In the headers of the old libraries a parameter that is not on the grid
+  was called non-independent, whatever it was; the header of a library now
+  says of each whether it is the same for every template or a value for
+  each template that the others determine (as `R` is by `AGN_TYPE`, or
+  `Lbol`). The extrapolated library of Siebenmorgen et al. says that beyond
+  the models the flux falls as the frequency to the power −2: the macro
+  makes it fall as the wavelength to the power −3.8, and so does the
+  preset.
 - The HFLS-3 template as the macro of 2017 made it: the wavelength times the
   flux of the table, a running mean of 13 points in which the first and the last
   number stand in for what lies beyond them.
+- The models of Siebenmorgen et al. as the macros of 2018 made them: the
+  flux through the logarithm and back; `Lbol` by `calc_ltir` over 1–1000 µm
+  with the step 0.005. The library that was shipped has 1e-90 mJy where a
+  model has no flux, and the preset keeps it so (the macro says 1e-99
+  today: it was changed after the library was made, and 1e-99 is what the
+  extrapolated library has short of its models).
+- The lines as the script of 2018 drew them: each a Gaussian of its width
+  with the flux the calibrations of CrabPdBI give it, the lines put on one
+  array of wavelengths, a grid with no flux between them; made for 1e12 L☉
+  at z = 3 and divided by 1 + z; the IR colour 0.6 + starburstiness. The
+  library that was shipped has the nineteen lines CrabPdBI had in 2018;
+  CO(11-10) to CO(14-13) came later, and the preset `all_lines` has them.
+  The library made now has the columns of the one that was shipped and its
+  rows in another order: there the starburstiness varied fastest with the
+  width the first parameter, which the format does not allow (the first
+  parameter is the one that varies fastest), and `michi2 lib check` says
+  so of it; here the width varies fastest.
 - Three mistakes of the old headers are corrected in the text, not in the
   numbers: the MultiAge library of BC03 said `*(1+z)` where the fit has
   `/(1+z)`; the libraries of Draine & Li said that `lgLTIR` was in mJy·GHz
   where it is in L☉ per Mpc²; the libraries of FSPS said `PAR4` for the
-  the sixth parameter; the modified blackbodies said that `L_dust` was
+  sixth parameter; the modified blackbodies said that `L_dust` was
   integrated over 1–1000 µm (it is 8–1000 µm) and called their flux Jy (it is
   mJy); the library of dust grey and thick calls its last parameter `lgMdust`
   where the column is `Mdust`, 1.000. The other comments of the header are the same in every
@@ -894,12 +973,14 @@ it, as
 
 `MICHI2_SED_MODELS=/path/to/the/models python -m pytest tests/test_makelib_sed.py`,
 or the same without the variable when the third-party data are in place,
-makes the thirteen libraries of `data/lib_SED` again and compares every row
+makes the fifteen libraries of `data/lib_SED` again and compares every row
 with them (without either, these tests are skipped):
 
 | libraries | rows the same to the digit | what differs |
 |---|---|---|
 | the two of the radio, Mullaney AGN, the six of Draine & Li | all | nothing: SuperMongo alone made them |
+| the AGN of Siebenmorgen et al. on the wavelengths of its models | all | nothing |
+| the AGN of Siebenmorgen et al. extrapolated | all but 5 fluxes in 1124 | beyond the models, by one in the last digit: the logarithm and the powers of SuperMonkey and those of numpy part in the tenth digit there (the macro, run in SuperMonkey today, gives the old library exactly) |
 | the three of BC03 | 77% – 82% | at 0.63 µm the flux, by 2.3% at E(B−V) = 1 and 3% at 1.3 (the law above); everything else in the last digit printed (3% of the numbers), IDL having read the models in single precision |
 | the three of FSPS with composite populations | 40% – 79% | in the last digit printed (3% – 8% of the numbers): the wavelength as IDL kept it in single precision, 745 Å being 0.07449999 µm, which the law turns into a part in 1e5 of the flux in the far ultraviolet at the highest E(B−V); and the SFR of ages past the star formation, less than single precision holds (0 there, 1e-70 here) |
 | the simple stellar populations | 66% | the first age, typed in as 0.0075 Gyr where FSPS says 0.0074989; everything else in the last digit printed, as above (IDL read the spectrum itself in single precision too) |
@@ -913,13 +994,24 @@ itself: astropy's `BlackBody` multiplied eˣ − 1 by c² before dividing by
 it, which overflows for x = hν/kT above 670.75; the formula is 0 only above
 709.78, where eˣ − 1 itself overflows; and five more at the
 longest wavelengths, by one in the last digit — the script wrote its
-opacity as 1 − exp(−τ), a subtraction that loses digits where
-τ is small,
+opacity as 1 − exp(−τ), a subtraction that loses digits where τ is small,
 where the kernel has −expm1(−τ), the same without the loss. Where make.libs is on
 the machine (`MICHI2_MAKE_LIBS`, or where `setup` takes it by default) it
 makes the modified blackbodies again, every number the same, and the HFLS-3
 template, its flux the same to the digit (its wavelengths have one digit more
 than in 2017).
+`tests/test_makelib_agn_lines.py` makes the library of the lines of 2018
+again -- it reads nothing but CrabPdBI, so on a fresh checkout -- and the
+two of Siebenmorgen et al. (the third-party data): every wavelength, and
+the width, the starburstiness, the redshift and the luminosity of the
+lines to the digit; 93.6% of the fluxes to the digit and the rest within a
+unit of the last digit, the calibrations of CrabPdBI and the luminosity
+distance of astropy having moved in the seventh digit since 2018; the rows
+of the library that was shipped are paired with these in the order of the
+width. The same file holds every template of each preset of the lines
+against the sum of the Gaussians of its lines, point by point: the lines
+put on one another's points by straight segments lose nothing and double
+nothing.
 `tests/test_makelib_digests.py` goes with what the package makes now: of
 every recipe, the library again, and the SHA-256 of its data rows against
 `tests/baseline/makelib_digests.json`.

@@ -41,7 +41,7 @@ def test_the_wheel_installs_and_the_command_runs_outside_the_checkout(tmp_path):
     assert 'Usage:' in usage and 'michi2-core run --spec' in usage
     assert 'michi2 sed fit' in run([michi2, '--help'], tmp_path)
     listed = run([michi2, 'makelib', 'list'], tmp_path)  # the kinds and their presets travel with it
-    assert 'co_ci_varying_abundance *, co_ci' in listed and 'varied_slope *, single' in listed and 'fir_thick_dust' in listed and '11 kinds' in listed
+    assert 'co_ci_varying_abundance *, co_ci' in listed and 'varied_slope *, single' in listed and 'fir_thick_dust' in listed and 'radio_mm_fir_lines' in listed and '13 kinds' in listed
     # a library of SED templates from a preset of the package, one that reads no model (M5)
     made = run([michi2, 'makelib', 'radio_powerlaw', '--preset', 'single', '--out', 'made', '--formats', 'fits'], tmp_path)
     assert 'Wrote made/lib.RadioPowerlaw.Single.fits' in made and (tmp_path / 'made' / 'lib.RadioPowerlaw.Single.fits').is_file()

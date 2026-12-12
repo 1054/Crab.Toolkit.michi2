@@ -1,0 +1,11 @@
+# Every model of the grid of Siebenmorgen et al., 3600: five radii, four filling factors, four depths of the clouds, five of the
+# disk, nine angles -- the radius the slowest and the angle the fastest, AGN_TYPE 1 to 3600 --, each on the wavelengths of its
+# file, a flux that is not positive put at 1e-90 mJy. `--set grid.r=300,1000`, `--set grid.vc=1.5,7.7`, `--set grid.th=1,5,9`
+# and the like choose a part of the grid: the values as the library has them. No library of the whole grid was made before.
+kind: sed.siebenmorgen_agn
+name: lib.SiebenmorgenAGN.Grid
+formats: [ascii, fits]
+grid: {}  # the axes not named have all their values
+floor: 1.0e-90  # mJy, where the model has no flux (a value that is not positive)
+band: [1.0, 1000.0]  # the band of Lbol, in um
+step: 0.005  # of the integral, in dex

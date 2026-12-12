@@ -117,7 +117,8 @@ def assemble(name, wave, flux, parameters, flux_unit, flux_note, record, flux_fo
     for n, (parameter, _) in enumerate(parameters, start=1):
         lines.append('TPAR%d = %s%s' % (n, parameter.text, (' # ' + parameter.note) if parameter.note else ''))
         lines.append('NPAR%d = %d # %s' % (n, parameter.count, 'values on the grid' if parameter.count > 1 else (
-            'a property of a row, not of the grid' if parameter.on_rows else 'one value, the same for every template')))
+            'a property of a row, not of the grid' if parameter.on_rows else 'one value, the same for every template' if (numbers[n - 1] == numbers[n - 1][0]).all()
+            else 'not on the grid: a value for each template, that the others of its template determine')))
         lines.append('CPAR%d = %d # the column of this parameter' % (n, n + 2))
     lines.append('')
     widths = [max(len(word) for word in column) for column in [x_text, flux_text] + texts]

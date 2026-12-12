@@ -480,7 +480,7 @@ def test_the_command_line(tmp_path, capsys, monkeypatch):
     monkeypatch.delenv('MICHI2_SED_MODELS', raising=False)
     assert main(['makelib', 'list']) == 0
     printed = capsys.readouterr().out
-    assert 'mullaney_agn ' in printed and 'dl14_dust ' in printed and 'fsps ' in printed and 'radio_powerlaw ' in printed and 'mbb_dust ' in printed and '11 kinds' in printed
+    assert 'mullaney_agn ' in printed and 'dl14_dust ' in printed and 'fsps ' in printed and 'radio_powerlaw ' in printed and 'mbb_dust ' in printed and 'siebenmorgen_agn ' in printed and 'radio_mm_fir_lines ' in printed and '13 kinds' in printed
     assert 'tau_varying *, const_50myr, tau_0p1gyr, tau_1gyr' in printed and 'multiage *, age200myr, age400myr' in printed and 'varied_slope *, single' in printed
     assert main(['makelib', 'list', 'bc03']) == 0
     printed = capsys.readouterr().out
@@ -535,7 +535,9 @@ def test_the_presets_of_the_package():
         ('fsps', 'const_50myr'), ('fsps', 'tau_0p1gyr'), ('fsps', 'tau_1gyr'), ('fsps', 'tau_varying'), ('fsps_ssp', 'default'),
         ('mullaney_agn', 'default'), ('dl07_dust', 'default'), ('dl14_dust', 'default'), ('dl14_dust', 'fir_40_122um'), ('mbb_dust', 'default'),
         ('fir_thick_dust', 'default'), ('fir_thick_dust', 'lambda_eff_100um'), ('fir_thick_dust', 'lambda_eff_80_100_120um'),
-        ('fir_thick_dust', 'lambda_eff_80_100_300um'), ('radio_powerlaw', 'single'), ('radio_powerlaw', 'varied_slope'), ('hfls3_sb', 'default')]
+        ('fir_thick_dust', 'lambda_eff_80_100_300um'), ('siebenmorgen_agn', 'extrapolated'), ('siebenmorgen_agn', 'extrapolated_single_hotest'),
+        ('siebenmorgen_agn', 'grid'), ('siebenmorgen_agn', 'plain'), ('siebenmorgen_agn', 'single_hotest'), ('radio_powerlaw', 'single'), ('radio_powerlaw', 'varied_slope'),
+        ('radio_mm_fir_lines', 'all_lines'), ('radio_mm_fir_lines', 'default'), ('hfls3_sb', 'default')]
     for name, preset, path, first in makelib.presets():
         recipe, where = makelib.load(path)
         assert where == path and where.parent == PRESETS / name and Path(recipe.base) == path.parent and recipe.name and recipe.formats

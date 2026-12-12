@@ -424,6 +424,16 @@ src/michi2/
 
 旧表头里不对的地方，**新的库里写准了，数值照旧，报告给用户**：修改黑体库说 `L_dust` 是 1–1000 µm 的积分（实为 8–1000 µm）、流量单位写 Jy（实为 mJy）；光学厚灰体库的 TPAR5 写 lgMdust（列里是 Mdust = 1.000）、TPAR4 说除以 1e10（实为 mJy GHz 的对数，列的单位写对了）。
 
+**第 5 步做成的（2026-12-12）。** 十三个种类、29 个预设。`_kinds/siebenmorgen_agn.py`：预设 `plain`（四个模型，在各自文件的 473 个波长上；非正的流量取 1e-90——发出去的库就是这样，宏里今天写的 1e-99 是库做成之后才改的，我用 SM 实测过）、`extrapolated`（log-log 自然样条到 −3…4 每 0.025 共 281 个波长，模型之外短波端 1e-99，长波端从最后一点起按波长的 −3.8 次方下降，第一个模型先截到 0.02–200 µm）、`single_hotest` 和 `extrapolated_single_hotest`（只有最热的那个模型，旧库没有留存）、`grid`（五根轴的全集 3600 个模型，`--set grid.r=` 等选其中一部分）。配方键 `spectra`（模型文件名）或 `grid`（值是库里参数的数值：半径 300…1545、填充因子 1.5…77.7、云的光深 0…4.5、盘的光深 0…1000、角 1…9；R 最慢、th 最快；有 `grid` 就以它为准，`grid: null` 回到 `spectra`）。Lbol 是 `calc_ltir` 在 1–1000 µm、步长 0.005 的积分；plain 库的 Lbol 列是 `%11.7g`（旧库如此），外插的库是 `%15.6e`。`_kinds/radio_mm_fir_lines.py`：预设 `default` 是 2018 年那 19 条线（按名字列出——**今天的 CrabPdBI 多了 CO(11-10)…(14-13)**，不列出就做不回发出去的库）、`all_lines` 是 CrabPdBI 今天有的全部（23 条）。线名按 CrabPdBI 的写法，不带方括号也认；调 CrabPdBI 时先查输入、把它乱打的 DEBUG 行吞掉。
+
+与参照库对照：plain 库 9 列 1892 行**逐位相同**；外插库波长、参数、Lbol 全同，流量 1124 个里 5 个（都在长波外推区）末位差 1——旧宏在 SM 里原样跑出来与参照库逐位相同，差的是 SM 的对数/乘方与 numpy 在第十位上的差别，不追；射电谱线库 6 × 8984 个波长和 linewidth、starburst、z、LIR 四列**逐位相同**，流量 93.6% 逐位相同、其余差末位 1 个单位（2018 年的 CrabPdBI 和 astropy 与今天差 1e-7，光度距离 26210.612 对 26210.611；行按下面的说明配对后比）。每个预设的第一个模板在它的每个点上都与各线高斯之和相符（峰值百万分之一以上偏差不到 2%）：两线重叠处（CO(10-9) 与 H₂O）合并正确，没有丢掉或加倍的流量。
+
+顺手改的三处：① `_assemble.py`：不在网格上的参数，表头原来一律写 "one value, the same for every template"，对随模板变的参数（Mullaney 的 Lbol、DL07 的 lgLTIR、这里的 R…）不对；现在值都一样才这么写，否则写 "not on the grid: a value for each template, that the others of its template determine"。② `config.parse_value`：带前导零的整数（`0300`）原来被 YAML 读成八进制（192），现在按十进制读。③ 第 4 步在 ubuntu 上的失败（见上一段）：不透明度改成 `−expm1(−τ)`，修正提交 `932fe2c`。
+
+照旧脚本、没有动、报告给用户的：射电谱线库在 z = 3、L_IR = 1e12 上做，波长和流量都除以 1+z，z、dL、LIR 作参数（库头的 TVAR2 写明拟合时怎么还原）；IR 颜色 = 0.6 + 星暴（脚本里标着 TODO）；Siebenmorgen 外推库的头写 "freq**(-2)"，宏和库实际是波长的 −3.8 次方。
+
+**射电谱线库的参数次序（与旧库不同，报告给用户）**：旧库 linewidth 在第一列却变得最慢、starburst 变得最快，不合库格式（第一个参数变得最快）；`michi2 lib check` 查旧库报 "parameter 1 (linewidth) is not at the value of its grid in 3 templates"、"parameter 2 (starburst) … in 2 templates"。新库列的次序照旧库（linewidth、starburst、z、dL、LIR），行按线宽排：线宽是第一个参数、变得最快，`lib check` 通过。模板 j × 3 + i（星暴 j、线宽 i）对应旧库的模板 i × 2 + j。
+
 ## 5. Web 前端（设计 6）
 
 **【决定】用 Streamlit，v1.0 只做本机单用户。** 你这台机器的环境里已经装着 Streamlit 1.59。

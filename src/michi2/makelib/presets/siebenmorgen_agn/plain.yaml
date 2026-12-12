@@ -1,0 +1,15 @@
+# Four models of Siebenmorgen et al. -- the coldest, two in between, the hottest --, each on the 473 wavelengths of its file, a
+# flux that is not positive put at 1e-90 mJy: the library lib.SiebenmorgenAGN.SED of michi2 v05, made on 2018-01-30. AGN_TYPE
+# is 1 to 4; R, Vc, Ac, Ad and th say which model each type is; Lbol is the flux integrated over 1-1000 um, in Lsun per Mpc^2
+# for a flux in mJy per Mpc^2, and the flux is normalised to it.
+kind: sed.siebenmorgen_agn
+name: lib.SiebenmorgenAGN
+formats: [ascii, fits]
+spectra:  # the files of the models, in the third-party data (siebenmorgen/)
+  - R0300_Vc015_Ac0045_Ad0030.th1  # type 1: the radius 0300, the filling factor 015, the cloud depth 0045, the disk depth 0030, the angle 1
+  - R1545_Vc385_Ac0045_Ad0300.th9  # type 2
+  - R1545_Vc385_Ac0045_Ad0300.th3  # type 3
+  - R1545_Vc777_Ac0450_Ad1000.th1  # type 4
+floor: 1.0e-90  # mJy, where the model has no flux (a value that is not positive)
+band: [1.0, 1000.0]  # the band of Lbol, in um
+step: 0.005  # of the integral, in dex

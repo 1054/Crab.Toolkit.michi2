@@ -1,0 +1,14 @@
+# The hottest of the four models of the default preset alone, put by a spline in log10 on 281 wavelengths from 1 nm to 10 mm,
+# short of the model 1e-99 mJy and beyond it falling as the wavelength to the power -3.8: the library
+# lib.SiebenmorgenAGN.Extrapolated.Single.Hotest.SED that the macro of make.libs made (not kept, and not shipped with michi2 v05).
+kind: sed.siebenmorgen_agn
+name: lib.SiebenmorgenAGN.Extrapolated.Single.Hotest
+formats: [ascii, fits]
+spectra:  # the file of the model, in the third-party data (siebenmorgen/)
+  - R1545_Vc777_Ac0450_Ad1000.th1
+extrapolate: true
+wavelength: {first: -3.0, last: 4.0, step: 0.025}  # log10 of the wavelength in um: 281 values, from 1 nm to 10 mm
+floor: 1.0e-99  # mJy, short of the model
+slope: 3.8  # beyond the model the flux falls as the wavelength to the power -3.8
+band: [1.0, 1000.0]  # the band of Lbol, in um
+step: 0.005  # of the integral, in dex

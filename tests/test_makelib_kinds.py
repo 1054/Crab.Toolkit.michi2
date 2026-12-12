@@ -18,7 +18,10 @@ from michi2.makelib._wizard import run
 
 from test_makelib_sed import bc03_spectrum, data_rows
 
-KINDS = ['lvg', 'bc03', 'fsps', 'fsps_ssp', 'mullaney_agn', 'dl07_dust', 'dl14_dust', 'mbb_dust', 'fir_thick_dust', 'radio_powerlaw', 'hfls3_sb']
+pytestmark = pytest.mark.filterwarnings('ignore::DeprecationWarning:michi2.pdbi')  # CrabPdBI passes re.IGNORECASE where re.sub takes a count
+
+KINDS = ['lvg', 'bc03', 'fsps', 'fsps_ssp', 'mullaney_agn', 'dl07_dust', 'dl14_dust', 'mbb_dust', 'fir_thick_dust', 'siebenmorgen_agn', 'radio_powerlaw',
+         'radio_mm_fir_lines', 'hfls3_sb']
 
 
 # ---- the kinds, the presets
@@ -36,9 +39,13 @@ def test_the_kinds_and_their_presets():
     assert makelib.presets_text(makelib.kind('mullaney_agn')) == 'default'
     assert makelib.presets_text(makelib.kind('dl14_dust')) == 'default *, fir_40_122um'
     assert makelib.presets_text(makelib.kind('fir_thick_dust')) == 'default *, lambda_eff_100um, lambda_eff_80_100_120um, lambda_eff_80_100_300um'
+    assert makelib.presets_text(makelib.kind('siebenmorgen_agn')) == 'plain *, extrapolated, extrapolated_single_hotest, grid, single_hotest'
+    assert makelib.presets_text(makelib.kind('radio_mm_fir_lines')) == 'default *, all_lines'
     assert makelib.data_text(makelib.kind('radio_powerlaw'), {'bc03': True}) == 'nothing'
     assert makelib.data_text(makelib.kind('mbb_dust'), {}) == 'nothing' and makelib.data_text(makelib.kind('fir_thick_dust'), {}) == 'nothing'
     assert makelib.data_text(makelib.kind('hfls3_sb'), {'hfls3': True}) == 'hfls3: there' and makelib.data_text(makelib.kind('hfls3_sb'), {}) == 'hfls3: NOT there'
+    assert makelib.data_text(makelib.kind('siebenmorgen_agn'), {'siebenmorgen': True}) == 'siebenmorgen: there' and makelib.data_text(makelib.kind('siebenmorgen_agn'), {}) == 'siebenmorgen: NOT there'
+    assert makelib.data_text(makelib.kind('radio_mm_fir_lines'), {}) == 'nothing'
     assert makelib.data_text(makelib.kind('dl14_dust'), {'dl14': True}) == 'dl14: there' and makelib.data_text(makelib.kind('lvg'), {}) == 'radex: NOT there'
     assert set(makelib.data_there()) == {group.name for group in data.GROUPS} and set(makelib.data_there().values()) <= {True, False}
     with pytest.raises(RecipeError, match="there is no kind of library called 'bc03s': lvg, bc03"):
@@ -147,6 +154,22 @@ def test_what_the_parameters_of_each_kind_do():
     assert [name for name, _ in recipe.bands] == ['lgLTIR', 'lgLFIR', 'lgLFIR122'] and recipe.bands[2][1] == [40.0, 122.0]
     recipe = makelib.prepare('hfls3_sb', sets=['smooth=1'])[0]
     assert recipe.smooth == 1 and recipe.table == 'hfls3/sed_z101_U101_radio.Riechers.txt'
+    recipe = makelib.prepare('siebenmorgen_agn', sets=['spectra=R0300_Vc015_Ac0045_Ad0030.th1,R1000_Vc777_Ac0450_Ad0000.th5', 'extrapolate=true', 'wavelength=-1,1,0.5',
+                                              'floor=1e-95', 'slope=2', 'cut=0.1,10', 'band=1,100', 'step=0.01'])[0]
+    assert recipe.spectra == [(300.0, 1.5, 0.45, 30.0, 1.0), (1000.0, 77.7, 4.5, 0.0, 5.0)] and recipe.extrapolate and recipe.log_wave == [-1.0, -0.5, 0.0, 0.5, 1.0]
+    assert (recipe.floor, recipe.slope, recipe.cut, recipe.band, recipe.step) == (1e-95, 2.0, [0.1, 10.0], [1.0, 100.0], 0.01)
+    recipe = makelib.prepare('siebenmorgen_agn', 'grid', sets=['grid.r=300,1000', 'grid.th=1', 'grid.ac=0'])[0]  # on the grid: the radius the slowest, the angle the fastest
+    assert len(recipe.spectra) == 40 and recipe.spectra[0] == (300.0, 1.5, 0.0, 0.0, 1.0) and recipe.spectra[1] == (300.0, 1.5, 0.0, 30.0, 1.0) and recipe.spectra[5] == (300.0, 7.7, 0.0, 0.0, 1.0)  # the radius the slowest, the angle the fastest
+    assert recipe.spectra[20] == (1000.0, 1.5, 0.0, 0.0, 1.0) and makelib.kind('siebenmorgen_agn').template_count(recipe) == '40 models: 40 templates'
+    recipe = makelib.prepare('siebenmorgen_agn', sets=['grid.vc=1.5', 'grid=null'])[0]  # no grid: the models of the preset
+    assert len(recipe.spectra) == 4 and 'grid' not in makelib.read(makelib.kind('siebenmorgen_agn').preset()[1])[0]
+    recipe = makelib.prepare('radio_mm_fir_lines', sets=['lines=CO(1-0),CII(1-0)', 'linewidth=100,200', 'starburst=0,0.5', 'ir_color=0.8', 'velocity=1000',
+                                             'resolution=20', 'redshift=2', 'l_ir=1e11'])[0]
+    assert recipe.lines == ['CO(1-0)', 'CII(1-0)'] and recipe.lines_of()[0] == ['CO(1-0)', '[CII](1-0)']  # named as CrabPdBI names them
+    assert recipe.linewidth == [100.0, 200.0] and recipe.starburst == [0.0, 0.5] and (recipe.ir_color, recipe.velocity, recipe.resolution, recipe.redshift, recipe.l_ir) == (0.8, 1000.0, 20.0, 2.0, 1e11)
+    recipe = makelib.prepare('radio_mm_fir_lines', sets=['lines=all', 'range=100,1e4'])[0]
+    assert recipe.all and recipe.range == [100.0, 1e4] and recipe.lines_of()[0] == ['CO(%d-%d)' % (n, n - 1) for n in range(1, 15)] + \
+        ['[CII](1-0)', '[OI](3P0-3P1)', '[CI](1-0)', '[CI](2-1)', '[NII](1-0)', 'H2O(3_{1,2}-2_{2,1})']  # every line CrabPdBI has from 100 um to 1 cm, but the faint
     recipe = makelib.prepare('dl14_dust', preset='fir_40_122um', sets=['bands.lgLFIR122=40,100'])[0]
     assert recipe.bands == [('lgLTIR', [8.0, 1000.0]), ('lgLFIR', [40.0, 400.0]), ('lgLFIR122', [40.0, 100.0])] and recipe.name == 'lib.DL07.2010.03.18.spec.2.0.with.LFIR.40.122'
     recipe = makelib.prepare('lvg', sets=['grid.X_CICO=0.1,1.0,0.3', 'grid.log_T_kin=log10(5),log10(200),0.1', 'model.dvddr=8.0', 'redshift=0.05'])[0]
@@ -181,6 +204,23 @@ def test_what_the_parameters_of_each_kind_do():
     ('fir_thick_dust', ['t_dust=2,1,0.1'], 't_dust: from 2 to 1 by 0.1 is not a line of numbers'),
     ('fir_thick_dust', ['band=500,8'], 'band: from a shorter wavelength to a longer one, not [500.0, 8.0]'),
     ('hfls3_sb', ['smooth=12'], 'smooth: the width of the running mean in points, an odd number, not 12'),
+    ('siebenmorgen_agn', ['grid.r=350'], 'grid.r: 350 is not one of those there are: 300, 514, 772, 1000, 1545'),
+    ('siebenmorgen_agn', ['grid.r=300,300'], 'grid.r: a value twice, 300, 300'),
+    ('siebenmorgen_agn', ['spectra=nowhere'], "spectra: a model is named as its file is -- R0300_Vc015_Ac0045_Ad0030.th1 --; not 'nowhere'"),
+    ('siebenmorgen_agn', ['spectra=R0300_Vc016_Ac0045_Ad0030.th1'], 'spectra: in R0300_Vc016_Ac0045_Ad0030.th1 the volume filling factor of the clouds is not one of those there are -- 1.5, 7.7, 38.5, 77.7'),
+    ('siebenmorgen_agn', ['spectra=5'], 'spectra: a model is named as its file is'),
+    ('siebenmorgen_agn', ['extrapolate=maybe'], 'extrapolate: true or false, not maybe'),
+    ('siebenmorgen_agn', ['cut=0.1'], 'cut: the two wavelengths in um within which the first model is kept, or nothing; not [0.1]'),
+    ('siebenmorgen_agn', ['cut=10,0.1'], 'cut: from a shorter wavelength to a longer one, not [10.0, 0.1]'),
+    ('siebenmorgen_agn', ['band=1'], 'band: the two wavelengths of Lbol in um, not [1]'),
+    ('siebenmorgen_agn', ['grid=[1, 2]'], 'grid: a mapping, not [1, 2]'),
+    ('radio_mm_fir_lines', ['lines=CS'], "CrabPdBI has no answer for 'CS': Error! calc_radio_line_frequencies() could not understand line_name"),
+    ('radio_mm_fir_lines', ['lines=CO(15-14)'], "CrabPdBI has no answer for 'CO(15-14)': list index out of range"),
+    ('radio_mm_fir_lines', ['lines=co'], "lines: 'co' names more than one line; name one, CO(1-0)"),
+    ('radio_mm_fir_lines', ['lines=7'], "lines: the names of the lines as CrabPdBI names them, CO(1-0) or [CII](1-0), in a list; or 'all'; not [7]"),
+    ('radio_mm_fir_lines', ['lines=CO(1-0),co(1-0)'], 'CrabPdBI has no answer for'),
+    ('radio_mm_fir_lines', ['lines=all', 'range=1e4,100'], 'range: from a shorter wavelength to a longer one, not [10000.0, 100.0]'),
+    ('radio_mm_fir_lines', ['linewidth=0'], 'linewidth: widths above 0, not 0 km/s'),
     ('dl14_dust', ['bands.lgLFIR122=40,122'], "bands.lgLFIR122: a list, not '40,122'"),
     ('lvg', ['grid.X_CICO=0.1,1,'], 'nothing between two commas of it, or at an end of it'),
     ('lvg', ['model.dvddr=log10(1'], 'a bracket is opened in it that is not closed'),
@@ -263,8 +303,8 @@ def wizard(answers):
 def test_the_wizard_with_everything_as_it_comes():
     """The answers: the kind, its preset, Enter on the parameters, the name, the directory, the formats, nothing to save, and not to make it."""
     code, printed = wizard(['radio_powerlaw', '', '', '', '', '', '', 'n'])
-    assert code == 0 and '10  radio_powerlaw  [nothing]' in printed and re.search(r'\n  slopes += 0,1,0\.2\n', printed)
-    assert '8  mbb_dust        [nothing]' in printed and '11  hfls3_sb        [hfls3: NOT there]' in printed
+    assert code == 0 and '11  radio_powerlaw  [nothing]' in printed and re.search(r'\n  slopes += 0,1,0\.2\n', printed)
+    assert '8  mbb_dust        [nothing]' in printed and '13  hfls3_sb        [hfls3: NOT there]' in printed
     assert 'The library: 6 slopes: 6 templates.' in printed
     assert '  michi2 makelib radio_powerlaw --out makelib_output --formats ascii,fits' in printed and 'Nothing is made now.' in printed
 

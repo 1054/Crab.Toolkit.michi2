@@ -143,8 +143,50 @@
     "rows": 1985,
     "sha256": "b6871985827b18484511cd32fb3fb4a442dd1603c2f0a1db083f94f1f695999c"
    }
+  },
+  "siebenmorgen_agn/extrapolated": {
+   "lib.SiebenmorgenAGN.Extrapolated.SED": {
+    "rows": 1124,
+    "sha256": "b0ff842f9090a77a03b1c9c0daf9c43b03c1527a230ca51fcc602f5270b96e73"
+   }
+  },
+  "siebenmorgen_agn/extrapolated_single_hotest": {
+   "lib.SiebenmorgenAGN.Extrapolated.Single.Hotest.SED": {
+    "rows": 281,
+    "sha256": "ccbe93b844f64d3012abae5a83ce2f538f26d2790aba642f41fb7580d4677b63"
+   }
+  },
+  "siebenmorgen_agn/grid": {
+   "lib.SiebenmorgenAGN.Grid.SED": {
+    "rows": 1702800,
+    "sha256": "fb3c1c74116be2e4f60c21c364cee865d1b32e9931dff9a2033aea9a03b8aabc"
+   }
+  },
+  "siebenmorgen_agn/plain": {
+   "lib.SiebenmorgenAGN.SED": {
+    "rows": 1892,
+    "sha256": "02015a187c255e42c711ed6f1e83ed9b4148e4bbc7762f139abc43fdf9975e72"
+   }
+  },
+  "siebenmorgen_agn/single_hotest": {
+   "lib.SiebenmorgenAGN.Single.Hotest.SED": {
+    "rows": 473,
+    "sha256": "df956a985e66a4b7e6242f79204b9d9753c4a2ce32f45203c58a2dbe41db30e9"
+   }
+  },
+  "radio_mm_fir_lines/all_lines": {
+   "lib.Radio.mm.FIR.lines.all.SED": {
+    "rows": 65910,
+    "sha256": "e78f899eb8f015e49fd9e3052c2c5299ce4384c323bd31548d545f1f018ded86"
+   }
+  },
+  "radio_mm_fir_lines/default": {
+   "lib.Radio.mm.FIR.lines.SED": {
+    "rows": 53904,
+    "sha256": "0e92c245125fea26b141802922fee744fe772d22d365b0f18e424250ec716146"
+   }
   }
  },
  "radex": "5a2c111ab7e38204f0d6d5b4bd8193cebab9ef7ac959223859313657ffe733ca",
- "note": "Made on 2026-12-12 with the package at 1ec7f80, by tests/baseline/make_makelib_digests.py, before anything of the kinds and the presets was written: every preset of the package (then a recipe of it), in ASCII. What is hashed is the data rows of a library, the lines after its header, as they are written; the header has the date and the recipe. A key is <kind>/<preset>. The line ladders are those of the RADEX whose SHA-256 is said (radex/bin/radex of the third-party data, built on an arm64 Mac): another build gives the weakest lines in other last digits (user guide, section 9). Added on 2026-12-12 with the package at 466702a: dl14_dust/fir_40_122um, mbb_dust/default, fir_thick_dust/default, fir_thick_dust/lambda_eff_100um, fir_thick_dust/lambda_eff_80_100_120um, fir_thick_dust/lambda_eff_80_100_300um, hfls3_sb/default."
+ "note": "Made on 2026-12-12 with the package at 1ec7f80, by tests/baseline/make_makelib_digests.py, before anything of the kinds and the presets was written: every preset of the package (then a recipe of it), in ASCII. What is hashed is the data rows of a library, the lines after its header, as they are written; the header has the date and the recipe. A key is <kind>/<preset>. The line ladders are those of the RADEX whose SHA-256 is said (radex/bin/radex of the third-party data, built on an arm64 Mac): another build gives the weakest lines in other last digits (user guide, section 9). Added on 2026-12-12 with the package at 466702a: dl14_dust/fir_40_122um, mbb_dust/default, fir_thick_dust/default, fir_thick_dust/lambda_eff_100um, fir_thick_dust/lambda_eff_80_100_120um, fir_thick_dust/lambda_eff_80_100_300um, hfls3_sb/default. Added on 2026-12-12 with the package at 932fe2c: siebenmorgen_agn/extrapolated, siebenmorgen_agn/extrapolated_single_hotest, siebenmorgen_agn/grid, siebenmorgen_agn/plain, siebenmorgen_agn/single_hotest, radio_mm_fir_lines/all_lines, radio_mm_fir_lines/default."
 }

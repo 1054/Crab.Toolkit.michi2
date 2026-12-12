@@ -1,0 +1,10 @@
+# The hottest of the four models of the default preset alone, on the wavelengths of its file: the library
+# lib.SiebenmorgenAGN.Single.Hotest.SED that the macro of make.libs made (not kept, and not shipped with michi2 v05).
+kind: sed.siebenmorgen_agn
+name: lib.SiebenmorgenAGN.Single.Hotest
+formats: [ascii, fits]
+spectra:  # the file of the model, in the third-party data (siebenmorgen/)
+  - R1545_Vc777_Ac0450_Ad1000.th1
+floor: 1.0e-90  # mJy, where the model has no flux (a value that is not positive)
+band: [1.0, 1000.0]  # the band of Lbol, in um
+step: 0.005  # of the integral, in dex

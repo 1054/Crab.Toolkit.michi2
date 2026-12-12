@@ -1,0 +1,16 @@
+# As the default preset, with every line CrabPdBI has from 30 um to 1 mm (the faint ones, HCN, left out): 23 today, the nineteen
+# of the default preset and CO(11-10) to CO(14-13). The script of 2018 took whatever CrabPdBI had, so a library made again
+# from it today is this one.
+kind: sed.radio_mm_fir_lines
+name: lib.Radio.mm.FIR.lines.all
+formats: [ascii, fits]
+lines: all
+range: [30.0, 1.0e+5]  # um, within which the lines are taken when they are all
+linewidth: [300.0, 500.0, 800.0]  # km/s, the full width at half maximum of the Gaussian of every line
+starburst: [0.0, 1.0]  # the starburstiness of the calibrations of the lines
+ir_color: 0.6  # the IR colour of the calibrations, to which the starburstiness is added, as the script of 2018 had it
+velocity: 2500.0  # km/s on either side of the centre of a line
+resolution: 10.0  # km/s, the step of the velocity grid
+wavelength: {first: 'log10(30.0)', last: 5.01, step: 0.01}  # a grid with no flux between the lines, in log10 of the wavelength in um
+redshift: 3.0  # the model is made at this redshift
+l_ir: 1.0e+12  # Lsun, and for this luminosity

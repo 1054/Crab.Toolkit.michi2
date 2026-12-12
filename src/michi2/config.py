@@ -422,12 +422,17 @@ def set_value(config, key, value):
     return config
 
 
+_ZERO_IN_FRONT = re.compile(r'[-+]?0[0-9]+')  # a number with a zero in front, which YAML reads as an octal
+
+
 def parse_value(text):
     """The value of a `--set key=value` option: as YAML reads it (a number, a
     true or false, null, a list), or the text itself when it is not YAML; an
     empty text is an empty text."""
     if not text.strip():
         return ''
+    if _ZERO_IN_FRONT.fullmatch(text.strip()):  # --set grid.r=0300: the decimal number it looks like, where YAML would read an octal
+        return int(text.strip())
     try:
         value = yaml.safe_load(text)
     except yaml.YAMLError:

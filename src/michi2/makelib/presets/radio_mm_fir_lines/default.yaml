@@ -1,0 +1,19 @@
+# The lines of the radio, the millimetre and the far-infrared of a galaxy of 1e12 Lsun at z = 3, each a Gaussian of the full width
+# 300, 500 or 800 km/s, with the flux the calibrations of CrabPdBI give it at a starburstiness of 0 or 1: the library
+# lib.Radio.mm.FIR.lines.SED of michi2 v05, made on 2018-10-12 with the nineteen lines CrabPdBI had then -- CO(1-0) to CO(10-9),
+# [CII], [OI], [OIII], [CI], [NII] and H2O. (CO(11-10) to CO(14-13) came into CrabPdBI later; the preset all_lines has them.)
+# The wavelengths and the fluxes are divided by 1 + z, and the library is normalised to 1e12 Lsun: z, dL and LIR say how it was
+# made, that a fit may undo it.
+kind: sed.radio_mm_fir_lines
+name: lib.Radio.mm.FIR.lines
+formats: [ascii, fits]
+lines: ['CO(1-0)', 'CO(2-1)', 'CO(3-2)', 'CO(4-3)', 'CO(5-4)', 'CO(6-5)', 'CO(7-6)', 'CO(8-7)', 'CO(9-8)', 'CO(10-9)', '[CII](1-0)',
+        '[OI](3P0-3P1)', '[OI](3P1-3P2)', '[OIII](1-0)', '[OIII](2-1)', '[CI](1-0)', '[CI](2-1)', '[NII](1-0)', 'H2O(3_{1,2}-2_{2,1})']
+linewidth: [300.0, 500.0, 800.0]  # km/s, the full width at half maximum of the Gaussian of every line
+starburst: [0.0, 1.0]  # the starburstiness of the calibrations of the lines
+ir_color: 0.6  # the IR colour of the calibrations, to which the starburstiness is added, as the script of 2018 had it
+velocity: 2500.0  # km/s on either side of the centre of a line
+resolution: 10.0  # km/s, the step of the velocity grid
+wavelength: {first: 'log10(30.0)', last: 5.01, step: 0.01}  # a grid with no flux between the lines, in log10 of the wavelength in um
+redshift: 3.0  # the model is made at this redshift
+l_ir: 1.0e+12  # Lsun, and for this luminosity

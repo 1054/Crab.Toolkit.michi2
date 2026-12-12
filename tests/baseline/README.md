@@ -43,6 +43,10 @@ checkout too, by `tests/test_makelib_dust.py`: they need no third-party data.
 (The first digests of the dust grey and thick, taken before its opacity
 was written without the subtraction, differed on ubuntu from a Mac: with
 `1 - exp(-tau)` the last digit of a few numbers depends on the platform.)
+The seven presets of the AGN of Siebenmorgen et al. and of the lines were
+added the same day with the package at `932fe2c`; what the two of the
+lines make is compared with the baseline on a fresh checkout too, by
+`tests/test_makelib_agn_lines.py`.
 
 Regenerate, from the root of the repository (the michi2_v05 binary of your
 platform must be runnable):
