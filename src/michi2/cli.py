@@ -12,6 +12,7 @@
     michi2 makelib list [KIND]                the kinds of library, their presets and their parameters
     michi2 makelib setup                      the third-party data the libraries are made of, put where they read it
     michi2 makelib KIND [options]             a library of that kind: its default preset, changed with --set
+    michi2 makelib all [options]              every preset, made whole: the libraries ready-made
     michi2 core ARGS ...                       the core itself
 
 A configuration is a YAML file. Whatever it says can be changed on the
@@ -120,6 +121,8 @@ def _parser(with_kinds=True):
     setup.add_argument('--fsps', metavar='DIR', help='where FSPS is, for --with-programs (default: %s)' % DEFAULT_FSPS)
     setup.add_argument('--into', metavar='DIR', help='where the data go (default: data/third_party of the checkout, else ~/.michi2/third_party; $MICHI2_THIRD_PARTY for both)')
     setup.add_argument('--force', action='store_true', help='write over the data that is there')
+    setup.add_argument('--pack', metavar='FILE', help='instead of bringing the data in: write the data that are there into this archive (a .tar.gz or a .zip by '
+                    'its name), as --download unpacks it, and print its SHA-256')
     setup.set_defaults(function=_makelib_setup)
 
     if with_kinds:
@@ -145,6 +148,16 @@ def _parser(with_kinds=True):
             else:
                 one.add_argument('--models', metavar='DIR', help='the directory of the models the recipe reads (default: what the recipe says, else $MICHI2_SED_MODELS, else the third-party data)')
             one.set_defaults(function=_makelib_kind, kind=of_kind.name, out='makelib_output')
+        every = inner.add_parser('all', help='every preset of the package, made whole: the libraries ready-made, for those who have no RADEX, '
+                                 'FSPS or BC03 at hand', description='all: every preset of the package, made whole into <out>/<kind>/<preset>/, '
+                                 'with an index of the libraries in <out>/index.tsv. The third-party data are needed.')
+        every.add_argument('--out', metavar='DIR', help='where the libraries go, a directory a kind and one a preset in it (default: %(default)s)')
+        every.add_argument('--formats', metavar='LIST', help='comma-separated (default: %(default)s)')
+        every.add_argument('--processes', type=int, metavar='N', help='for the line ladders: how many runs of RADEX at a time (default: what each recipe says)')
+        every.add_argument('--radex', metavar='PATH', help='the RADEX executable (default: what each recipe says, else $MICHI2_RADEX, else the RADEX of the third-party data)')
+        every.add_argument('--data-dir', metavar='PATH', help='the files of molecular data (default: what each recipe says, else $MICHI2_RADEX_DATA, else ../data next to RADEX, else the third-party data)')
+        every.add_argument('--models', metavar='DIR', help='the directory of the models (default: what each recipe says, else $MICHI2_SED_MODELS, else the third-party data)')
+        every.set_defaults(function=_makelib_all, out='makelib_libraries', formats='fits')
 
     core = commands.add_parser('core', help='michi2-core itself (its help: michi2 core help)')
     core.add_argument('rest', nargs=argparse.REMAINDER, metavar='...')
@@ -387,6 +400,13 @@ def _makelib_setup(args, log):
     from .makelib import _third_party as data
     if args.sha256 and not args.download:
         raise ValueError('--sha256 says what the archive of --download must hash to: give --download too')
+    if args.pack:
+        if args.download or args.sha256 or args.source:
+            raise ValueError('--pack writes the data that are there into an archive: it goes with none of --from, --download and --sha256')
+        digest, whole = data.pack(args.pack, only=args.only, programs=args.with_programs, log=log)
+        log('SHA-256 of %s: %s' % (Path(args.pack).resolve(), digest))
+        log('Once the archive is where others can get it: `michi2 makelib setup --download URL --sha256 %s` unpacks it.' % digest)
+        return 0 if whole else 1
     if args.download:
         data.download(args.download, root=args.into, sha256_of=args.sha256, log=log)
         data.build_uniform_sphere(data.root_to_fill(args.into), log)
@@ -423,6 +443,14 @@ def _makelib_kind(args, log):
     else:
         made = make(recipe, args.out, log=log, models=args.models)
     said(made, log)
+    return 0
+
+
+def _makelib_all(args, log):
+    """`michi2 makelib all`: every preset of the package, made whole."""
+    from .makelib import every
+    formats = _formats_of(args) or ['fits']
+    every(args.out, log=log, formats=formats, radex=args.radex, data_dir=args.data_dir, processes=args.processes, models=args.models)
     return 0
 
 

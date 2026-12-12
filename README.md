@@ -62,12 +62,13 @@ over a grid; stellar populations of BC03 and FSPS; the dust of Draine & Li;
 modified blackbodies and dust grey and thick; the AGN of Mullaney et al. and of
 Siebenmorgen et al.; power laws of the radio continuum; the lines of the radio,
 the millimetre and the far-infrared; the starburst template of HFLS-3 --, each
-from a
-preset with its parameters changed as you like (`--set`), or step by step in
-the wizard (`michi2 makelib` alone), with the record of how in the header
-(the models are not in the package: `michi2 makelib setup` puts them where
-the presets read them, and where each comes from and how to build it is in
-[`docs/models.md`](docs/models.md)). A SED fit goes
+from a preset with its parameters changed as you like (`--set`), or step by
+step in the wizard (`michi2 makelib` alone), with the record of how in the
+header. The models are not in the package: `michi2 makelib setup` puts them
+where the presets read them, from make.libs or from the archive of the data;
+`michi2 makelib all` makes every library of the package ready-made. Where
+each model comes from and how to build it is in
+[`docs/models.md`](docs/models.md). A SED fit goes
 by default through the filter curves the package has for the bands of the
 photometry, and fits every other point at its wavelength (`sed.filters: none`
 fits them all there, as the v05 scripts did). The guide is

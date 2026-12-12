@@ -87,7 +87,7 @@ def make_libs(tmp_path):
     put(source, RAD + '/bin_mac/radex_LVG', 'the x86_64 Mac\n', 0o755)
     put(source, RAD + '/bin_mac/radex_uniform_sphere', 'the x86_64 Mac, a sphere\n', 0o755)
     put(source, RAD + '/bin_mac/libgfortran.5.dylib', 'a library\n')
-    put(source, RAD + '/bin_linux/radex_LVG', 'Linux\n', 0o755)
+    put(source, RAD + '/bin_linux/radex_LVG', 'Linux\n')  # as in the real make.libs: the bit to be run with is lost there
     put(source, RAD + '/src/radex.inc', '      parameter (method = 2)\n')
     put(source, RAD + '/data/co.dat', 'CO\n')
     put(source, RAD + '/data/catom.dat', 'C I\n')
@@ -131,9 +131,9 @@ def test_setup_copies_what_the_libraries_read_and_leaves_the_rest(tmp_path, make
     root = tmp_path / 'data' / 'third_party'
     assert main(['makelib', 'setup', '--from', str(source), '--into', str(root)]) == 0
     assert under(root) == WANTED
-    assert all(os.access(root / name, os.X_OK) for name in EXECUTABLES)
+    assert all(os.access(root / name, os.X_OK) for name in EXECUTABLES)  # the RADEX of Linux had the bit lost in make.libs
     assert not any(os.access(root / name, os.X_OK) for name in WANTED if not name.startswith('radex/bin'))  # what an archive holds is data, to be read
-    assert under(source) == before  # make.libs is not changed
+    assert under(source) == before and not os.access(source / RAD / 'bin_linux/radex_LVG', os.X_OK)  # make.libs is not changed
     assert there(root) == dict.fromkeys(KINDS, True) | dict.fromkeys(PROGRAMS, False)
     printed = capsys.readouterr().out
     assert 'The third-party data, in %s:' % root in printed
@@ -283,6 +283,75 @@ def test_an_archive_with_a_link_in_it_is_refused(tmp_path, capsys):
     plain = put(tmp_path, 'data.tgz', 'not an archive at all\n')
     assert main(['makelib', 'setup', '--download', plain.as_uri(), '--into', str(root)]) == 1
     assert 'is neither a zip archive nor a tar one' in capsys.readouterr().err
+
+
+# ---- packed again
+
+def test_the_data_are_packed_as_download_unpacks_them(tmp_path, make_libs, capsys, monkeypatch):
+    """`setup --pack` writes what is under the root into an archive that `--download` unpacks: the layout, with the
+    README.md of the root, without what is hidden or was cut short or is not of the layout; the same data give the
+    same bytes, so the SHA-256 printed is one to publish. A group that is not all there is left out and said. The
+    README.md of an archive is not written over one that is under the root: in a checkout it is the repository's."""
+    source, _ = make_libs
+    filled = tmp_path / 'filled'
+    assert main(['makelib', 'setup', '--from', str(source), '--into', str(filled)]) == 0
+    put(filled, 'README.md', '# the data\n')
+    for left in ('radex/.DS_Store', 'radex/data/co.dat' + data.PARTIAL, 'radex/data/.hidden.dat', 'not-of-the-layout.txt'):
+        put(filled, left)
+    monkeypatch.setattr(data, 'third_party_root', lambda: filled)
+    archive = tmp_path / 'data.tar.gz'
+    assert main(['makelib', 'setup', '--pack', str(archive)]) == 0
+    printed = capsys.readouterr().out
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    assert 'Packed %d files' % (len(WANTED) + 1) in printed and 'SHA-256 of %s: %s' % (archive, digest) in printed
+    assert '`michi2 makelib setup --download URL --sha256 %s` unpacks it' % digest in printed
+    with tarfile.open(archive) as tar:
+        assert sorted(tar.getnames()) == sorted(WANTED + ['README.md'])
+    again = tmp_path / 'again.tar.gz'
+    assert main(['makelib', 'setup', '--pack', str(again)]) == 0 and again.read_bytes() == archive.read_bytes()  # the same data, the same bytes
+    capsys.readouterr()
+    root = tmp_path / 'third_party'
+    assert main(['makelib', 'setup', '--download', archive.as_uri(), '--into', str(root), '--sha256', digest]) == 0
+    assert under(root) == sorted(WANTED + ['README.md']) and all(os.access(root / file, os.X_OK) for file in EXECUTABLES)
+    assert (root / 'README.md').read_text() == '# the data\n' and 'Not there:' not in capsys.readouterr().out
+    keep = tmp_path / 'keep'
+    put(keep, 'README.md', '# the page of the repository\n')
+    assert main(['makelib', 'setup', '--download', archive.as_uri(), '--into', str(keep)]) == 0
+    assert (keep / 'README.md').read_text() == '# the page of the repository\n' and under(keep) == sorted(WANTED + ['README.md'])
+    capsys.readouterr()
+    # some of the data, in a zip
+    of_radex = sorted([name for name in WANTED if name.startswith('radex/')] + ['README.md'])
+    zipped_archive = tmp_path / 'radex.zip'
+    assert main(['makelib', 'setup', '--pack', str(zipped_archive), '--only', 'radex']) == 0 and capsys.readouterr().out.count('SHA-256 of') == 1
+    unzipped = tmp_path / 'unzipped'
+    digest = hashlib.sha256(zipped_archive.read_bytes()).hexdigest()
+    assert main(['makelib', 'setup', '--download', zipped_archive.as_uri(), '--into', str(unzipped), '--sha256', digest.upper()]) == 1  # the other data are not there
+    assert under(unzipped) == of_radex and all(os.access(unzipped / file, os.X_OK) for file in EXECUTABLES)
+    # a group that is not all under the root is left out, and said
+    (filled / 'dl07/U0.10/U0.10_1e6_MW3.1_00.txt').unlink()
+    rest = tmp_path / 'rest.tar.gz'
+    assert main(['makelib', 'setup', '--pack', str(rest)]) == 1 and 'dl07 is not all under %s: not packed' % filled in capsys.readouterr().out
+    with tarfile.open(rest) as tar:
+        assert sorted(tar.getnames()) == sorted([name for name in WANTED if not name.startswith('dl07/')] + ['README.md'])
+    # what is refused, and that a packing that fails leaves the archive that was there as it was
+    named = tmp_path / 'data.tar'
+    with pytest.raises(data.DataError, match='an archive of the data is a .tar.gz or a .zip, by its name'):
+        data.pack(named, root=filled)
+    assert not named.exists() and not named.with_name(named.name + data.PARTIAL).exists()
+
+    def refuse(self, info, stream=None):
+        raise OSError('the disk is full')
+
+    monkeypatch.setattr(tarfile.TarFile, 'addfile', refuse)
+    broken = put(tmp_path, 'broken.tar.gz', 'the archive that was there\n')
+    with pytest.raises(OSError, match='the disk is full'):
+        data.pack(broken, root=filled)
+    assert broken.read_text() == 'the archive that was there\n' and not broken.with_name(broken.name + data.PARTIAL).exists()
+    monkeypatch.setattr(data, 'third_party_root', lambda: None)
+    with pytest.raises(data.DataError, match='there are no third-party data to pack'):
+        data.pack(tmp_path / 'none.tar.gz')
+    assert main(['makelib', 'setup', '--pack', str(tmp_path / 'x.tar.gz'), '--download', 'http://nowhere']) == 1
+    assert '--pack writes the data that are there into an archive: it goes with none of --from, --download and --sha256' in capsys.readouterr().err
 
 
 # ---- where the data are, and that the recipes read them there

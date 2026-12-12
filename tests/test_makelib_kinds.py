@@ -374,3 +374,24 @@ def test_the_wizard_is_what_makelib_alone_runs(monkeypatch, capsys):
     assert main(['makelib']) == 1 and 'What library to make?' in capsys.readouterr().out
     monkeypatch.setattr('sys.stdin', io.StringIO('radio_powerlaw\n\n\n\n\n\n\nn\n'))
     assert main(['makelib']) == 0 and 'michi2 makelib radio_powerlaw --out makelib_output --formats ascii,fits' in capsys.readouterr().out
+
+
+def test_every_preset_can_be_made_whole_with_an_index(tmp_path, capsys, monkeypatch):
+    """`michi2 makelib all`: every preset into <out>/<kind>/<preset>/, in FITS unless said else, and an index of the libraries."""
+    import hashlib
+    # the power laws compute their templates: the others need the third-party data, minutes of RADEX, or both
+    only = [found for found in makelib.presets() if found[0] == 'radio_powerlaw']
+    monkeypatch.setattr(makelib, 'presets', lambda: only)
+    assert main(['makelib', 'all', '--out', str(tmp_path / 'ready'), '--formats', 'fits,hdf5']) == 0
+    rows = [line.split('\t') for line in (tmp_path / 'ready' / 'index.tsv').read_text().split('\n') if line]
+    assert rows[0] == ['kind', 'preset', 'file', 'templates', 'channels', 'parameters', 'bytes', 'sha256', 'command']
+    assert [row[:2] for row in rows[1:]] == [['radio_powerlaw', 'single'], ['radio_powerlaw', 'varied_slope']]
+    for row in rows[1:]:
+        file = tmp_path / 'ready' / row[2]
+        assert row[2].endswith('.fits') and file.is_file() and file.with_suffix('.h5').is_file() and int(row[6]) > 0
+        assert int(row[6]) == file.stat().st_size and row[7] == hashlib.sha256(file.read_bytes()).hexdigest()
+        assert row[8] == 'michi2 makelib radio_powerlaw --preset %s --formats fits,hdf5' % row[1]
+    assert '2 libraries in 2 presets' in capsys.readouterr().out
+    found = makelib.every(tmp_path / 'again')
+    assert [(kind, preset) for kind, preset, *_ in found] == [('radio_powerlaw', 'single'), ('radio_powerlaw', 'varied_slope')]  # a preset a row, in the order of the command line
+    assert all(file == tmp_path / 'again' / kind / preset / (name + '.fits') and file.is_file() for kind, preset, name, _, file in found)

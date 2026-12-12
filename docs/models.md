@@ -1,4 +1,4 @@
-# The models and the codes a library is made of: where to get them, how to build them, what to run
+# The models and the codes a library is made of: where to get them, how to build them, what to run, what their authors say of use
 
 `michi2 makelib` reads what the models printed. The models themselves are
 not in the package: they are third-party, each with its own terms, and the
@@ -11,31 +11,39 @@ with the notes that say how the models were run.
 
 ## 1. What there is
 
-| model or code | what it gives | the libraries that need it | where from |
+| model or code | what it gives | the kinds of library that need it | where from |
 |---|---|---|---|
-| RADEX (van der Tak et al. 2007) | the excitation and the fluxes of a molecule | every library of line ladders | LAMDA's page for RADEX |
-| the molecular data of LAMDA | the collision rates RADEX reads | every library of line ladders | LAMDA |
-| BC03 (Bruzual & Charlot 2003) | stellar populations | the three libraries of BC03 | the site of G. Bruzual, the version of 2003 |
-| FSPS (Conroy, Gunn & White 2009; Conroy & Gunn 2010) | stellar populations | the six libraries of FSPS | the code on GitHub; the page of C. Conroy |
-| Draine & Li (2007), and its files updated in 2014 | the emission of dust | the four libraries of Draine & Li | the site of B. Draine; the files updated in 2014 as CIGALE has them |
-| Mullaney et al. (2011) | the spectra of AGN | `lib.MullaneyAGN` | table 3 of the paper |
+| RADEX (van der Tak et al. 2007) | the excitation and the lines of a molecule, in the large velocity gradient or in a uniform sphere | `lvg` | the author's page, linked from LAMDA's page for RADEX |
+| the molecular data of LAMDA | the collision rates RADEX reads | `lvg` | LAMDA |
+| BC03 (Bruzual & Charlot 2003) | stellar populations | `bc03` | the site of G. Bruzual, the version of 2003 |
+| FSPS (Conroy, Gunn & White 2009; Conroy & Gunn 2010) | stellar populations | `fsps`, `fsps_ssp` | the code on GitHub |
+| Draine & Li (2007), and its files updated in 2014 | the emission of dust | `dl07_dust`, `dl14_dust` | the site of B. Draine; the files updated in 2014 as CIGALE has them |
+| Mullaney et al. (2011) | the spectra of AGN | `mullaney_agn` | table 3 of the paper |
+| Siebenmorgen & Efstathiou | the spectra of a dusty torus around an AGN | `siebenmorgen_agn` | the page of R. Siebenmorgen at ESO, which does not answer today |
+| Riechers et al. (2013) | the starburst spectrum of HFLS-3 | `hfls3_sb` | a file of D. Riechers |
 
-Two more were kept with the old scripts and are used by no library of the
-package: RADMC-3D (a three-dimensional radiative transfer code) and the
-models of an AGN torus of Siebenmorgen et al., whose recorded address
-(`http://www.eso.org/~rsiebenm/agn_models/`) answers 404 today.
+The other kinds -- modified blackbodies, dust grey and thick in the
+far-infrared, power laws of the radio continuum, the lines of the radio to
+the far-infrared -- compute their templates and read nothing; the lines are
+calibrated by CrabPdBI, which is in the package as `michi2.pdbi`.
 
-The addresses were visited on 2026-12-12; the two that did not answer are
-said so where they come.
+Kept with the old scripts and used by no library of the package: RADMC-3D,
+a three-dimensional radiative transfer code.
+
+The addresses were visited on 2026-12-12 and on 2026-12-13; those that did
+not answer are said so where they come. What the pages say of the use of
+each item is quoted in section 9.
 
 ## 2. RADEX
 
 RADEX is the one-dimensional, non-LTE radiative transfer code of van der Tak
 et al. (2007, A&A 468, 627), in the escape probability approximation. The
-public version (`30nov2011`) is linked from LAMDA,
-http://home.strw.leidenuniv.nl/~moldata/radex.html ; the address of the
-author that the Makefile of RADEX gives is
-https://sron.rug.nl/~vdtak/radex/index.shtml (not answered on 2026-12-12).
+public version (`30nov2011`) is linked from LAMDA's page for RADEX,
+https://home.strw.leidenuniv.nl/~moldata/radex.html (last updated on 23 May
+2025), which gives the author's page for the source code,
+https://sronpersonalpages.nl/~vdtak/radex/index.shtml ; the address that
+the Makefile of RADEX gives, `sron.rug.nl/~vdtak/radex/`, did not answer on
+2026-12-12.
 
 **Building.** In `src/`, the Makefile has a compiler a line, commented; with
 `FC = gfortran` and `FFLAGS += -O2` it builds with nothing else. In
@@ -55,6 +63,13 @@ of `radex.inc` that says so, beside the source for macOS on arm64
 of the third-party data and, when the machine has no `radex_uniform_sphere`,
 builds it there with `gfortran -O2`, as the Makefile does; a recipe says
 `geometry: uniform_sphere` to run it.
+
+**The executables** are three: for macOS on arm64, for macOS on x86_64 and
+for Linux on x86_64. Each needs the Fortran runtime of the machine it was
+built on -- the first that of Homebrew's gcc (`brew install gcc`), the
+last `libgfortran5` --; where that is not at hand, RADEX is built from its
+source. `michi2 makelib setup` makes them executable whatever they came
+with: the one for Linux has not the bit in make.libs.
 
 **The molecular data** are the files of LAMDA (https://home.strw.leidenuniv.nl/~moldata/):
 `co.dat`, `catom.dat` for C I, and `hcn.dat`, `cs.dat`, `hco+.dat` for the
@@ -76,7 +91,9 @@ http://www.bruzual.org/bc03/Original_version_2003/ -- the source (`src.tgz`)
 and the models (`bc03.models.padova_1994`, the BaSeL spectra among others).
 The site also has the version updated in 2016, which was kept too; the
 libraries that were shipped are of the version of 2003, as their names say
-(`Padova1994.BaSeL.Z0.0190`).
+(`Padova1994.BaSeL.Z0.0190`). The site is a list of files; its `README_BC03`
+says where the models are to be downloaded from, and nothing of the terms
+of their use (section 9).
 
 **Building.** In `bc03/src`: `source .bc_bash`, then `make`, with the
 `gfortran` of the Makefile replaced by the compiler at hand (`gfortran-mp-4.8`
@@ -107,9 +124,11 @@ were kept; the one called `inputfile_constant_SFH_200Myr` is for
 ## 4. FSPS
 
 FSPS, the flexible stellar population synthesis of Conroy, Gunn & White
-(2009, ApJ 706, 544) and Conroy & Gunn (2010, ApJ 712, 833), is on GitHub,
+(2009, ApJ 699, 486) and Conroy & Gunn (2010, ApJ 712, 833), is on GitHub,
 https://github.com/cconroy20/fsps (under the MIT licence); the page recorded
-with it is http://people.ucsc.edu/~conroy/FSPS.html .
+with it is http://people.ucsc.edu/~conroy/FSPS.html . The licence is that of
+the code: the README says nothing of the terms of the isochrones and of the
+spectral libraries that are in the repository with it (section 9).
 
 **Building.** The isochrones and the spectra are chosen in `src/autosps.f90`;
 then `make clean` and `make` give `src/autosps.exe`. The libraries that were
@@ -153,8 +172,10 @@ https://www.astro.princeton.edu/~draine/dust/irem.html (`DL07spec.tgz`:
 were taken as CIGALE v0.12.1 has them, `database_builder/dl2014` of
 https://gitlab.lam.fr/cigale/cigale (a directory a model,
 `U0.100_0.100_MW3.1_000/spec_1.0.dat`): B. Draine shared them with the
-CIGALE team, as the note kept with the old scripts says. Both sets are read
-as they come: no building, nothing to run.
+CIGALE team, as the note kept with the old scripts says. Which paper the
+update of 2014 belongs to was not found. The page of B. Draine says nothing
+of the terms of use of the files (section 9). Both sets are read as they
+come: no building, nothing to run.
 
 ## 6. The AGN of Mullaney et al.
 
@@ -165,19 +186,106 @@ third-party data, section 7).
 The three points at 0.1, 0.344 and 0.65 µm put before the table are in the
 recipe.
 
-## 7. The third-party data
+## 7. The torus of Siebenmorgen et al.
+
+A grid of 3600 spectra of a dusty torus around an AGN -- five radii of its
+inner edge, four volume filling factors of the clouds, four optical depths
+of a cloud in V, five of the disc, nine angles of view --, which the page of
+Ralf Siebenmorgen at ESO offered, `http://www.eso.org/~rsiebenm/agn_models/`
+(not answered on 2026-12-12). The paper kept with them is the proceedings of
+Siebenmorgen & Efstathiou, *SED models of AGN* (arXiv astro-ph/0412023), whose
+abstract ends the promise of the grid: "A full grid of model spectra are made
+available at: http://www.eso.org/~rsiebenm/agn_models/." The files are read
+as they come -- a wavelength and a flux a row, the longest wavelength first,
+`R<radius>_Vc<filling>_Ac<cloud>_Ad<disc>.th<angle>` (`siebenmorgen/` of the
+third-party data, section 10). No building, nothing to run.
+
+## 8. The starburst of HFLS-3
+
+`hfls3/sed_z101_U101_radio.Riechers.txt`: 1985 wavelengths and fluxes, the
+spectrum of the starburst of HFLS-3 (Riechers et al. 2013, Nature 496, 329),
+a file that carries the name of Dominik Riechers; no public source of it was
+found. The kind `hfls3_sb` smooths it with a running mean of 13 points, as
+the macro of 2017 did.
+
+## 9. What the pages say of use
+
+Quoted as the pages said it on 2026-12-13. None of what is in this page is
+michi2's, and the licence of michi2 does not cover it.
+
+- **RADEX.** The author's page: "Everyone is free to use the program,
+  provided that publications make a reference to our paper" -- van der Tak et
+  al. 2007. It says nothing of modifying or redistributing the code. A later
+  version of RADEX (2017) is on Zenodo at the author's own record
+  (`zenodo.org/record/8283117`) under "Apache License 2.0"; the version michi2
+  has is that of 2011. LAMDA's page for RADEX says nothing of terms.
+- **The molecular data of LAMDA.** LAMDA's home page: "If you use the data
+  files in your work please refer to the publication" (Schöier et al. 2005),
+  "Please mention the date when you accessed the database, in case questions
+  arise about different versions of datafiles.", and "When individual
+  molecules are considered, we strongly suggest that you also refer to the
+  original papers" that provided the spectroscopic and collisional data. No
+  licence is stated.
+- **FSPS.** The code: "The MIT License (MIT)", "Copyright (c) 2009-2021
+  Charlie Conroy & contributors."; "When using this code please cite the
+  following papers". Of the isochrones and the spectral libraries in the
+  repository nothing is said.
+- **BC03.** The `README_BC03` of the site: where the model files "can be
+  downloaded from", and nothing of terms. None was found elsewhere either,
+  nor anything of the terms of BaSeL or of the Padova tracks.
+- **Draine & Li (2007).** The page of the emission says that the spectra "are
+  available here as text files" and how to download the directory; nothing of
+  terms.
+- **Mullaney et al. (2011).** Table 3 is in the paper; the arXiv record
+  (`arXiv:1102.1425`) carries arXiv's non-exclusive licence to distribute, and
+  no other.
+- **The torus of Siebenmorgen et al.** The paper kept with the models says
+  the grid "is made available" at the page; nothing of terms.
+- **The starburst of HFLS-3.** No public statement found.
+
+## 10. The third-party data
 
 The recipes find all of this by themselves in one directory, the
-*third-party data*, in a fixed layout (the table in the user guide, section
-10; RADEX in `radex/`): `data/third_party/` of a checkout -- none of it in
-the repository --, else `~/.michi2/third_party`, or what
-`$MICHI2_THIRD_PARTY` names.
+*third-party data*, in a fixed layout (the table in `data/third_party/README.md`,
+the one file of it that is in the repository; RADEX in `radex/`):
+`data/third_party/` of a checkout -- none else of it in the repository --,
+else `~/.michi2/third_party`, or what `$MICHI2_THIRD_PARTY` names.
 
-    michi2 makelib setup                  # from make.libs, the directory in which the libraries of v05 were made
-    michi2 makelib setup --download URL   # the archive of the data
+    michi2 makelib setup                      # from make.libs, the directory in which the libraries of v05 were made
+    michi2 makelib setup --download URL       # the archive of the data
+    michi2 makelib setup --pack FILE.tar.gz   # the data that are there, into the archive others download
 
-The archive is to go on GitHub Releases or Zenodo. Its link is not public:
-before it is, whether each item may be passed on is to be settled -- BC03
-and its models, the models of Siebenmorgen et al. and the table of Mullaney
-et al. above all --, and the table of where each comes from and under what
-terms is to be agreed.
+`--pack` writes an archive that `--download` unpacks: what is whole under
+the directory, with its README, which says of each item whose it is and what
+to cite. The same data give the same archive, so the SHA-256 that `--pack`
+prints is published with the link and given to `--download` as
+`--sha256 HEX`. The archive made on 2026-12-13 -- 13,954 files, 770 MB
+unpacked and 220 MB packed -- hashes to
+`c90f484d4abfd6ef08188a855d612348b277f3f54371caa82eacae8621c608c1`; its link
+is to be put here once it is published.
+
+The libraries the presets make are given the same way, for those who have
+no RADEX, FSPS or BC03 at hand: `michi2 makelib all --out DIR` makes every
+preset whole into `DIR/<kind>/<preset>/`, in FITS, and writes
+`DIR/index.tsv`. The archive of them made on 2026-12-13 -- the 39 libraries
+of the 36 presets, 291 MB unpacked and 105 MB packed -- hashes to
+`cc2a8895e69fadc11f314cd5657d5cd4d675d36eb299049c4aa7dc40bcd25074`; its
+link is to be put here once it is published.
+
+## 11. What was not ported of the old scripts
+
+Every script of `make.libs` that makes a library is in `michi2 makelib` now
+but these:
+
+- The LVG macros obsolete since 2019-01-28
+  (`make_lib_LVG/02_Make_Lib_LVG/obsolete_since_20190128/`, about 25): a
+  ladder of one molecule or of a few at one redshift, with the gradient of
+  the velocity and the line width fixed -- with `_Faster`, `_Cold` and
+  `_Warm` variants --, and libraries of a fixed shape ("flower") at the
+  redshifts of three sources. Any of them is `co_ci`, or a recipe of one's
+  own, with `--set redshift=... --set model.dvddr=... --set
+  model.line_width=...`.
+- Two libraries of BC03 called "from_plang": they read two IDL save files
+  that are not in `make.libs`.
+- The FSPS library `tau_age_grid`: its input directory,
+  `fsps_csp/tau_age_grid/`, is not in `make.libs`.

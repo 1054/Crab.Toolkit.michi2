@@ -6,7 +6,9 @@ printed, the files of Draine & Li (2007), table 3 of Mullaney et al. (2011),
 the spectra of the torus models of Siebenmorgen et al., and the starburst
 template of HFLS-3. Each has its own terms, so none of it is in the
 repository -- this page is the only file that is -- and none is in the wheel.
-The package gives the way to get it:
+The licence of michi2 does not cover any of it; where each item comes from
+and what to cite is in the table at the end. The package gives the way to
+get it:
 
 ```bash
 michi2 makelib setup                    # from make.libs, where it is on this machine
@@ -14,10 +16,19 @@ michi2 makelib setup --from DIR         # make.libs is elsewhere: only what the 
 michi2 makelib setup --download URL     # the archive of the data, by its link (docs/models.md)
 michi2 makelib setup --only radex,dl07  # some of it
 michi2 makelib setup --with-programs    # also BC03 and FSPS themselves, to run them again
+michi2 makelib setup --pack FILE.tar.gz # the data that are there, into one archive to give to others
 ```
 
 Run again, `setup` says what is there and what is not, and copies nothing of
 what is there (`--force` writes over it).
+
+`--pack` writes an archive that `--download` unpacks: the whole of every
+group of the data that is there, with this page; nothing hidden goes in. The
+same data give the same archive, so the SHA-256 that `--pack` prints can be
+published with it, and given to `--download` as `--sha256 HEX`. To have the
+data elsewhere, then: `michi2 makelib setup --download URL --sha256 HEX`.
+When the data are unpacked into a checkout, its own copy of this page is
+left as it is.
 
 What is there follows one layout, by which every recipe of the package finds
 its files without anything being said:
@@ -34,8 +45,35 @@ its files without anything being said:
 | `hfls3/` | `sed_z101_U101_radio.Riechers.txt` | the starburst of HFLS-3 |
 | `bc03/program/`, `fsps/program/` | the codes that made the models, with `--with-programs` only | nothing: to run them again |
 
+The executables of RADEX are for the three machines named, and each needs
+the Fortran runtime of the machine it was built on: that of Homebrew's gcc
+on macOS on arm64 (`brew install gcc`), `libgfortran5` on Linux, and for
+the two of macOS on x86_64 the library where Homebrew or MacPorts had it
+then. Where that is not at hand, RADEX is built from `src/` by its
+Makefile, with gfortran; on a machine that has no RADEX of the uniform
+sphere, `setup` builds it from its source (docs/models.md).
+
 Another directory is named with `$MICHI2_THIRD_PARTY`; the data go elsewhere
 with `--into DIR`. The directory is found as `data/third_party/` of a
 checkout, or `~/.michi2/third_party` when the package is installed. What a
 single recipe reads from elsewhere is said with `--radex`, `--data-dir` and
 `--models` (user guide, sections 9 and 10).
+
+## Where each item comes from, and what to cite
+
+The addresses were visited on 2026-12-13; what the pages say of the use of
+each item is quoted in docs/models.md.
+
+| directory | whose it is, and where from | to cite |
+|---|---|---|
+| `radex/` | RADEX, the public version of 30 November 2011, of Floris van der Tak and his co-authors: the author's page, `sronpersonalpages.nl/~vdtak/radex/` (linked from LAMDA's page for RADEX) | van der Tak, Black, Schöier, Jansen & van Dishoeck 2007, A&A 468, 627 |
+| `radex/data/` | the files of molecular data of LAMDA, the Leiden Atomic and Molecular Database: `home.strw.leidenuniv.nl/~moldata/` | Schöier, van der Tak, van Dishoeck & Black 2005, A&A 432, 369; and, for the data of a molecule, the papers its file names |
+| `bc03/` | what a run of BC03 printed, with the models of 2003: the site of Gustavo Bruzual, `www.bruzual.org/bc03/` | Bruzual & Charlot 2003, MNRAS 344, 1000 |
+| `fsps/` | what runs of FSPS printed: the code of Charlie Conroy and contributors, `github.com/cconroy20/fsps`, under the MIT licence | Conroy, Gunn & White 2009, ApJ 699, 486; Conroy & Gunn 2010, ApJ 712, 833 |
+| `dl07/` | the emission of dust of Bruce Draine and Aigen Li, as first published: `www.astro.princeton.edu/~draine/dust/irem.html` | Draine & Li 2007, ApJ 657, 810; Li & Draine 2001, ApJ 554, 778 |
+| `dl14/` | the same files as updated in 2014, as the CIGALE team has them | Draine & Li 2007, ApJ 657, 810 |
+| `mullaney/` | table 3 of the paper | Mullaney, Alexander, Goulding & Hickox 2011, MNRAS 414, 1082 |
+| `siebenmorgen/` | the models of the dusty torus of Ralf Siebenmorgen and Andreas Efstathiou, which his page at ESO offered (`eso.org/~rsiebenm/agn_models/`, not answered today) | Siebenmorgen & Efstathiou, SED models of AGN, arXiv astro-ph/0412023 |
+| `hfls3/` | the starburst spectrum of HFLS-3, a file of Dominik Riechers | Riechers et al. 2013, Nature 496, 329 |
+| `bc03/program/` | BC03 itself: the site of G. Bruzual | Bruzual & Charlot 2003, MNRAS 344, 1000 |
+| `fsps/program/` | FSPS itself, under the MIT licence | Conroy, Gunn & White 2009; Conroy & Gunn 2010 |

@@ -503,6 +503,7 @@ michi2 makelib bc03                          # the default preset
 michi2 makelib bc03 --preset age200myr
 michi2 makelib bc03 --set ebv=0,2,0.1 --set ages=0.1,0.5 --name my.lib --out DIR --formats ascii,fits
 michi2 makelib lvg --radex /path/to/radex --processes 8
+michi2 makelib all --out DIR                  # every preset, made whole: the libraries ready-made
 michi2 makelib bc03 --recipe mine.yaml       # a preset changed by hand, or what the wizard saves
 michi2 makelib                               # the wizard
 ```
@@ -547,6 +548,87 @@ under what name, in what formats. It ends with the command line that makes
 the same library, offers to save what was answered as a recipe (`--recipe
 FILE` takes it), and asks whether to make it then.
 
+The kinds, their presets and their parameters are above; the third-party
+data they read are next, then the line ladders at large, then how to add a
+kind. The libraries of SED templates are in section 10, the command line in
+section 11.
+
+### The third-party data
+
+**The models do not come with michi2.** They are what their authors
+distributed -- RADEX and the files of molecular data of LAMDA; BC03 (Bruzual
+& Charlot 2003; Charlot & Bruzual 2016) and FSPS (Conroy, Gunn & White 2009;
+Conroy & Gunn 2010), which have to be run once and their output kept; the
+files of Draine & Li (2007), table 3 of Mullaney et al. (2011), the models of
+Siebenmorgen et al. and the template of HFLS-3, which are downloaded --, and
+they are in the *third-party data*: one directory in a fixed layout, by
+which the recipes find their files by themselves. `michi2 makelib setup`
+fills it:
+
+```bash
+michi2 makelib setup                    # from make.libs, where it is on the machine
+michi2 makelib setup --from DIR         # make.libs is elsewhere
+michi2 makelib setup --download URL     # the archive of the data, by its link (models.md)
+michi2 makelib setup --pack FILE.tar.gz # the data that are there, into the archive --download unpacks
+```
+
+The directory is `data/third_party/` of a checkout -- not in the repository,
+not in the wheel --, else `~/.michi2/third_party`, or what
+`$MICHI2_THIRD_PARTY` names. Of make.libs, `setup` copies what the libraries
+read and nothing of what the runs left, and does not change make.libs; it
+prints a table of what is there. Run again, it copies nothing of what is
+there (`--force` writes over it); `--only radex,dl07` takes some of the data;
+`--with-programs` adds BC03 and FSPS themselves, to run them again.
+
+`--pack` writes the archive that `--download` unpacks: every group that is
+all there, with the `README.md` of the data, which says of each item whose
+it is and what to cite. The same data give the same archive, so the
+SHA-256 that `--pack` prints is published with the link and given to
+`--download` as `--sha256 HEX`. The executables of RADEX are for macOS on
+arm64 and on x86_64 and for Linux on x86_64, and each needs the Fortran
+runtime of the machine it was built on (that of Homebrew's gcc on arm64;
+`libgfortran5` on Linux); where that is not at hand, RADEX is built from
+`src/` by its Makefile, with gfortran. On a machine that has no RADEX of
+the uniform sphere, `setup` builds it from its source.
+
+| in the third-party data | what is in it | in `make.libs` it is |
+|---|---|---|
+| `radex/` | RADEX for macOS on arm64 (`bin/radex`), for macOS on x86_64 (`bin_mac/`) and for Linux on x86_64 (`bin_linux/`); its source; the source of the RADEX of the uniform sphere; `data/`, the files of molecular data of LAMDA | `01_RadiativeTransferCode/RADEX/` |
+| `bc03/` | a spectrum of constant star formation at each age (`out_constant_SFH_wave_flux_at_*.txt`) and the table of the ages and masses | `BC03_output_files.zip` in `02_Make_Lib_SED/BC03_Constant_SFH_at_multiple_ages/` |
+| `fsps/csp/` | the runs of FSPS with composite populations, a directory a run, with `CSP*.out.spec` in it | `01_SED_Models/FSPS/fsps_csp/` |
+| `fsps/ssp/` | the runs with simple stellar populations (`SSP_*.out.spec`) | `SSP_Padova_BaSeL_Chabrier_allZ.tar.gz` in `01_SED_Models/FSPS/fsps_ssp/` |
+| `dl14/` | the files of Draine & Li updated in 2014: `U0.100_0.100_MW3.1_000/spec_1.0.dat`, … | `01_SED_Models/DL07_2014_updates/dl2014/` |
+| `dl07/` | their original files: `U0.10/U0.10_0.10_MW3.1_00.txt`, … | `DL07spec.tgz` in `01_SED_Models/DL07/` |
+| `mullaney/` | `Mullaney_AGN_table3.txt` | `01_SED_Models/MullaneyAGNspec/` |
+| `hfls3/` | the starburst template of HFLS-3: `sed_z101_U101_radio.Riechers.txt` | `02_Make_Lib_SED/HFLS-3_SB_Template/` |
+| `siebenmorgen/` | the 3600 models of Siebenmorgen et al.: `R0300_Vc015_Ac0000_Ad0000.th1`, … | `agnsed.zip` in `01_SED_Models/AGN_Siebenmorgen/` |
+
+What the directory holds altogether is in its `README.md`, with where each
+item comes from and what to cite; RADEX is in the next subsection.
+
+**The libraries, ready-made.** `michi2 makelib all` makes every preset of
+the package whole -- the third-party data are needed, and the line ladders
+take minutes of RADEX -- into `<out>/<kind>/<preset>/`, in FITS unless
+`--formats` says else, and writes `index.tsv` under `--out`: a library a
+row, with what it has, its SHA-256 and the command that makes it. Those
+who have no RADEX, FSPS or BC03 at hand can take libraries so made
+instead of making them: an archive of them is to be published with the
+archive of the data ([models.md](models.md)), and a library is given to a
+fit by its file. The line ladders in it are those of one build of RADEX:
+their weakest lines differ in the last digits from those of another build.
+
+The models can be elsewhere too: the directory is then `--models DIR`, or
+`$MICHI2_SED_MODELS`, or `models:` in the recipe, in the layout above or in
+one of one's own when the recipe is; a relative one is relative to where it
+is given (the recipe, or the command line), and a file named in a recipe is
+relative to it. The radio power laws, the modified blackbodies and the dust
+grey and thick need nothing, nor the lines of the radio, the millimetre and
+the far-infrared, which CrabPdBI -- in the package -- calibrates; the HFLS-3
+template reads `hfls3/`, a table of 1985 wavelengths and fluxes, and the
+models of Siebenmorgen et al. `siebenmorgen/`. Where each model
+comes from, how it is built and what was run for the libraries of v05 is in
+[models.md](models.md).
+
 ### Line ladders
 
 A library of line ladders is RADEX (van der Tak et al. 2007) run on every
@@ -565,7 +647,7 @@ columns of the library. The presets of `lvg` are the SuperMongo recipes of
 | `subbeam`, `subbeam_uniform_sphere` | the model of `one_zone_577` on a grid wide in the density and short in the temperature; the second for a uniform sphere |
 
 ```bash
-michi2 makelib lvg                                   # RADEX of the third-party data (section 10: `michi2 makelib setup`)
+michi2 makelib lvg                                   # RADEX of the third-party data (above: `michi2 makelib setup`)
 michi2 makelib lvg --preset co_ci --radex /path/to/radex --data-dir /path/to/data
 michi2 makelib lvg --recipe my_recipe.yaml --out DIR --processes 8 --set redshift=0.05 --formats ascii,fits
 michi2 makelib lvg --set grid.X_CICO=0.05,2,0.5 --set model.dvddr=8.0 --set grid.log_T_kin=log10(5),log10(200),0.1
@@ -607,7 +689,7 @@ machine has none). The files of molecular data are
 those of LAMDA (https://home.strw.leidenuniv.nl/~moldata/). Where RADEX and
 its data come from and how it is built is in [models.md](models.md).
 
-`michi2 makelib setup` (section 10) puts both in the third-party data of
+`michi2 makelib setup` (the third-party data, above) puts both in the third-party data of
 the checkout, in `radex/`, and a recipe finds them there by itself. Said
 otherwise, `--radex` is the executable, or `$MICHI2_RADEX`; `--data-dir` the
 directory of the files of molecular data, or `$MICHI2_RADEX_DATA`, else
@@ -737,6 +819,61 @@ model.width_raw=...` gives it back), and four of those for a uniform sphere,
 made before 2019-10-05, have their fluxes and their masses of H2 a million
 times too large.
 
+### Adding a kind
+
+A kind is one file, `src/michi2/makelib/_kinds/<kind>.py`, with three things
+in it, and is known to the command line by being registered once. A new
+library of line ladders is not a new kind: it is a new preset of `lvg`, a
+recipe like the one above.
+
+1. **The builder**: the class that reads a recipe of the kind and makes the
+   library. For a library of SED templates it is a subclass of
+   `_assemble.Recipe` with `kind` (the name of the kind), `KEYS` (the keys a
+   recipe of the kind takes: `COMMON` and its own), `__init__`, which reads
+   the recipe and refuses what is wrong with it by a `RecipeError` that says
+   what and why, and `build()`, which reads its models and returns what
+   `self.one(...)` gives: one library, of an array of wavelengths, an array of
+   fluxes (a template a row) and the parameters -- each a `Parameter`, with
+   its text in the header, its unit, its note and the printf `format` of its
+   column, and an array of values, one a template. A file of the models is
+   had with `self.file(name, what)`: it is looked for where the models are
+   (`--models`, `$MICHI2_SED_MODELS`, or the third-party data) and remembered
+   for the record of the library. `hfls3_sb.py` is the smallest example.
+2. **The declaration**: `KIND = Kind(name, text, builder, groups, settings,
+   default=..., count=...)`. `text` says in a line what the library is (the
+   wizard and `list` print it). `groups` names the groups of the third-party
+   data it reads (`_third_party.GROUPS`; none for a kind that computes its
+   templates or reads nothing). `settings` are its parameters, a `Setting`
+   each: the `name` as `--set` names it (a key of the recipe), what it is and
+   in what `unit`, the `form` (`range`: first, last, step; `list`: the values
+   one by one; `one`; `flag`), `among` when there are but some values (the
+   others are refused with the list of them), and `default`, what a recipe
+   has that does not say it. `default` names the preset made when none is;
+   `count` says of a recipe, in a line, how many templates its library has.
+3. **The presets**: YAML files in `src/michi2/makelib/presets/<kind>/`, a
+   recipe each; the first by name is the one made when none is named, unless
+   `default` says.
+
+To register it, `_kinds/__init__.py` gains its import, its `KIND` in
+`KINDS` (the order there is that of the command line) and, for a library
+of SED templates, its builder in `BUILDERS`, under the `kind:` its recipes
+say (`sed.<kind>`).
+
+What else a kind brings with it:
+
+- a group in `_third_party.GROUPS` when it reads data no kind reads yet --
+  where make.libs has it, the files that are there when it is all there, and
+  its directory under the root --, with a row in `data/third_party/README.md`
+  and in the table above, and a section in [models.md](models.md);
+- its presets in the baseline of the digests (`python
+  tests/baseline/make_makelib_digests.py`; a grid that is minutes long is
+  digested on a slice of it, `SLICES` in the script);
+- tests: the kind on inputs made for the test, by formulas written out, in a
+  file of its own; and the lists in `tests/test_makelib_kinds.py` (the kinds,
+  their parameters, what is refused), `tests/test_makelib_sed.py` (the
+  presets of every kind) and `tests/test_makelib.py`;
+- a row in the table of this section and in `README.md`.
+
 ## 10. Making a library of SED templates
 
 A library of SED templates is what the models printed, read as a *recipe*
@@ -787,54 +924,6 @@ michi2 makelib dl14_dust --models /path/to/the/models
 michi2 makelib bc03 --set ebv=0,2,0.5 --set ages=0.1,0.5 --name mine --out DIR --formats ascii,fits,hdf5
 michi2 makelib fsps --set tau=0.5,1.0,1.5
 ```
-
-**The models do not come with michi2.** They are what their authors
-distributed -- BC03 (Bruzual & Charlot 2003; Charlot & Bruzual 2016) and FSPS
-(Conroy, Gunn & White 2009; Conroy & Gunn 2010) have to be run once and their
-output kept, the files of Draine & Li (2007) and table 3 of Mullaney et al.
-(2011) are downloaded --, and they are in the *third-party data*: one
-directory in a fixed layout, by which the recipes find their files by
-themselves. `michi2 makelib setup` fills it:
-
-```bash
-michi2 makelib setup                    # from make.libs, where it is on the machine
-michi2 makelib setup --from DIR         # make.libs is elsewhere
-michi2 makelib setup --download URL     # the archive of the data, by its link (models.md)
-```
-
-The directory is `data/third_party/` of a checkout -- not in the repository,
-not in the wheel --, else `~/.michi2/third_party`, or what
-`$MICHI2_THIRD_PARTY` names. Of make.libs, `setup` copies what the libraries
-read and nothing of what the runs left, and does not change make.libs; it
-prints a table of what is there. Run again, it copies nothing of what is
-there (`--force` writes over it); `--only radex,dl07` takes some of the data;
-`--with-programs` adds BC03 and FSPS themselves, to run them again.
-
-| in the third-party data | what is in it | in `make.libs` it is |
-|---|---|---|
-| `bc03/` | a spectrum of constant star formation at each age (`out_constant_SFH_wave_flux_at_*.txt`) and the table of the ages and masses | `BC03_output_files.zip` in `02_Make_Lib_SED/BC03_Constant_SFH_at_multiple_ages/` |
-| `fsps/csp/` | the runs of FSPS with composite populations, a directory a run, with `CSP*.out.spec` in it | `01_SED_Models/FSPS/fsps_csp/` |
-| `fsps/ssp/` | the runs with simple stellar populations (`SSP_*.out.spec`) | `SSP_Padova_BaSeL_Chabrier_allZ.tar.gz` in `01_SED_Models/FSPS/fsps_ssp/` |
-| `dl14/` | the files of Draine & Li updated in 2014: `U0.100_0.100_MW3.1_000/spec_1.0.dat`, … | `01_SED_Models/DL07_2014_updates/dl2014/` |
-| `dl07/` | their original files: `U0.10/U0.10_0.10_MW3.1_00.txt`, … | `DL07spec.tgz` in `01_SED_Models/DL07/` |
-| `mullaney/` | `Mullaney_AGN_table3.txt` | `01_SED_Models/MullaneyAGNspec/` |
-| `hfls3/` | the starburst template of HFLS-3: `sed_z101_U101_radio.Riechers.txt` | `02_Make_Lib_SED/HFLS-3_SB_Template/` |
-| `siebenmorgen/` | the 3600 models of Siebenmorgen et al.: `R0300_Vc015_Ac0000_Ad0000.th1`, … | `agnsed.zip` in `01_SED_Models/AGN_Siebenmorgen/` |
-
-`radex/`, for the line ladders, is in section 9; what the directory holds
-altogether is in its `README.md`.
-
-The models can be elsewhere too: the directory is then `--models DIR`, or
-`$MICHI2_SED_MODELS`, or `models:` in the recipe, in the layout above or in
-one of one's own when the recipe is; a relative one is relative to where it
-is given (the recipe, or the command line), and a file named in a recipe is
-relative to it. The radio power laws, the modified blackbodies and the dust
-grey and thick need nothing, nor the lines of the radio, the millimetre and
-the far-infrared, which CrabPdBI -- in the package -- calibrates; the HFLS-3
-template reads `hfls3/`, a table of 1985 wavelengths and fluxes, and the
-models of Siebenmorgen et al. `siebenmorgen/`. Where each model
-comes from, how it is built and what was run for the libraries of v05 is in
-[models.md](models.md).
 
 What is written, into `--out` (`makelib_output` unless said): `<name>.SED`,
 `<name>.fits`, `<name>.fits.gz` or `<name>.h5`, by `formats` of the recipe
@@ -1076,8 +1165,9 @@ michi2 batch CONFIG [options]                       many pixels: parameter maps
 michi2 lib deploy|info|check|convert ...            the libraries
 michi2 makelib                                    the wizard: a kind of library, its parameters, where it goes
 michi2 makelib list [KIND]                        the kinds of library, their presets and their parameters
-michi2 makelib setup [--from DIR | --download URL]  the third-party data, put where the recipes read it
+michi2 makelib setup [--from DIR | --download URL | --pack FILE]  the third-party data, put where the recipes read it, or into an archive
 michi2 makelib KIND [options]                     a library of that kind: its default preset, changed with --set
+michi2 makelib all [options]                      every preset, made whole: the libraries ready-made
 michi2 core ARGS ...                                the core itself (its usage: michi2 core help)
 ```
 
@@ -1090,8 +1180,11 @@ michi2 core ARGS ...                                the core itself (its usage: 
 `--processes N`, `--set`. Of `makelib KIND`: `--preset NAME`, `--recipe
 FILE`, `--set NAME=VALUES`, `--name NAME`, `--out DIR`, `--formats LIST`; of
 `lvg` also `--processes N`, `--radex PATH`, `--data-dir PATH`, `--keep`, of
-the others `--models PATH` (section 9). Of `makelib setup`: `--from DIR`, `--download URL`,
-`--sha256 HEX`, `--only LIST`, `--with-programs`, `--fsps DIR`, `--into DIR`,
-`--force` (section 10). Of `michi2` itself: `--core PATH`, `--quiet`.
+the others `--models PATH`. Of `makelib setup`: `--from DIR`, `--download URL`,
+`--pack FILE`, `--sha256 HEX`, `--only LIST`, `--with-programs`, `--fsps DIR`,
+`--into DIR`, `--pack FILE`, `--force` (section 9). Of `makelib all`:
+`--out DIR`, `--formats LIST`, and for the line ladders `--processes N`,
+`--radex PATH`, `--data-dir PATH`, for the others `--models PATH`. Of
+`michi2` itself: `--core PATH`, `--quiet`.
 What is wrong with what was given is told in one line and the exit code is 1;
 `--debug` shows the traceback instead.

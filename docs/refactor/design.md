@@ -446,6 +446,8 @@ src/michi2/
 
 照宏原样、没有动、报告给用户的：四分子宏里丰度连乘（预设按名字写成各自相对 CO）；e/f/g 把线宽当高斯的 σ 乘 √(2π)，而 RADEX 拿到的仍是它当 FWHM；f/g 的线宽式宏里自己标了 BUGGY；默认红移照宏里留着的值（577 是 6.0，e/f/g 是 0.0，subbeam 是 4.0）。
 
+**第 7 步做成的（2026-12-13）。** ① `_third_party.pack(archive, root, only, programs)` 和 `michi2 makelib setup --pack FILE`：包是 `download` 的逆——每个整组的数据（`Group.present`）加根目录的 `README.md`，按组的次序、组内按名字排序；隐藏文件（`.DS_Store`）、`*.setup-partial`、`__pycache__` 不进；tar 用 Python 的 `tarfile`（GNU 格式，长文件名不出额外的成员）套 `gzip.GzipFile(mtime=0)`，成员的 uid/gid 清零、不改 mtime；zip 用固定的时间戳和按权限定的高位——所以同一份数据每次打出来字节相同，SHA-256 可以公布。先写成 `<名字>.setup-partial` 再改名，半路失败不留半个包、也不动原有的包。`download` 解包时根目录已有 `README.md` 就不写（检出里那是仓库的文件，否则会把仓库里的那一页换成旧的）。`RUNNABLE` 四个可执行文件（arm64 Mac、x86_64 Mac 两个、Linux）在拷贝之后、解包之后和包里一律带执行位——**make.libs 里 Linux 的 `radex_LVG` 没有执行位**（2024-05-31 的文件），`radex_executable` 靠 `X_OK` 认它，所以 Linux 上一本会"没有 RADEX 可跑"；打第一个包之后拿 `--download` 解开逐个核对才发现的。每个可执行文件都依赖编译那台机器上的 Fortran 运行库（arm64 Mac：Homebrew 的 gcc；Linux：`libgfortran5`），三处文档都写明了。② `makelib.every()` 和 `michi2 makelib all`：把每个预设整个做出来（默认只有 FITS，`said()` 逐个报告），写 `index.tsv`；一个做不了就停，跟单独做它一样。③ 文档：`data/third_party/README.md` 加 `--pack` 和"每项是谁的、从哪来、引用什么"的表；`docs/models.md` 重写成 11 节（每个种类的模型、作者页面上关于使用的原话、数据包、没有移植的旧脚本）；用户指南的第三方数据一节挪进第 9 节（所有种类共用），加"库已经做好"一段和"怎么加一个种类"一节；命令行认得 `--pack` 和 `all`。④ 测试：`tests/test_makelib_setup.py` 加 `--pack`/`--download` 互逆的一个（两种格式、字节相同、README 不覆盖、缺一组的留下并说明、半路失败不留东西、命令行的冲突），`tests/test_makelib_kinds.py` 加 `all` 的一个。许可与附加数据包是你在 2026-12-13 定的（需求第 12.15 节，有每一项的出处与条款的表）。
+
 ## 5. Web 前端（设计 6）
 
 **【决定】用 Streamlit，v1.0 只做本机单用户。** 你这台机器的环境里已经装着 Streamlit 1.59。

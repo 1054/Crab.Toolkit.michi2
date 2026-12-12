@@ -23,6 +23,7 @@ unpacks an archive given by its link, which is the same layout (docs/models.md).
 """
 
 import fnmatch
+import gzip
 import os
 import platform
 import shutil
@@ -34,7 +35,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 __all__ = ['DataError', 'DEFAULT_SOURCE', 'DEFAULT_FSPS', 'GROUPS', 'PROGRAMS', 'NAMES', 'third_party_root', 'root_to_fill',
-           'radex_executable', 'radex_data', 'build_uniform_sphere', 'status', 'copy_from', 'download', 'size_text']
+           'radex_executable', 'radex_data', 'build_uniform_sphere', 'status', 'copy_from', 'download', 'pack', 'size_text']
 
 RADEX = 'make_lib_LVG/01_RadiativeTransferCode'
 SED = 'make_lib_SED/01_SED_Models'
@@ -47,6 +48,7 @@ UNIFORM_SOURCE = 'radex/src_uniform_sphere'  # the source of RADEX with a radex.
 UNIFORM_NAME = 'radex_uniform_sphere'  # what the RADEX of the uniform sphere is called where the others are
 UNIFORM_INCLUDE = 'radex(copy-uniform-sphere).inc'  # the radex.inc of that source, as make.libs names it
 SOURCES = ('main', 'io', 'readdata', 'matrix', 'background', 'slatec')  # the files of RADEX, in the order of its Makefile
+RUNNABLE = ('radex/bin/radex', 'radex/bin_mac/radex_LVG', 'radex/bin_mac/radex_uniform_sphere', 'radex/bin_linux/radex_LVG')  # what is to be run under the root
 
 
 class DataError(ValueError):
@@ -338,6 +340,15 @@ def build_uniform_sphere(root=None, log=lambda text: None):
     return None
 
 
+def _runnable(root):
+    """What is to be run under the root is made executable, whatever it came with: the bit is lost on the way (in make.libs the
+    RADEX of Linux has it not), and without it `radex_executable` passes the file by."""
+    for name in RUNNABLE:
+        path = Path(root) / name
+        if path.is_file():
+            path.chmod(path.stat().st_mode | 0o111)
+
+
 def _uniform_sphere_from(source, root, log):
     """Of `setup --from`: the source of the RADEX of the uniform sphere put under the root when it is not there -- the group
     was there before the source was taken along --, and the RADEX built (`build_uniform_sphere`)."""
@@ -403,12 +414,13 @@ def copy_from(source, root=None, only=None, force=False, programs=False, fsps=No
             log('%s: there is no %s in %s' % (group.name, ', '.join(missing), where))
     if any(group.name == 'radex' for group in wanted):
         _uniform_sphere_from(source, root, log)
+    _runnable(root)
 
 
 def download(url, root=None, sha256_of=None, log=lambda text: None):
-    """Unpack under the root the archive at `url` -- the layout of the data, as `setup --from` makes it --, after
-    checking that it hashes to `sha256_of` when that is said. Returns the number of files. A file:// address is as
-    good as an http:// one."""
+    """Unpack under the root the archive at `url` -- the layout of the data, as `setup --from` makes it and `pack` writes
+    it --, after checking that it hashes to `sha256_of` when that is said. Returns the number of files. A file:// address is
+    as good as an http:// one. The README.md of the archive is written unless the root has one, which is the repository's."""
     root = root_to_fill(root)
     from ._radex import sha256
     log('Downloading %s' % url)
@@ -423,8 +435,76 @@ def download(url, root=None, sha256_of=None, log=lambda text: None):
         outside = sorted({name.split('/')[0] for _, name, _ in members} - set(LAYOUT) - {'README.md'})
         if outside:
             raise DataError('%s is not an archive of the data: it has %s in it, which is not one of %s' % (url, ', '.join(outside), ', '.join(LAYOUT)))
+        kept = [(member, name, mode) for member, name, mode in members if name != 'README.md' or not (root / 'README.md').is_file()]
         log('%s: %d files, %s' % (url, len(members), digest))
-        return _Unpacked(archive, members).put(root)
+        written = _Unpacked(archive, kept).put(root)
+        _runnable(root)
+        return written
+
+
+def _files_under(where):
+    """The files under a directory of the data, by their names from the root, sorted: not the hidden ones (a .DS_Store),
+    nor what a run cut short."""
+    found = []
+    for directory, names, files in os.walk(where):
+        names[:] = sorted(name for name in names if not name.startswith('.') and name != '__pycache__')
+        for name in sorted(files):
+            if not name.startswith('.') and not name.endswith(PARTIAL):
+                found.append(Path(directory) / name)
+    return found
+
+
+def pack(archive, root=None, only=None, programs=False, log=lambda text: None):
+    """Write the third-party data under the root into `archive` -- a .tar.gz or a .zip by its name --, as `download`
+    unpacks it: the groups named in `only` (all by default), the programs when `programs` says so, and the README.md
+    of the root when it has it. Only what is whole goes in: a group that is not all under the root is left out and said
+    in `log`; no hidden file goes in. The same data give the same bytes, so the SHA-256 that is returned is one to
+    publish. Returns (the SHA-256 of the archive, whether every group asked for went in)."""
+    root = third_party_root() if root is None else root
+    if root is None:
+        raise DataError('there are no third-party data to pack: say where they are with $MICHI2_THIRD_PARTY, or fill them first (`michi2 makelib setup`)')
+    archive = Path(archive)
+    zipped, tarred = archive.name.endswith('.zip'), archive.name.endswith('.tar.gz')
+    if not zipped and not tarred:
+        raise DataError('%s: an archive of the data is a .tar.gz or a .zip, by its name' % archive)
+    wanted, files, whole = _groups(only, programs), [], True
+    for group in wanted:
+        if not group.present(root):
+            log('%s is not all under %s: not packed' % (group.name, root))
+            whole = False
+            continue
+        files += [(path, path.relative_to(root).as_posix()) for path in _files_under(Path(root) / group.directory)]
+    if (Path(root) / 'README.md').is_file():
+        files.append((Path(root) / 'README.md', 'README.md'))
+    if not files:
+        raise DataError('there is nothing to pack under %s: none of the data asked for is all there' % root)
+    partial = archive.with_name(archive.name + PARTIAL)  # what it is written as before it has its name
+    partial.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if zipped:
+            with zipfile.ZipFile(partial, 'w', zipfile.ZIP_DEFLATED) as zipped_archive:
+                for path, name in files:
+                    member = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))  # the same data, the same bytes
+                    member.external_attr = (0o100755 if name in RUNNABLE or path.stat().st_mode & 0o111 else 0o100644) << 16
+                    zipped_archive.writestr(member, path.read_bytes())
+        else:
+            with open(partial, 'wb') as out, gzip.GzipFile(filename='', mode='wb', fileobj=out, mtime=0) as squeezed, \
+                    tarfile.open(fileobj=squeezed, mode='w', format=tarfile.GNU_FORMAT) as tar:
+                for path, name in files:
+                    with open(path, 'rb') as stream:  # what a file holds, were it a link: a link is refused on the way in
+                        info = tar.gettarinfo(str(path), arcname=name)
+                        info.type, info.linkname, info.uid, info.gid, info.uname, info.gname = tarfile.REGTYPE, '', 0, 0, '', ''
+                        if name in RUNNABLE:
+                            info.mode = 0o755  # what is to be run is that in the archive, whatever the file came with
+                        tar.addfile(info, stream)
+        os.replace(partial, archive)
+    except BaseException:
+        if partial.is_file():
+            os.remove(partial)
+        raise
+    log('Packed %d files, %s, into %s' % (len(files), size_text(sum(path.stat().st_size for path, _ in files)), archive.resolve()))
+    from ._radex import sha256
+    return sha256(archive), whole
 
 
 def size_text(size):

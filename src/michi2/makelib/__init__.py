@@ -14,7 +14,7 @@ from pathlib import Path
 
 from ._expression import RecipeError
 
-__all__ = ['RecipeError', 'lumdist', 'load', 'make', 'kinds', 'kind', 'presets', 'prepare', 'read', 'of', 'data_there', 'data_text',
+__all__ = ['RecipeError', 'lumdist', 'load', 'make', 'every', 'kinds', 'kind', 'presets', 'prepare', 'read', 'of', 'data_there', 'data_text',
            'presets_text', 'rename', 'said']
 
 
@@ -114,6 +114,36 @@ def make(recipe, directory, log=lambda text: None, **given):
     if getattr(recipe, 'kind', 'lvg') == 'lvg':
         return make_ladders(recipe, directory, log=log, **given)
     return make_templates(recipe, directory, log=log, models=given.get('models'))
+
+
+def every(directory, log=lambda text: None, formats=('fits',), radex=None, data_dir=None, processes=None, models=None):
+    """Every preset of the package, made whole into `<directory>/<kind>/<preset>/`, in the `formats` -- FITS only by default,
+    the smallest --, with an index of the libraries in `<directory>/index.tsv`: a row a library, its file, what it has, its
+    SHA-256 and the command that makes it. The third-party data are needed, whole. Returns [(the kind, the preset, the name of
+    the library, the library, its file)]. What could not be made is not passed over: the first that fails stops, as it would
+    alone."""
+    import hashlib
+    directory = Path(directory)
+    found = []
+    for kind_name, preset, _, _ in presets():
+        recipe, _, _ = prepare(kind_name, preset)
+        recipe.formats = list(formats)
+        where = directory / kind_name / preset
+        made = (make(recipe, where, log=log, radex=radex, data_dir=data_dir, processes=processes) if getattr(recipe, 'kind', 'lvg') == 'lvg'
+                else make(recipe, where, log=log, models=models))
+        said(made, log)
+        made_files = [Path(file) for file in made['files']]
+        libraries = [(recipe.name, made['library'])] if 'library' in made else made['libraries']
+        found += [(kind_name, preset, name, library, next(file for file in made_files if file.name.startswith(name + '.')))
+                  for name, library in libraries]
+    with open(directory / 'index.tsv', 'w') as out:
+        out.write('kind\tpreset\tfile\ttemplates\tchannels\tparameters\tbytes\tsha256\tcommand\n')
+        for kind_name, preset, name, library, file in found:
+            out.write('%s\t%s\t%s\t%d\t%d\t%d\t%d\t%s\tmichi2 makelib %s --preset %s --formats %s\n' % (
+                kind_name, preset, file.relative_to(directory).as_posix(), library.ntpl, library.nchan, library.npar, file.stat().st_size,
+                hashlib.sha256(file.read_bytes()).hexdigest(), kind_name, preset, ','.join(formats)))
+    log('%d libraries in %d presets, under %s; index.tsv says of each.' % (len(found), len({(kind, preset) for kind, preset, *_ in found}), directory))
+    return found
 
 
 def data_there():
