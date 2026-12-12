@@ -1,0 +1,106 @@
+# CO, HCN, CS and HCO+ for a fit of line ladders (LVG): makeliblvg_z_with_CO_HCN_CS_HCOP.sm of make.libs in Python. No
+# library made with that macro is kept. It multiplies the abundances one by another -- [CS]/[H2] = [CO]/[H2] * [HCN]/[CO] *
+# [CS]/[CO] --, where it names its parameters as ratios to CO: here each ratio is to CO. The settings of the macro: d_V =
+# 50 km/s, dv/dr = 10 km/s/pc, [CO]/[H2] = 1e-4, z = 0, three ratios on each of the three axes, seven temperatures from 5
+# to 100 K and eighteen densities from 10^2.5 to 10^6.
+kind: lvg
+name: lib_z_0.000_with_CO_HCN_CS_HCOP
+
+radex: null        # the RADEX executable; null: $MICHI2_RADEX
+data_dir: null     # the files of molecular data (the LAMDA format); null: $MICHI2_RADEX_DATA, else ../data next to RADEX
+formats: [fits, ascii]
+
+redshift: 0.0      # the library is for this redshift
+distance_mpc: calc_lumdist   # 10 Mpc here: the table of calc_lumdist takes 10 Mpc at z <= 0.0025
+
+grid:              # the independent parameters of the library, the slowest first
+  X_HCOPCO: [0.001, 0.005, 0.01]               # [HCO+]/[CO]
+  X_CSCO: [0.001, 0.005, 0.01]                 # [CS]/[CO]
+  X_HCNCO: [0.001, 0.005, 0.01]                # [HCN]/[CO]
+  log_n_H2: {first: 2.5, last: 6.0, step: 0.2}                    # log10 of the density of H2 [cm-3]
+  log_T_kin: {first: log10(5.0), last: log10(100.0), step: 0.2}   # log10 of the kinetic temperature [K]
+
+model:             # of a point of the grid, in this order; every name is there for what comes below
+  T_kin: 10**log_T_kin                                   # K
+  n_H2: 10**log_n_H2                                     # cm-3
+  k_B: 1.380658e-16                                      # erg/K
+  c: 2.99792458e10                                       # cm/s
+  tkc: 2.0*k_B/c/c
+  G_N: 4.302e-3                                          # (pc/Msun) (km/s)^2
+  X_CO: 1e-4                                            # [CO]/[H2]
+  dvddr: 10.0                                            # km/s/pc: the gradient of the velocity
+  line_width: 50.0                                       # km/s: the width of a line (d_V)
+  T_background: 2.73*(1+z)                               # K
+  column_H2: sig(line_width/dvddr*n_H2*3.086e18, 10)     # cm-2; sig(..., 10): to ten significant digits, as the recipe of make.libs rounded it
+  emitting_area_kpc2: 1.0                                # the fluxes are for a source of this area
+
+partners:          # the collision partners RADEX is given, with their densities [cm-3]
+  - {name: o-H2, density: 0.75*n_H2}
+  - {name: p-H2, density: 0.25*n_H2}
+
+species:           # a run of RADEX on every point of the grid, for each
+  - name: CO
+    id: 101                         # a line is id*1e6 + J_upper*1e3 + J_low
+    data: co.dat
+    abundance: X_CO                  # [CO]/[H2]
+    column: sig(column_H2*abundance, 10)   # cm-2
+    frequency: [100, 700]           # GHz: CO J=1-0 to J=6-5
+  - name: HCN
+    id: 102
+    data: hcn.dat
+    abundance: sig(X_CO*X_HCNCO, 10)       # [HCN]/[H2]
+    column: sig(column_H2*abundance, 10)
+    frequency: [80, 400]            # GHz: HCN J=1-0 to J=4-3
+  - name: CS
+    id: 103
+    data: cs.dat
+    abundance: sig(X_CO*X_CSCO, 10)        # [CS]/[H2]
+    column: sig(column_H2*abundance, 10)
+    frequency: [48, 350]            # GHz: CS J=1-0 to J=7-6
+  - name: HCOP
+    id: 104
+    data: hco+.dat
+    abundance: sig(X_CO*X_HCOPCO, 10)      # [HCO+]/[H2]
+    column: sig(column_H2*abundance, 10)
+    frequency: [80, 400]            # GHz: HCO+ J=1-0 to J=4-3
+
+derived:           # of a line of a template
+  solid_angle: emitting_area_kpc2*1e3**2/(distance_mpc*1e6)**2                       # sr
+  S_species: T_RJ*tkc*(frequency*1e9)**2*1.0645*line_width*1e23*solid_angle*(1+z)    # Jy km/s as seen: the rest-frame value times 1+z
+  column_N_H_2: line_width/dvddr*n_H2*3.086e18                                       # cm-2
+  mass_H_2: column_N_H_2*solid_angle                                                  # for the source of emitting_area_kpc2; helium included
+  mass_dyn_cloud: (line_width/dvddr)*(line_width/2.35482)**2/G_N                     # a virialised cloud of the radius d_V/dvddr
+
+library:           # the columns of the ASCII library, as michi2 v05 reads them
+  channel:  {name: X_species, value: id*1e6 + J_upper*1e3 + J_low, format: '%-12.0f',
+             note: 'X_species = ID_species*1e6 + J_upper*1e3 + J_low'}
+  template: {name: S_species, value: S_species, format: '%15.6e',
+             text: 'S_species, assumed emitting source area 1.0 kpc^2, obs-frame flux density, in unit of Jy km/s.',
+             note: 'S_species = T_RJ * 2 k nu^2/c^2 * 1.0645 * line_width * solid_angle * (1+z), in unit of Jy km/s'}
+  parameters:       # a parameter on the grid says which (`grid:`), from the one that varies fastest to the slowest
+    - {name: T_Kin,          value: T_kin,          format: '%10g',    text: 'T_{kin}',      grid: log_T_kin}
+    - {name: n_H_2,          value: n_H2,           format: '%15.6e',  text: 'n_{H_2}',      grid: log_n_H2}
+    - {name: X_HCNCO,        value: X_HCNCO,        format: '%10.4f',  text: 'X_{HCNCO}',    grid: X_HCNCO, note: '[HCN]/[CO]'}
+    - {name: X_CSCO,         value: X_CSCO,         format: '%10.4f',  text: 'X_{CSCO}',     grid: X_CSCO, note: '[CS]/[CO]'}
+    - {name: X_HCOPCO,       value: X_HCOPCO,       format: '%10.4f',  text: 'X_{HCOPCO}',   grid: X_HCOPCO, note: '[HCO+]/[CO]'}
+    - {name: ID_species,     value: id,             format: '%12d',    text: 'ID_{species}', note: '101 for CO, 102 for HCN, 103 for CS, 104 for HCOP.'}
+    - {name: Name_species,   value: name,           format: '%15s',    text: 'Name_{species}', note: 'CO, HCN, CS, HCOP.'}
+    - {name: J_upper,        value: J_upper,        format: '%10g',    text: 'J_{upper}', note: 'upper energy level number'}
+    - {name: J_lower,        value: J_low,          format: '%10g',    text: 'J_{lower}', note: 'lower energy level number'}
+    - {name: tau,            value: tau,            format: '%12.3e',  text: 'tau', note: 'optical depth of this transition of J_{upper} -> J_{lower}'}
+    - {name: T_ex,           value: T_ex,           format: '%10g',    text: 'T_{ex}'}
+    - {name: T_RJ,           value: T_RJ,           format: '%10g',    text: 'T_{RJ}'}
+    - {name: Abundance,      value: abundance,      format: '%12.1e',  text: 'X_{species}'}
+    - {name: dvddr,          value: dvddr,          format: '%8g',     text: 'd{V}/d{r}'}
+    - {name: dv,             value: line_width,     format: '%8g',     text: 'd{V}'}
+    - {name: column_N_H_2,   value: column_N_H_2,   format: '%15.6e',  text: 'N_{H_2}'}
+    - {name: mass_H_2,       value: mass_H_2,       format: '%15.6e',  text: 'M_{H_2}', note: 'assuming emitting source area 1.0 kpc^2, including Helium.'}
+    - {name: mass_dyn_cloud, value: mass_dyn_cloud, format: '%15.6e',  text: 'M_{dyn}', note: 'for a single virialized cloud with radius d{r} = dv/dvddr [pc].'}
+
+run:               # how RADEX is run
+  processes: null      # at a time; null: as many as there are processors
+  attempts: 2          # a run that fails is run again, at most so many times in all
+  timeout_seconds: 600
+  on_failure: stop     # stop: no library is written when runs fail; nan: the library is written with NaN where they failed
+  on_nonconvergence: keep   # keep: the lines of a run that did not converge are in the library, as RADEX left them (said in the header); stop: no library
+  keep_work: false     # keep the directory RADEX ran in

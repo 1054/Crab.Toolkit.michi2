@@ -434,6 +434,18 @@ src/michi2/
 
 **射电谱线库的参数次序（与旧库不同，报告给用户）**：旧库 linewidth 在第一列却变得最慢、starburst 变得最快，不合库格式（第一个参数变得最快）；`michi2 lib check` 查旧库报 "parameter 1 (linewidth) is not at the value of its grid in 3 templates"、"parameter 2 (starburst) … in 2 templates"。新库列的次序照旧库（linewidth、starburst、z、dL、LIR），行按线宽排：线宽是第一个参数、变得最快，`lib check` 通过。模板 j × 3 + i（星暴 j、线宽 i）对应旧库的模板 i × 2 + j。
 
+**第 6 步做成的（2026-12-13）。** LVG 九个预设（原有两个加七个）：`co_hcn_cs_hcop`、`one_zone_577`、`one_zone_577e`、`one_zone_577f`、`one_zone_577g`、`subbeam`、`subbeam_uniform_sphere`。都是 `kind: lvg` 的配方，机制没有改，加了四处：① 表达式语言加 `min(a, b)`、`max(a, b)`、`clip(value, lowest, highest)` 和常数 `pi`；② 配方键 `geometry`（`lvg` 默认，或 `uniform_sphere`）：`radex_to_run` 按它找第三方数据里的可执行文件（`radex/bin/radex_uniform_sphere` 等）；`michi2 makelib setup` 把 make.libs 里的源码（`src_mac_arm64`，带用户备好的 `radex(copy-uniform-sphere).inc`）拷到 `radex/src_uniform_sphere/`，机器上没有均匀球的可执行文件时用 gfortran 按 Makefile 的办法（-O2）编一个，编不了就说明原因；③ 距离：`distance_mpc: calc_lumdist` 原来在 z = 0 给 0（流量成了无穷），现在按旧配方的规矩 z ≤ 0.0025 取 10 Mpc；`{calc_lumdist: 0.5}` 是单区模型宏的规矩（z ≥ 0.5 查表，否则 10 Mpc）；④ `run.on_failure: zero`：失败的 RADEX 写 0，照旧宏（`one_zone_577f`、`one_zone_577g` 用它：线宽截到 1e-3 km/s 的角上 RADEX 拒收——io.f 里的下限是单精度的 1.e-3，比双精度的 1e-3 大——旧库那里是 0）。
+
+**单区模型**（五个宏共用的骨架，每个预设的文件头写着出处）：网格 lg n_H₂、T_kin、lg N_H₂（n 最慢、N 最快）；R = (10^lgN/3e18)/n/2；线宽 = 5.77·(N/62e20)^0.5·(R/40)^0.5（Sun+2018 式 13），截到 [1e-3, 1e3]；**dv/dr = 截断之前的线宽/(2R)**（宏里 `define dvddr` 在截断之前——我起初写成截断之后的，切片对照在 n = 10^0 的角上查出来的）；X_CO = 5e-5、X_CI = 1.5e-5；基本版（577、subbeam）面积 h²、流量因子 1.0645·dv、dL = 10 Mpc；e/f/g：球的截面 π(h/2)²、√(2π)·dv、质量按球、M_dyn 按 1/2·3σ² = GM/R、多一列 nu_rest、dL 从 z = 0.5 起查表；f 的线宽乘 alpha_vir/sqrt(5.77)·2.35482（alpha_vir = 2.3）；g 的 T 到 200 K、立体角用 dA = dL/(1+z)²。表头里对数参数写作 `lg(N_{H_2})`、`lg(n_{H_2})`（旧库两个参数都叫 N_{H_2}，配方不允许重名）；两列 `%8g` 的改成 `%10g`（Python 写法要求行宽固定）。
+
+与参照库对照（22 个：577/577e/577f 各四个红移，subbeam LVG 四个，均匀球六个）：`tests/test_makelib_one_zone.py` 取切片（n 的首末、T 的首末、N 全部）比，RADEX 算得出意义的线（|T_RJ| > 1e-5 K）里不是 RADEX 自己的列全部逐字相同，RADEX 自己的列（流量、τ、T_ex、T_RJ）99% 以上逐字相同、其余在 2e-4 以内（RADEX 的编译不同）。**subbeam 的十个库（2019-09 到 2020-01）用的是式(12)** `7.1·(N/62e20)^0.47·(R/60)^0.47`（从线宽列拟合出来的），宏今天写的是式(13)，要复原它们得 `--set model.width_raw=…`；**2019-09-21/23 的四个 usph 库流量和 M_H₂ 恰好大 1e6 倍**（立体角的因子；像是那两天的宏把距离的单位弄错了，没有核实——宏没有留档），测试里把这一百万倍单列出来。
+
+**全网格对照（2026-12-13，`step6/compare_all.py`）**：22 个库共 5,244,912 行、552,096 次 RADEX，其中 912 次被拒（都是 577f 里线宽正好是 1e-3 km/s 的那个角，照旧库写 0）、92 次没收敛。RADEX 算得出意义的行（|T_RJ| ≥ 1e-6 K）共 4,334,213 行，其中不是 RADEX 自己算的列（参数、线宽、dv/dr、丰度、柱密度、质量）**全部逐字相同**；RADEX 自己的四列里至多 695 行（0.016%）不是逐字相同，最大相对差 9e-4（参照库是 RADEX 的另一次编译做的）。四个差一百万倍的库除外，整行逐字相同的占 94.6%；其余的行多半是 RADEX 算到舍入噪声的（T_RJ < 1e-6 K，占 17.4%），末位不同。
+
+摘要基线：`co_hcn_cs_hcop` 整个网格（3,402 个格点，RADEX 1,260 次：三个比只改丰度，输入相同的只跑一次）；其余六个的网格要几分钟 RADEX，只取切片（`make_makelib_digests.py` 的 `SLICES`），均匀球 RADEX 的 SHA-256 也记在基线里。测试 `tests/test_makelib_one_zone.py` 10 个：小网格上按公式核（假 RADEX）、距离和几何的规则、`on_failure` 的三种去处、`setup` 编均匀球（假的编译器和真的 gfortran 各一个）、每个平台的可执行文件、22 个参照库的切片。
+
+照宏原样、没有动、报告给用户的：四分子宏里丰度连乘（预设按名字写成各自相对 CO）；e/f/g 把线宽当高斯的 σ 乘 √(2π)，而 RADEX 拿到的仍是它当 FWHM；f/g 的线宽式宏里自己标了 BUGGY；默认红移照宏里留着的值（577 是 6.0，e/f/g 是 0.0，subbeam 是 4.0）。
+
 ## 5. Web 前端（设计 6）
 
 **【决定】用 Streamlit，v1.0 只做本机单用户。** 你这台机器的环境里已经装着 Streamlit 1.59。

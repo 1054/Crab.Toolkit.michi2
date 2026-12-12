@@ -24,7 +24,7 @@ its files without anything being said:
 
 | directory | what is in it | read by the recipes of |
 |---|---|---|
-| `radex/` | `bin/radex` for macOS on arm64; `bin_mac/` for macOS on x86_64 (`radex_LVG`, `radex_uniform_sphere`); `bin_linux/` for Linux on x86_64; `src/`; `data/`, the files of molecular data | line ladders |
+| `radex/` | `bin/radex` for macOS on arm64; `bin_mac/` for macOS on x86_64 (`radex_LVG`, `radex_uniform_sphere`); `bin_linux/` for Linux on x86_64; `src/`; `src_uniform_sphere/`, the source of the RADEX of the uniform sphere, which `setup` builds (`radex_uniform_sphere`) with gfortran; `data/`, the files of molecular data | line ladders |
 | `bc03/` | `out_constant_SFH_wave_flux_at_*.txt`, `out_constant_SFH_age_and_mass_tot.txt`: what BC03 printed | BC03 |
 | `fsps/` | `csp/<run>/CSP*.out.spec` of composite populations; `ssp/SSP_*.out.spec` of simple ones | FSPS |
 | `dl07/` | `U0.10/U0.10_0.10_MW3.1_00.txt`, ...: the files of Draine & Li as they were first published | Draine & Li (2007) |

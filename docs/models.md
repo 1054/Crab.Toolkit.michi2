@@ -47,6 +47,15 @@ kept with the old scripts have one change of their own, `debug = .true.`,
 which makes RADEX print a great deal; the driver of michi2 throws what RADEX
 prints away, so it is not needed.
 
+**The uniform sphere.** `method = 1` in `radex.inc` is a uniform sphere: a
+sphere of one density and one temperature. With the old scripts is a copy
+of `radex.inc` that says so, beside the source for macOS on arm64
+(`radex(copy-uniform-sphere).inc`); no executable built with it is kept.
+`michi2 makelib setup` copies that source into `radex/src_uniform_sphere/`
+of the third-party data and, when the machine has no `radex_uniform_sphere`,
+builds it there with `gfortran -O2`, as the Makefile does; a recipe says
+`geometry: uniform_sphere` to run it.
+
 **The molecular data** are the files of LAMDA (https://home.strw.leidenuniv.nl/~moldata/):
 `co.dat`, `catom.dat` for C I, and `hcn.dat`, `cs.dat`, `hco+.dat` for the
 other molecules. The recipes find both in `radex/` of the third-party data

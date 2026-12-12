@@ -2,7 +2,9 @@
 model and of what RADEX gave back. It has the arithmetic of Python -- numbers,
 + - * / **, and a few functions -- and nothing else: no names but those it is
 given, no attributes, no indexing. What is given may be one number or an
-array; an expression works on either.
+array; an expression works on either. The functions are abs, exp, log, log10,
+sqrt, max(a, b), min(a, b), clip(value, lowest, highest) and sig(value, digits);
+pi is a number.
 """
 
 import ast
@@ -32,16 +34,29 @@ FUNCTIONS = {
     'log': (math.log, np.log),
     'log10': (math.log10, np.log10),
     'abs': (abs, np.abs),
+    'min': (min, np.minimum),
+    'max': (max, np.maximum),
 }
+CONSTANTS = {'pi': math.pi}
+# how many values the functions that are not of one value take, and what is said of it
+ARGUMENTS = {'sig': 2, 'clip': 3, 'min': 2, 'max': 2}
+TAKES = {'sig': 'a value and the number of its significant digits', 'clip': 'a value, the lowest and the highest it may have',
+         'min': 'two values', 'max': 'two values'}
 OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow}
 
 
 def _function(name):
     if name == 'sig':
         return lambda value, digits: significant(value, int(digits))
+    if name == 'clip':
+        return lambda value, lowest, highest: (np.minimum(np.maximum(value, lowest), highest) if isinstance(value, np.ndarray)
+                                                else min(max(value, lowest), highest))
     if name not in FUNCTIONS:
-        raise RecipeError('%s is not a function a recipe has: %s' % (name, ', '.join(sorted(list(FUNCTIONS) + ['sig']))))
+        raise RecipeError('%s is not a function a recipe has: %s' % (name, ', '.join(sorted(set(FUNCTIONS) | set(ARGUMENTS)))))
     for_number, for_array = FUNCTIONS[name]
+    if name in ('min', 'max'):
+        return lambda first, second: (for_array(first, second) if isinstance(first, np.ndarray) or isinstance(second, np.ndarray)
+                                      else for_number(first, second))
     return lambda value: for_array(value) if isinstance(value, np.ndarray) else for_number(value)
 
 
@@ -62,21 +77,23 @@ def _check(node, text):
         _check(node.operand, text)
         return
     elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
-        wanted = 2 if node.func.id == 'sig' else 1
+        wanted = ARGUMENTS.get(node.func.id, 1)
         if len(node.args) != wanted:
-            raise RecipeError('%s: %s takes %s' % (text, node.func.id, 'a value and the number of its significant digits' if wanted == 2 else 'one value'))
+            raise RecipeError('%s: %s takes %s' % (text, node.func.id, TAKES.get(node.func.id, 'one value')))
         _function(node.func.id)
         for argument in node.args:
             _check(argument, text)
         return
-    raise RecipeError('%s: a recipe has numbers, the names it is given, + - * / **, and the functions %s and sig' % (
-        text, ', '.join(sorted(FUNCTIONS))))
+    raise RecipeError('%s: a recipe has numbers, pi, the names it is given, + - * / **, and the functions %s' % (
+        text, ', '.join(sorted(list(FUNCTIONS) + ['sig(value, digits)', 'clip(value, lowest, highest)']))))
 
 
 def _value(node, names, text):
     if isinstance(node, ast.Constant):
         return float(node.value)
     if isinstance(node, ast.Name):
+        if node.id in CONSTANTS:
+            return CONSTANTS[node.id]
         if node.id not in names:
             raise RecipeError('%s: %s is not known there; the names there are %s' % (text, node.id, ', '.join(sorted(names))))
         return names[node.id]
@@ -106,7 +123,8 @@ class Expression:
     def uses(self):
         """The names the expression may need, as they are written in it (those that are not given are an error when
         it is evaluated)."""
-        return sorted({node.id for node in ast.walk(self.tree) if isinstance(node, ast.Name) and node.id not in FUNCTIONS and node.id != 'sig'})
+        return sorted({node.id for node in ast.walk(self.tree) if isinstance(node, ast.Name) and node.id not in FUNCTIONS
+                       and node.id not in ARGUMENTS and node.id not in CONSTANTS})
 
 
 def number_or_expression(given, what):

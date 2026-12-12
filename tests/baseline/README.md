@@ -48,6 +48,15 @@ added the same day with the package at `932fe2c`; what the two of the
 lines make is compared with the baseline on a fresh checkout too, by
 `tests/test_makelib_agn_lines.py`.
 
+The seven presets of the line ladders that came with makelib step 6
+(`co_hcn_cs_hcop`, `one_zone_577`, `one_zone_577e`, `one_zone_577f`,
+`one_zone_577g`, `subbeam`, `subbeam_uniform_sphere`) were added on
+2026-12-13 with the package at `49695a5`: the first whole, the other six on
+a slice of their grid (`SLICES` in the script), as their grids are minutes
+of RADEX; what they make whole is compared with the libraries of make.libs
+where those are (`tests/test_makelib_one_zone.py`). The file keeps too the
+SHA-256 of the RADEX of the uniform sphere that ran.
+
 Regenerate, from the root of the repository (the michi2_v05 binary of your
 platform must be runnable):
 
@@ -64,6 +73,7 @@ The tests:
 | `test_demos.py` | the michi2_v05 binary | 10–33 s each |
 | `test_lvg_demo_pipeline.py::test_v05_visits_every_template_with_the_same_chi2` | the michi2_v05 binary | 51 s |
 | `test_sed_demo_pipeline.py::test_v05_gives_the_frozen_output` | the binary and a frozen output for the platform | 96 s |
-| `test_makelib_digests.py` | the third-party data, and for the line ladders the build of RADEX that made the digests | 95 s |
+| `test_makelib_digests.py` | the third-party data, and for the line ladders the build of RADEX that made the digests | 145 s |
+| `test_makelib_one_zone.py`, the two slow ones | make.libs, RADEX, and the RADEX of the uniform sphere | 25 s |
 
 `pytest -m "not slow"` runs the first three; `pytest` runs all of them.

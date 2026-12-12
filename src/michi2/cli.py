@@ -389,6 +389,7 @@ def _makelib_setup(args, log):
         raise ValueError('--sha256 says what the archive of --download must hash to: give --download too')
     if args.download:
         data.download(args.download, root=args.into, sha256_of=args.sha256, log=log)
+        data.build_uniform_sphere(data.root_to_fill(args.into), log)
     else:
         data.copy_from(args.source or data.DEFAULT_SOURCE, root=args.into, only=args.only, force=args.force, programs=args.with_programs, fsps=args.fsps, log=log)
     root = data.root_to_fill(args.into)

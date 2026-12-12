@@ -4,6 +4,7 @@ library it makes -- with a RADEX made for the tests (fake_radex.py), and with th
 demo comes back row for row."""
 
 import hashlib
+import math
 import re
 import shutil
 import sys
@@ -107,6 +108,13 @@ def test_an_expression_has_the_arithmetic_of_python_and_nothing_else():
     assert Expression(8e-5)(names) == 8e-5  # a number is an expression
     assert Expression('x*2').uses() == ['x']
     assert significant(np.array([1.23456789012345]), 10).tolist() == [1.234567890]
+    assert Expression('min(x, 2.5) + max(x, 2.5)')(names).tolist() == [3.5, 4.5, 5.5]  # x + 2.5, with arrays too
+    assert Expression('clip(x, 1.5, 2.5)')(names).tolist() == [1.5, 2.0, 2.5] and Expression('clip(x, 1.5, 2.5)').uses() == ['x']
+    assert Expression('clip(5, 1.5, 2.5)')(names) == 2.5 and Expression('4./3.*pi*2.0**3')(names) == 4.0 / 3.0 * math.pi * 8.0 and Expression('pi').uses() == []
+    with pytest.raises(RecipeError, match='clip takes a value, the lowest and the highest it may have'):
+        Expression('clip(x)')(names)
+    with pytest.raises(RecipeError, match='max takes two values'):
+        Expression('max(x)')(names)
     with pytest.raises(RecipeError, match='log_T is not known there; the names there are c, k_B, x'):
         Expression('10**log_T')(names)
     for text in ("__import__('os').system('true')", 'x.system', 'x[0]', 'x and 1', 'x < 2', '"text"', 'lambda: 1', 'True', '[1, 2]'):
@@ -114,7 +122,7 @@ def test_an_expression_has_the_arithmetic_of_python_and_nothing_else():
             Expression(text)(names)
     with pytest.raises(RecipeError, match='sqrt takes one value'):
         Expression('sqrt(x, 2)')(names)
-    with pytest.raises(RecipeError, match='f is not a function a recipe has: abs, exp, log, log10, sig, sqrt'):
+    with pytest.raises(RecipeError, match='f is not a function a recipe has: abs, clip, exp, log, log10, max, min, sig, sqrt'):
         Expression('f(x)')(names)
     with pytest.raises(RecipeError, match='sig takes a value and the number of its significant digits'):
         Expression('sig(x)')(names)
@@ -254,12 +262,19 @@ def test_the_luminosity_distance_of_the_macro():
 
 def test_the_presets_of_the_package():
     found = makelib.presets()
-    assert [preset for name, preset, _, _ in found if name == 'lvg'] == ['co_ci', 'co_ci_varying_abundance']
+    assert [preset for name, preset, _, _ in found if name == 'lvg'] == [
+        'co_ci', 'co_ci_varying_abundance', 'co_hcn_cs_hcop', 'one_zone_577', 'one_zone_577e', 'one_zone_577f', 'one_zone_577g', 'subbeam', 'subbeam_uniform_sphere']
     for name, preset, path, first in found:
-        if name == 'lvg':  # those of the SED libraries: tests/test_makelib_sed.py
+        if name == 'lvg' and preset in ('co_ci', 'co_ci_varying_abundance'):  # the SED libraries: tests/test_makelib_sed.py; the others: below
             recipe, where = makelib.load(path)
             assert where == path and 'CO and C I' in first
             assert recipe.name.endswith(('CICO_1p0', 'XCICO'))
+    for preset, redshift, geometry, grid in (('co_hcn_cs_hcop', 0.0, 'lvg', (3, 3, 3, 18, 7)), ('one_zone_577', 6.0, 'lvg', (45, 19, 16)),
+                                             ('one_zone_577e', 0.0, 'lvg', (56, 19, 16)), ('one_zone_577f', 0.0, 'lvg', (61, 19, 16)),
+                                             ('one_zone_577g', 0.0, 'lvg', (61, 39, 16)), ('subbeam', 4.0, 'lvg', (61, 9, 16)),
+                                             ('subbeam_uniform_sphere', 4.0, 'uniform_sphere', (61, 9, 16))):
+        recipe = makelib.load(PRESETS / (preset + '.yaml'))[0]
+        assert (recipe.redshift, recipe.geometry) == (redshift, geometry) and [len(axis) for _, axis in recipe.axes] == list(grid), preset
     varying = makelib.load(PRESETS / 'co_ci_varying_abundance.yaml')[0]
     assert [len(axis) for _, axis in varying.axes] == [8, 41, 17] and varying.distance_mpc == 10.0
     fixed = makelib.load(PRESETS / 'co_ci.yaml')[0]
@@ -377,7 +392,7 @@ def test_a_recipe_that_cannot_be_evaluated_or_written(radex, tmp_path, monkeypat
         recipe = toy()
         recipe.parameters[0].format = '%g'
         _lvg.make(recipe, tmp_path / 'out', radex=radex[0], data_dir=radex[1])
-    with pytest.raises(RecipeError, match='run.on_failure is stop or nan'):
+    with pytest.raises(RecipeError, match='run.on_failure is stop, nan or zero'):
         _lvg.make(toy(run={'on_failure': 'perhaps'}), tmp_path / 'out', radex=radex[0], data_dir=radex[1])
     with pytest.raises(RecipeError, match='run.attempts: a whole number from 1 up'):
         _lvg.make(toy(run={'attempts': 0}), tmp_path / 'out', radex=radex[0], data_dir=radex[1])

@@ -27,8 +27,10 @@ from ._expression import Expression, RecipeError, number_or_expression
 from ._kernel import LUMDIST, lumdist
 from ._radex import Job, Radex, number
 
-KEYS = ('kind', 'name', 'radex', 'data_dir', 'formats', 'redshift', 'distance_mpc', 'grid', 'model', 'partners',
+KEYS = ('kind', 'name', 'radex', 'data_dir', 'geometry', 'formats', 'redshift', 'distance_mpc', 'grid', 'model', 'partners',
         'species', 'derived', 'library', 'run')
+# what RADEX computes with: the large velocity gradient (an expanding sphere), or a sphere of one density and one temperature
+GEOMETRIES = ('lvg', 'uniform_sphere')
 RUN_KEYS = ('processes', 'attempts', 'timeout_seconds', 'on_failure', 'on_nonconvergence', 'keep_work')
 SPECIES_KEYS = ('name', 'id', 'data', 'abundance', 'column', 'frequency')
 COLUMN_KEYS = ('name', 'value', 'format', 'text', 'note', 'grid')
@@ -39,7 +41,7 @@ OF_MODEL = ('T_kin', 'T_background', 'line_width')
 # what there is of a species and of a line in the expressions of a library
 OF_SPECIES = ('id', 'abundance', 'column')
 OF_LINE = ('J_upper', 'J_low', 'E_up', 'frequency', 'wavelength', 'T_ex', 'tau', 'T_RJ', 'pop_up', 'pop_low', 'flux_K_kms', 'flux_erg')
-GIVEN = ('z', 'distance_mpc', 'name') + OF_SPECIES + OF_LINE  # the names a recipe may not give to a parameter
+GIVEN = ('z', 'distance_mpc', 'name', 'pi') + OF_SPECIES + OF_LINE  # the names a recipe may not give to a parameter
 CONVERSION = re.compile(r'%(?!%)[#0\- +]*\d*(?:\.\d+)?[diouxXeEfFgGcrsa]')
 LISTED = 100  # the runs that did not converge or failed, listed in the header of the library up to so many
 
@@ -200,6 +202,9 @@ class Recipe:
             if given.get(key) is not None and not isinstance(given[key], str):
                 raise RecipeError('%s: a path or null, not %r' % (key, given[key]))
         self.radex, self.data_dir = given.get('radex'), given.get('data_dir')
+        self.geometry = given.get('geometry', 'lvg')
+        if self.geometry not in GEOMETRIES:
+            raise RecipeError('geometry: %s, not %r' % (' or '.join(GEOMETRIES), given.get('geometry')))
         formats = [str(form) for form in _listing(given.get('formats', ['fits', 'ascii']), 'formats')]
         if not formats or len(set(formats)) != len(formats) or any(form not in FORMATS for form in formats):
             raise RecipeError('formats: any of %s, each once; not %r' % (', '.join(FORMATS), given.get('formats')))
@@ -207,9 +212,18 @@ class Recipe:
         self.redshift = _plain_number(given.get('redshift', 0.0), 'redshift')
         if self.redshift < 0:
             raise RecipeError('redshift: not below 0')
-        self.distance_by = LUMDIST if given.get('distance_mpc') == LUMDIST else None
-        self.distance_mpc = (lumdist(self.redshift) if self.distance_by
-                             else _plain_number(given.get('distance_mpc'), 'distance_mpc (in Mpc, or %s)' % LUMDIST, positive=True))
+        # the distance: a number, or the table of calc_lumdist above a redshift and 10 Mpc at and below it -- 0.0025 as the
+        # recipes of make.libs had it, or the redshift a mapping says, as the macros of the one-zone model had 0.5
+        said = given.get('distance_mpc')
+        if said == LUMDIST or (isinstance(said, dict) and list(said) == [LUMDIST]):
+            above = 0.0025 if said == LUMDIST else _plain_number(said[LUMDIST], 'distance_mpc.%s' % LUMDIST)
+            if above < 0:
+                raise RecipeError('distance_mpc.%s: a redshift, not below 0' % LUMDIST)
+            self.distance_by = LUMDIST
+            self.distance_mpc = lumdist(self.redshift) if (self.redshift > above if said == LUMDIST else self.redshift >= above) else 10.0
+        else:
+            self.distance_by = None
+            self.distance_mpc = _plain_number(said, 'distance_mpc (in Mpc, or %s)' % LUMDIST, positive=True)
 
         # the grid: the first parameter is the slowest
         self.axes = [(_name(name, 'grid.%s' % name), _axis(spec, 'grid.%s' % name)) for name, spec in _mapping(given.get('grid'), 'grid').items()]
@@ -226,7 +240,7 @@ class Recipe:
             raise RecipeError('a name is given to two of the parameters of the grid and of the model: %s' % ', '.join(sorted(set(name for name in taken if taken.count(name) > 1))))
         wrong = [name for name in taken if name in GIVEN]
         if wrong:
-            raise RecipeError('%s: a name that is given to what a recipe did not make (z, distance_mpc, and what there is of a species and of a line)'
+            raise RecipeError('%s: a name that is given to what a recipe did not make (z, distance_mpc, pi, and what there is of a species and of a line)'
                               % ', '.join(wrong))
         # the collision partners
         self.partners = []
@@ -329,9 +343,10 @@ def _jobs(recipe, points):
     return jobs, of, owner
 
 
-def _table(recipe, points, jobs, runs, owner):
+def _table(recipe, points, jobs, runs, owner, un_calculated=np.nan):
     """The rows of the library as arrays, in the order of the library: a point of the grid, then a species of it, then a line.
-    The lines of a run that failed are numbered as those of a run of the species that worked, and are not calculated (NaN).
+    The lines of a run that failed are numbered as those of a run of the species that worked, and are not calculated: NaN, or 0
+    as the recipes of make.libs wrote them (`un_calculated`).
     Returns what the expressions of the library are evaluated with (a row a line of a template), and how many lines
     a template has of each species."""
     species = recipe.species
@@ -355,7 +370,7 @@ def _table(recipe, points, jobs, runs, owner):
                                   % (who.name, count[s], len(run.lines), job.about))
             lines = np.array(run.lines if run.status == 'done' else worked[s], dtype=float).reshape(count[s], len(OF_LINE))
             if run.status != 'done':
-                lines[:, 5:] = np.nan  # numbered as the lines of a run that worked; T_ex, tau, T_RJ and the rest not calculated
+                lines[:, 5:] = un_calculated  # numbered as the lines of a run that worked; T_ex, tau, T_RJ and the rest not calculated
             for name, value in point.items():
                 if name in scope:
                     scope[name].append(np.full(count[s], value))
@@ -447,8 +462,11 @@ def radex_to_run(recipe, radex=None, data_dir=None):
     of molecular data, when none is said, are ../data next to RADEX, or those of the third-party data."""
     executable = radex or recipe.radex or os.environ.get('MICHI2_RADEX')
     from ._third_party import radex_data, radex_executable
-    executable = executable or radex_executable()
+    executable = executable or radex_executable(geometry=recipe.geometry)
     if not executable:
+        if recipe.geometry != 'lvg':
+            raise RecipeError('there is no RADEX of the %s for this machine: say --radex PATH, set MICHI2_RADEX, or run `michi2 makelib setup` '
+                              '(it builds radex_uniform_sphere from the source when gfortran is there)' % recipe.geometry)
         raise RecipeError('there is no RADEX to run: say --radex PATH, set MICHI2_RADEX, put `radex:` in the recipe, or run `michi2 makelib setup`')
     if not os.path.isabs(executable) and os.path.exists(recipe.base / executable):
         executable = str(recipe.base / executable)  # a path of the recipe is relative to the recipe
@@ -472,8 +490,9 @@ def make(recipe, directory, log=lambda text: None, radex=None, data_dir=None, pr
     A run that fails is run again (run.attempts, 2 by default). When runs fail after that and the recipe says
     `on_failure: stop` (the default), no library is written; `nan` writes it with NaN where a run failed. RADEX
     writes its lines even when it did not converge: they are in the library as RADEX left them (`on_nonconvergence:
-    keep`, the default, as the libraries of make.libs are), or `stop` writes no library. What every run was given and
-    gave is in <name>.runs.txt whatever comes."""
+    keep`, the default, as the libraries of make.libs are), or `stop` writes no library. `on_failure: zero` writes the
+    lines of a run that failed as 0, as the recipes of make.libs wrote them. What every run was given and gave is in
+    <name>.runs.txt whatever comes."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     processes = processes or recipe.processes()
@@ -483,8 +502,8 @@ def make(recipe, directory, log=lambda text: None, radex=None, data_dir=None, pr
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not timeout > 0:
         raise RecipeError('run.timeout_seconds: a number above 0, not %r' % timeout)
     on_failure, on_nonconvergence = recipe.run.get('on_failure', 'stop'), recipe.run.get('on_nonconvergence', 'keep')
-    if on_failure not in ('stop', 'nan') or on_nonconvergence not in ('keep', 'stop'):
-        raise RecipeError('run.on_failure is stop or nan, and run.on_nonconvergence is keep or stop, not %r and %r' % (on_failure, on_nonconvergence))
+    if on_failure not in ('stop', 'nan', 'zero') or on_nonconvergence not in ('keep', 'stop'):
+        raise RecipeError('run.on_failure is stop, nan or zero, and run.on_nonconvergence is keep or stop, not %r and %r' % (on_failure, on_nonconvergence))
     executable, data = radex_to_run(recipe, radex, data_dir)
 
     started = time.time()
@@ -501,7 +520,7 @@ def make(recipe, directory, log=lambda text: None, radex=None, data_dir=None, pr
     log('%d runs in %.1f s: %d failed, %d did not converge.' % (len(runs), seconds, len(failed), len(not_converged)))
     if failed and on_failure == 'stop':
         raise RecipeError('%d of %d runs of RADEX failed; no library is written. The first: %s, %s: %s. What every run was given and gave is in %s, '
-                          'and the directory RADEX ran in is kept. run.on_failure: nan writes the library with NaN where a run failed.'
+                          'and the directory RADEX ran in is kept. run.on_failure: nan writes the library with NaN where a run failed, zero with 0 there.'
                           % (len(failed), len(jobs), of[failed[0]], jobs[failed[0]].about, _one_line(runs[failed[0]].error), record_of_runs))
     if not_converged and on_nonconvergence == 'stop':
         driver.clean()
@@ -509,7 +528,7 @@ def make(recipe, directory, log=lambda text: None, radex=None, data_dir=None, pr
                           'What every run was given and gave is in %s.' % (len(not_converged), len(jobs), of[not_converged[0]], jobs[not_converged[0]].about, record_of_runs))
 
     try:
-        scope, counts = _table(recipe, points, jobs, runs, owner)
+        scope, counts = _table(recipe, points, jobs, runs, owner, 0.0 if on_failure == 'zero' else np.nan)
         columns = [recipe.channel, recipe.template] + recipe.parameters
         cells = [_cells(column, column.of(scope)) for column in columns]  # what the ASCII format says: a text for a row
         rows = [' '.join(row) for row in zip(*cells)]

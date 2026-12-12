@@ -1,0 +1,102 @@
+# The one-zone model of make.libs, makeliblvg_one_zone_model_577f.sm, as it is (2020-05-13: the libraries of z = 0, 1.5, 4
+# and 6). As one_zone_577e, with the density to 7.0 and the line of Sun+2018 Eq. 13 multiplied by alpha_vir / 5.77 and by
+# 2.35482 (alpha_vir = 2.3) -- of which the macro says "should be sqrt(alpha_vir)". Where the line comes out at exactly
+# 1e-3 km/s -- lg n_H2 from 6.6 at lg N_H2 = 21.0, and 7.0 at 21.2 -- RADEX refuses to run, and the library has 0 there, as
+# the library of make.libs has.
+# With the RADEX of today every line that RADEX calculates to more than round-off comes out as in those libraries, to the
+# last digit printed; the others differ in their last digits.
+kind: lvg
+name: lib_one_zone_model_577f_z0.000
+
+radex: null        # the RADEX executable; null: $MICHI2_RADEX, else the RADEX of the third-party data
+data_dir: null     # the files of molecular data (co.dat and catom.dat, the LAMDA format); null: $MICHI2_RADEX_DATA, else ../data next to RADEX
+formats: [fits, ascii]
+
+redshift: 0.0      # the library is for this redshift
+distance_mpc: {calc_lumdist: 0.5}   # the table of calc_lumdist from z = 0.5 on, as the macro had it; 10 Mpc below
+
+grid:              # the independent parameters of the library, the slowest first
+  log_n_H2: {first: 1.0, last: 7.0, step: 0.1}    # log10 of the density of H2 [cm-3]
+  T_kin: {first: 10.0, last: 100.0, step: 5.0}    # K
+  log_N_H2: {first: 21.0, last: 24.0, step: 0.2}    # log10 of the column of H2 [cm-2]
+
+model:             # of a point of the grid, in this order; every name is there for what comes below
+  n_H2: 10**log_n_H2                                    # cm-3
+  k_B: 1.380658e-16                                     # erg/K
+  c: 2.99792458e10                                      # cm/s
+  tkc: 2.0*k_B/c/c
+  G_N: 4.302e-3                                         # (pc/Msun) (km/s)^2
+  radius_pc: ((10**log_N_H2)/3e18)/n_H2/2.0             # pc: half the thickness of a slab of the column log_N_H2 at the density n_H2
+  alpha_vir: 2.3
+  width_raw: alpha_vir/sqrt(5.77)*((10**log_N_H2)/62e20)**0.5*(radius_pc/40.0)**0.5*2.35482   # km/s: the line of Sun+2018 Eq. 13 times alpha_vir and 2.35482
+  line_width: sig(clip(width_raw, 1e-3, 1e3), 10)       # km/s: what RADEX is given, to ten significant digits as the recipe of make.libs rounded it,
+                                                        # and cut to what RADEX takes (1e-3 to 1e3 km/s)
+  dvddr: sig(width_raw/(2.0*radius_pc), 10)             # km/s/pc: of the line before it is cut, as the macro had it
+  X_CO: 5e-5                                            # [CO]/[H2]
+  X_CI: 1.5e-5                                          # [C I]/[H2]
+  T_background: 2.73*(1+z)                              # K
+  column_H2: sig(10**log_N_H2, 10)                      # cm-2
+
+
+partners:          # the collision partners RADEX is given, with their densities [cm-3]
+  - {name: o-H2, density: 0.75*n_H2}
+  - {name: p-H2, density: 0.25*n_H2}
+
+species:           # a run of RADEX on every point of the grid, for each
+  - name: CO
+    id: 101                         # a line is id*1e6 + J_upper*1e3 + J_low
+    data: co.dat
+    abundance: X_CO                 # [CO]/[H2]
+    column: sig(column_H2*abundance, 10)   # cm-2
+    frequency: [100, 1900]          # GHz: CO J=1-0 to J=16-15
+  - name: C_atom
+    id: 102
+    data: catom.dat
+    abundance: X_CI                 # [C I]/[H2]
+    column: sig(column_H2*abundance, 10)
+    frequency: [100, 1900]          # GHz: C I 1-0, 2-1 and 2-0
+
+derived:           # of a line of a template
+  h_cloud: line_width/dvddr                                   # pc: the thickness of the cloud
+  r_cloud: h_cloud/2.0                                        # pc: its radius
+  solid_angle: pi*r_cloud**2/(distance_mpc*1e6)**2   # sr: the section of the sphere at the distance
+  S_species: T_RJ*tkc*(frequency*1e9)**2*sqrt(2*pi)*line_width*1e23*solid_angle*(1+z)    # Jy km/s as seen; the line is integrated as a Gaussian of the sigma line_width
+  column_N_H_2: h_cloud*n_H2*3.086e18                         # cm-2
+  mass_H_2: 4./3.*pi*r_cloud**3*n_H2*0.04980769993            # Msun: the sphere at the density n_H2; 0.04980769993 = (3.085677e18)^3*3.3718047e-24/1.98892e33
+  mass_dyn_cloud: r_cloud/2.*3.*line_width**2/G_N             # Msun: a virialised sphere, 1/2*3*sigma^2 = G M / R
+library:           # the columns of the ASCII library, as michi2 v05 reads them
+  channel:  {name: X_species, value: id*1e6 + J_upper*1e3 + J_low, format: '%-12.0f',
+             note: 'X_species = ID_species*1e6 + J_upper*1e3 + J_low'}
+  template: {name: S_species, value: S_species, format: '%15.6e',
+             text: 'S_species, assumed emitting solid angle, obs-frame flux density, in unit of Jy km/s.',
+             note: 'S_species == T_RJ * 2 k nu^2/c^2 * dV * emitting_solid_angle * (1.+z), in unit of Jy km/s, emitting_solid_angle = pi*(dV/dvddr/2)**2/(dL*1e6)**2'}
+  parameters:       # a parameter on the grid says which (`grid:`), from the one that varies fastest to the slowest
+    - {name: lg_N_H2,        value: log_N_H2,       format: '%10.1f',   text: 'lg(N_{H_2})',    grid: log_N_H2,
+       note: 'lg of the column density of H2; the library of make.libs called it N_{H_2}, as the fourteenth parameter'}
+    - {name: T_Kin,          value: T_kin,          format: '%10g',     text: 'T_{kin}',        grid: T_kin, note: 'gas kinetic temperature'}
+    - {name: lg_n_H2,        value: log_n_H2,       format: '%10.1f',   text: 'lg(n_{H_2})',    grid: log_n_H2,
+       note: 'lg of the volume density of H2; the library of make.libs called it n_{H_2}'}
+    - {name: ID_species,     value: id,             format: '%12d',     text: 'ID_{species}',   note: '101 for CO, 102 for C_atom, etc.'}
+    - {name: Name_species,   value: name,           format: '%15s',     text: 'Name_{species}', note: 'CO, C_atom, etc.'}
+    - {name: J_upper,        value: J_upper,        format: '%10g',     text: 'J_{upper}',      note: 'upper energy level number'}
+    - {name: J_lower,        value: J_low,          format: '%10g',     text: 'J_{lower}',      note: 'lower energy level number'}
+    - {name: tau,            value: tau,            format: '%12.3e',   text: 'tau',            note: 'optical depth of this transition of J_{upper} -> J_{lower}'}
+    - {name: T_ex,           value: T_ex,           format: '%10g',     text: 'T_{ex}'}
+    - {name: T_RJ,           value: T_RJ,           format: '%10g',     text: 'T_{RJ}'}
+    - {name: Abundance,      value: abundance,      format: '%12.1e',   text: 'X_{species}'}
+    - {name: dvddr,          value: dvddr,          format: '%10g',     text: 'd{V}/d{r}'}
+    - {name: dv,             value: line_width,     format: '%10g',     text: 'd{V}'}
+    - {name: nu_rest,        value: frequency,     format: '%12.6f',   text: 'nu_{rest}',       note: 'GHz'}
+    - {name: column_N_H_2,   value: column_N_H_2,   format: '%15.6e',   text: 'N_{H_2}',        note: 'column number density'}
+    - {name: mass_H_2,       value: mass_H_2,       format: '%15.6e',   text: 'M_{H_2}',        note: 'integrated mass, MH2 = nH2 * 4/3 * pi * r_cloud**3 [Msun], r_cloud = dV/dvddr/2 [pc].'}
+    - {name: mass_dyn_cloud, value: mass_dyn_cloud, format: '%15.6e',   text: 'M_{dyn}',        note: 'for a single virialized cloud with radius r_cloud = dv/dvddr/2 [pc].'}
+
+
+run:               # how RADEX is run
+  processes: null      # at a time; null: as many as there are processors
+  attempts: 2          # a run that fails is run again, at most so many times in all
+  timeout_seconds: 600
+  on_failure: zero     # the corner of the grid where the line is cut to 1e-3 km/s is refused by RADEX, which takes no width under its single-precision 1e-3: the lines of those runs are 0 here, as the libraries of make.libs have them; said in the header
+
+  on_nonconvergence: keep   # keep: the lines of a run that did not converge are in the library, as RADEX left them (said in the header); stop: no library
+  keep_work: false     # keep the directory RADEX ran in

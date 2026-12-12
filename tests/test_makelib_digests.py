@@ -5,10 +5,12 @@ is made shows here, whatever made it -- the preset, a parameter, a reader, the l
 The tests are slow and need the third-party data (`michi2 makelib setup`, where the presets read them by default),
 or the models by $MICHI2_SED_MODELS and RADEX by $MICHI2_RADEX; without them they are skipped. The digests of the
 line ladders are those of one build of RADEX: with another the weakest lines differ in their last digits (user
-guide, section 9), and the test is skipped.
+guide, section 9), and the test is skipped. Those whose grid is minutes of RADEX are digested on a slice of it
+(SLICES in make_makelib_digests.py).
 """
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -16,10 +18,14 @@ from pathlib import Path
 import pytest
 
 from michi2 import makelib
-from michi2.makelib import _lvg, _radex
+from michi2.makelib import _lvg, _radex, _third_party
 from michi2.makelib._expression import RecipeError
 
 KEPT = Path(__file__).parent / 'baseline' / 'makelib_digests.json'
+_spec = importlib.util.spec_from_file_location('make_makelib_digests', KEPT.with_name('make_makelib_digests.py'))
+_maker = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_maker)
+SLICES = _maker.SLICES  # the presets of line ladders digested on a slice of their grid, and what --set makes the slice
 
 
 def digest(path):
@@ -75,4 +81,9 @@ def test_every_preset_of_line_ladders_makes_the_rows_it_made(tmp_path, third_par
     for name, files in kept['libraries'].items():
         if name.startswith('lvg/'):
             kind, preset = name.split('/')
-            assert made(makelib.prepare(kind, preset)[0], tmp_path / name.replace('/', '_')) == files, name
+            recipe = makelib.prepare(kind, preset, sets=SLICES.get(name, ()))[0]
+            if recipe.geometry != 'lvg':
+                sphere = _third_party.radex_executable(geometry=recipe.geometry)
+                if sphere is None or _radex.sha256(sphere) != kept.get('radex_uniform_sphere'):
+                    pytest.skip('%s is not the build of the RADEX of the uniform sphere that made the digests' % sphere)
+            assert made(recipe, tmp_path / name.replace('/', '_')) == files, name

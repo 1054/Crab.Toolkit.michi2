@@ -482,7 +482,7 @@ named -- and *parameters*, which `--set` changes on top of a preset:
 
 | kind | presets, the first the one made when none is named |
 |---|---|
-| `lvg` | `co_ci_varying_abundance`, `co_ci`: line ladders, RADEX on a grid |
+| `lvg` | `co_ci_varying_abundance`, `co_ci`, `co_hcn_cs_hcop`, `one_zone_577`, `one_zone_577e`, `one_zone_577f`, `one_zone_577g`, `subbeam`, `subbeam_uniform_sphere`: line ladders, RADEX on a grid |
 | `bc03` | `multiage`, `age200myr`, `age400myr`: stellar populations of BC03, of constant star formation |
 | `fsps` | `tau_varying`, `const_50myr`, `tau_0p1gyr`, `tau_1gyr`: composite populations of FSPS |
 | `fsps_ssp` | `default`: simple stellar populations of FSPS at three ages |
@@ -552,23 +552,46 @@ FILE` takes it), and asks whether to make it then.
 A library of line ladders is RADEX (van der Tak et al. 2007) run on every
 point of a grid, gathered into a library. A *recipe* says how: a YAML file
 with the grid, what RADEX is asked at a point of it, the species, and the
-columns of the library. The two presets of `lvg` are the SuperMongo recipes
-of `make.libs` in Python:
+columns of the library. The presets of `lvg` are the SuperMongo recipes of
+`make.libs` in Python:
 
 | preset | what it makes |
 |---|---|
 | `co_ci_varying_abundance` | CO and C I with [C I]/[CO] on a grid: the library of the line-ladder demo (section 3) |
 | `co_ci` | CO and C I with fixed abundances, at z = 2.125 |
+| `co_hcn_cs_hcop` | CO, HCN, CS and HCO⁺, the ratios of the last three to CO on a grid: no library made with its macro was kept |
+| `one_zone_577` | CO and C I of one cloud whose radius follows from its column and its density, and whose line width from both: `lib_one_zone_model_577_z6.000.lvg` |
+| `one_zone_577e`, `one_zone_577f`, `one_zone_577g` | the same model as the later macros had it: a sphere, the line integrated as a Gaussian, `nu_rest` a column; `f` and `g` with another line, `g` to 200 K (no library was made with it) |
+| `subbeam`, `subbeam_uniform_sphere` | the model of `one_zone_577` on a grid wide in the density and short in the temperature; the second for a uniform sphere |
 
 ```bash
 michi2 makelib lvg                                   # RADEX of the third-party data (section 10: `michi2 makelib setup`)
 michi2 makelib lvg --preset co_ci --radex /path/to/radex --data-dir /path/to/data
 michi2 makelib lvg --recipe my_recipe.yaml --out DIR --processes 8 --set redshift=0.05 --formats ascii,fits
 michi2 makelib lvg --set grid.X_CICO=0.05,2,0.5 --set model.dvddr=8.0 --set grid.log_T_kin=log10(5),log10(200),0.1
+michi2 makelib lvg --preset one_zone_577 --set redshift=0.0 --name lib_one_zone_model_577_z0.000
+michi2 makelib lvg --preset subbeam_uniform_sphere
 ```
 
+**The one-zone model.** In the presets from `one_zone_577` on, a point of
+the grid is a cloud by its column N_H2, its density n_H2 and its
+temperature. Its radius is R = N_H2 / n_H2 / 2 (with N_H2 / 3e18 in pc)
+and its line width that of a virialised cloud, 5.77 (N_H2 / 62e20)^½
+(R / 40 pc)^½ (Sun+2018, Eq. 13), cut to what RADEX takes, 1e-3 to 1e3
+km/s; dv/dr is the width before it is cut over 2R, as the macro had it.
+The fluxes are those of the square of the thickness of the cloud at 10 Mpc,
+at every redshift, in `one_zone_577` and `subbeam`; in the later macros
+those of the section of a sphere of half that thickness, at the luminosity
+distance of the redshift from z = 0.5 on. A library has 8,784 to 38,064
+points of the grid, two runs of RADEX each: two to seven minutes. Where
+the line is cut to 1e-3 km/s RADEX refuses to run -- its least width is the
+single-precision 1e-3, which is above the double --: `one_zone_577f` and
+`one_zone_577g` have 0 there, as the library of `make.libs` has, and say
+so in their header.
+
 The parameters of `lvg` are the axes of its grid and the constants of the
-model of a point of it, with the redshift and the distance. An axis may be
+model of a point of it, with the redshift, the distance and the geometry.
+An axis may be
 given as an expression (`log10(5)`): the commas within parentheses are not
 separators.
 
@@ -577,7 +600,10 @@ of van der Tak et al. (2007); its public version (`30nov2011`) is to be had
 from the page of its author, https://personal.sron.nl/~vdtak/radex/ . It
 builds with `gfortran -O2` by its Makefile, with nothing else, and
 `method = 2` in `radex.inc` is the geometry the recipes here are for (an
-expanding sphere: the LVG approximation). The files of molecular data are
+expanding sphere: the LVG approximation); `method = 1` is a uniform sphere,
+which `geometry: uniform_sphere` in a recipe runs (`radex_uniform_sphere`,
+built by `setup` from the source beside the other, with gfortran, when the
+machine has none). The files of molecular data are
 those of LAMDA (https://home.strw.leidenuniv.nl/~moldata/). Where RADEX and
 its data come from and how it is built is in [models.md](models.md).
 
@@ -621,13 +647,18 @@ The recipe of the demo is the model to copy; these are its parts.
 - `redshift` and `distance_mpc`: the library is for this redshift, and its
   fluxes are for this luminosity distance. `calc_lumdist` is the distance as
   the SuperMongo macro of `make.libs` gave it (a table of 41 values; which
-  cosmology they were computed with is not recorded).
+  cosmology they were computed with is not recorded), 10 Mpc at and below
+  z = 0.0025 as the recipes took it; `{calc_lumdist: 0.5}` is the table
+  from that redshift on and 10 Mpc below, as the macros of the one-zone
+  model had it.
 - `grid`: the parameters that are independent, **the slowest first** (the
   order of the loops in the recipes of `make.libs`); a list of values, or
   `first`, `last`, `step`.
 - `model`: what is evaluated at a point of the grid, in this order. RADEX is
   asked for `T_kin`, `T_background` and `line_width`, so they are there or on
   the grid.
+- `geometry`: `lvg` (the default) or `uniform_sphere`: which RADEX is run
+  when the recipe does not say `radex:`.
 - `partners`: the collision partners RADEX is given, with their densities.
 - `species`: one run of RADEX at every point of the grid for each: its `id`
   (a line is `id*1e6 + J_upper*1e3 + J_low`), its file of molecular data
@@ -645,11 +676,13 @@ The recipe of the demo is the model to copy; these are its parts.
   which with `grid:` -- **from the one that varies fastest to the slowest**,
   which is the reverse of the `grid` above, as michi2 v05 orders them.
 - `run`: `processes` at a time, `attempts` for a run that fails,
-  `timeout_seconds`, `on_failure`, `on_nonconvergence`, `keep_work`.
+  `timeout_seconds`, `on_failure` (`stop`, `nan` or `zero`),
+  `on_nonconvergence`, `keep_work`.
 
-An expression has numbers, the names it is given, `+ - * / **`, and the
-functions `sqrt`, `exp`, `log`, `log10`, `abs` and `sig(value, digits)`
-(the value rounded to so many significant digits). In a mapping written with
+An expression has numbers, `pi`, the names it is given, `+ - * / **`, and
+the functions `sqrt`, `exp`, `log`, `log10`, `abs`, `min(a, b)`, `max(a, b)`,
+`clip(value, lowest, highest)` and `sig(value, digits)` (the value rounded
+to so many significant digits). In a mapping written with
 braces an expression with a comma in it goes between quotes:
 `{name: CO, column: 'sig(column_H2*abundance, 10)'}`. A number goes into the
 input of RADEX with ten significant digits, and the recipe of the demo
@@ -663,8 +696,10 @@ A run that fails (RADEX ends with another code than 0, writes no output,
 prints no line) is run again, at most `attempts` times in all, the last time
 with an ear to what RADEX prints. If it fails after that: `on_failure: stop`
 (the default) writes no library and says which point of the grid failed;
-`nan` writes the library with NaN where the run failed, said in its header.
-The record of the runs is written either way.
+`nan` writes the library with NaN where the run failed, said in its header;
+`zero` writes 0 where the lines of the run are, as the recipes of
+`make.libs` wrote a run that failed. The record of the runs is written
+either way.
 
 RADEX writes its lines even when it did not converge in its 9999 iterations.
 `on_nonconvergence: keep` (the default) keeps them, as the libraries of
@@ -687,6 +722,20 @@ calculates to round-off (T_RJ under a microkelvin), and the library of the
 demo was made with another build of RADEX: there a quarter of them differ in
 the last digits, by at most 1e-9 K. With the build that made a library, a
 recipe gives it back row for row.
+
+The presets of the one-zone model are held against the 22 libraries that
+`make.libs` keeps of them (`tests/test_makelib_one_zone.py`, which needs
+`make.libs`). Their whole grids were compared once in making them: 552,096 runs
+of RADEX, 5,244,912 rows. In the 4,334,213 lines that RADEX calculates to more than
+round-off, every column the package computes itself is the same text; of
+RADEX's own four (the flux, tau, T_ex, T_RJ) at most 695 are not, by 9e-4 at
+most -- those libraries were made with other builds of RADEX. The other
+rows, a sixth, are what RADEX calculates to round-off; a third of them
+differ in their last digits. The ten libraries below the beam (2019-09 to
+2020-01) were made with the line of Sun+2018 Eq. 12 (`--set
+model.width_raw=...` gives it back), and four of those for a uniform sphere,
+made before 2019-10-05, have their fluxes and their masses of H2 a million
+times too large.
 
 ## 10. Making a library of SED templates
 

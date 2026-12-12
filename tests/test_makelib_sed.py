@@ -531,7 +531,9 @@ def test_the_command_line(tmp_path, capsys, monkeypatch):
 
 def test_the_presets_of_the_package():
     assert [(name, preset) for name, preset, _, _ in makelib.presets()] == [
-        ('lvg', 'co_ci'), ('lvg', 'co_ci_varying_abundance'), ('bc03', 'age200myr'), ('bc03', 'age400myr'), ('bc03', 'multiage'),
+        ('lvg', 'co_ci'), ('lvg', 'co_ci_varying_abundance'), ('lvg', 'co_hcn_cs_hcop'), ('lvg', 'one_zone_577'), ('lvg', 'one_zone_577e'),
+        ('lvg', 'one_zone_577f'), ('lvg', 'one_zone_577g'), ('lvg', 'subbeam'), ('lvg', 'subbeam_uniform_sphere'),
+        ('bc03', 'age200myr'), ('bc03', 'age400myr'), ('bc03', 'multiage'),
         ('fsps', 'const_50myr'), ('fsps', 'tau_0p1gyr'), ('fsps', 'tau_1gyr'), ('fsps', 'tau_varying'), ('fsps_ssp', 'default'),
         ('mullaney_agn', 'default'), ('dl07_dust', 'default'), ('dl14_dust', 'default'), ('dl14_dust', 'fir_40_122um'), ('mbb_dust', 'default'),
         ('fir_thick_dust', 'default'), ('fir_thick_dust', 'lambda_eff_100um'), ('fir_thick_dust', 'lambda_eff_80_100_120um'),

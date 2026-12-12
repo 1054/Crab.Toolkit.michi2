@@ -827,6 +827,7 @@ CrabPdBI（`Crab.Toolkit.Python/lib/crab/crabpdbi/CrabPdBI.py`，1509 行，只�
 - 第 4 步做完：`mbb_dust`（默认预设就是 2019 年的 `lib.dust.MBB`）、`fir_thick_dust`（四个预设，默认的发过）、`hfls3_sb`（默认预设是 2017 年的 `lib.HFLS-3_SB`）、`dl14_dust` 加预设 `fir_40_122um`（v05 发过的 `lib.DL07UPD2010FIR40122.DuoCom`）；十一个种类、22 个预设。与参照库逐行对照，都写进了测试：修改黑体 458,712 行逐位相同；光学厚灰体除维恩尾最深处 3,150 个数（旧库在那里溢出成 0）外全同；Draine & Li 的 FIR 库两个分量全同；HFLS-3 的流量全同。**两个尘埃库所用的太阳质量差 3.3e-5**（astropy 的版本不同），各照各的参照库，库里注明，报告给用户。旧表头的几处错（`L_dust` 的波段、Jy 与 mJy、lgMdust）新的库里写准了，数值照旧。设计在 4.7 节"第 4 步做成的"。
 - 第 4 步的修正（`932fe2c`）：CI 在 ubuntu 上挂在 `fir_thick_dust` 的摘要上——`1 − exp(−τ)` 在最长的波长处相消，末位随平台变；改成 `−expm1(−τ)`，与旧库相比多 5 个数（178 万里）末位差 1，测试里单列。
 - 第 5 步做完：`siebenmorgen_agn`（预设 plain、extrapolated、single_hotest、extrapolated_single_hotest、grid；能在五参数的网格里自选范围）、`radio_mm_fir_lines`（预设 default = v05 发的 19 条线的库，all_lines = 今天 CrabPdBI 有的 23 条）；十三个种类、29 个预设。与参照库对照：Siebenmorgen 的 plain 库逐位相同，外插库 5 个流量末位差 1；射电谱线库波长逐位相同、流量 93.6% 逐位相同、其余差末位 1 个单位（2018 年的 CrabPdBI 和 astropy 与今天有 1e-7 的差别）；射电谱线库的列照旧库、行按线宽排（旧库第一个参数线宽变得最慢，不合库格式，`lib check` 报它）。SED 这一组（第 3–5 步）就此做完，报告一次。设计在 4.7 节"第 5 步做成的"。
+- 第 6 步做完（2026-12-13）：LVG 加七个预设（`co_hcn_cs_hcop`、`one_zone_577`/`e`/`f`/`g`、`subbeam`、`subbeam_uniform_sphere`），共九个；配方加了 `geometry`、`on_failure: zero`、距离的规矩和表达式函数 `min`/`max`/`clip`/`pi`；`setup` 会编均匀球的 RADEX。22 个参照库全网格对照过（5,244,912 行：不是 RADEX 自己算的列全部逐字相同，RADEX 自己的列至多 695 行差在末位；数字在设计 4.7 节"第 6 步做成的"），测试里比的是切片。LVG 这一组做完，报告一次。
 
 ## 附录 A：18 项答复与本文的对应
 

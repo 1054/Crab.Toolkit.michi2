@@ -6,7 +6,8 @@ $MICHI2_THIRD_PARTY says, else in `data/third_party/` of a checkout, else in `~/
 the root follows one layout, by which every kind of library finds its files:
 
     radex/         RADEX: bin/radex for macOS on arm64; bin_mac/ for macOS on x86_64 (radex_LVG, radex_uniform_sphere);
-                   bin_linux/ for Linux on x86_64; src/; data/, the files of molecular data
+                   bin_linux/ for Linux on x86_64; src/ (the large velocity gradient); src_uniform_sphere/, the source of
+                   the uniform sphere, from which setup builds radex_uniform_sphere; data/, the files of molecular data
     bc03/          what BC03 printed for the libraries of constant star formation
     fsps/          csp/<run>/: what FSPS printed for composite populations; ssp/: the same for simple populations
     dl07/          the files of Draine and Li (2007) as they were first published
@@ -25,6 +26,7 @@ import fnmatch
 import os
 import platform
 import shutil
+import subprocess
 import tarfile
 import tempfile
 import urllib.request
@@ -32,7 +34,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 __all__ = ['DataError', 'DEFAULT_SOURCE', 'DEFAULT_FSPS', 'GROUPS', 'PROGRAMS', 'NAMES', 'third_party_root', 'root_to_fill',
-           'radex_executable', 'radex_data', 'status', 'copy_from', 'download', 'size_text']
+           'radex_executable', 'radex_data', 'build_uniform_sphere', 'status', 'copy_from', 'download', 'size_text']
 
 RADEX = 'make_lib_LVG/01_RadiativeTransferCode'
 SED = 'make_lib_SED/01_SED_Models'
@@ -41,6 +43,10 @@ DEFAULT_SOURCE = '~/Cloud/Github/Crab.Toolkit.michi2.make.libs'
 DEFAULT_FSPS = '~/Software/_SED_Fitting_/FSPS/fsps'
 ARCHIVES = ('.zip', '.tgz', '.tar.gz', '.tar')
 PARTIAL = '.setup-partial'  # what a file is written as before it has its name: a run cut short leaves no half file that looks whole
+UNIFORM_SOURCE = 'radex/src_uniform_sphere'  # the source of RADEX with a radex.inc that says the uniform sphere
+UNIFORM_NAME = 'radex_uniform_sphere'  # what the RADEX of the uniform sphere is called where the others are
+UNIFORM_INCLUDE = 'radex(copy-uniform-sphere).inc'  # the radex.inc of that source, as make.libs names it
+SOURCES = ('main', 'io', 'readdata', 'matrix', 'background', 'slatec')  # the files of RADEX, in the order of its Makefile
 
 
 class DataError(ValueError):
@@ -187,13 +193,20 @@ class Group:
         return root is not None and all((Path(root) / name).exists() for name in self.probe)
 
 
+# the source of RADEX as make.libs has it for macOS on arm64: its radex.inc is the large velocity gradient, and beside it is the
+# copy that says the uniform sphere
+UNIFORM_SPHERE_SOURCE = Entry(RADEX + '/RADEX/src_mac_arm64', UNIFORM_SOURCE,
+                              only=['*.f', 'Makefile', UNIFORM_INCLUDE])
+
 # what is under the root: the files the libraries read, and -- only to run the models again -- the codes that made them
 GROUPS = [
-    Group('radex', 'lvg', 'RADEX: its executables for macOS (arm64, x86_64) and Linux, its source, and the files of molecular data', [
+    Group('radex', 'lvg', 'RADEX: its executables for macOS (arm64, x86_64) and Linux, its source (the large velocity gradient, and '
+           'that of the uniform sphere), and the files of molecular data', [
         Entry(RADEX + '/RADEX/bin/radex', 'radex/bin/radex'),
         Entry(RADEX + '/RADEX/bin_mac', 'radex/bin_mac', only=['radex_LVG', 'radex_uniform_sphere', 'libgfortran*']),
         Entry(RADEX + '/RADEX/bin_linux/radex_LVG', 'radex/bin_linux/radex_LVG'),
         Entry(RADEX + '/RADEX/src', 'radex/src'),
+        UNIFORM_SPHERE_SOURCE,
         Entry(RADEX + '/RADEX/data', 'radex/data'),
     ], ['radex/data/co.dat', 'radex/data/catom.dat']),
     Group('bc03', 'bc03', 'what BC03 printed: stellar populations of constant star formation at twelve ages', [
@@ -257,24 +270,82 @@ def _root(said, checkout, home=None):
     return None
 
 
-def radex_executable(root=None):
-    """The RADEX of the data for the machine it is run on, or None when there is none: macOS on arm64 runs bin/radex,
-    or what macOS on x86_64 has when it is not there; macOS on x86_64 and Linux on x86_64 what their directory has."""
-    root = third_party_root() if root is None else root
-    if root is None:
-        return None
+def radex_places():
+    """The directories under radex/ that have the RADEX of the machine it is run on, the first the one to prefer; none where
+    RADEX does not run: macOS on arm64 runs what bin/ has, or what macOS on x86_64 has; macOS on x86_64 and Linux on x86_64
+    what their directory has."""
     system, machine = platform.system(), platform.machine()
     if system == 'Darwin':
-        wanted = ['radex/bin/radex', 'radex/bin_mac/radex_LVG'] if machine == 'arm64' else ['radex/bin_mac/radex_LVG']
-    elif system == 'Linux' and machine == 'x86_64':
-        wanted = ['radex/bin_linux/radex_LVG']
-    else:
+        return ['bin', 'bin_mac'] if machine == 'arm64' else ['bin_mac']
+    return ['bin_linux'] if system == 'Linux' and machine == 'x86_64' else []
+
+
+def radex_executable(root=None, geometry='lvg'):
+    """The RADEX of the data for the machine it is run on -- of the large velocity gradient (`geometry` 'lvg') or of the
+    uniform sphere ('uniform_sphere') --, or None when there is none."""
+    root = third_party_root() if root is None else root
+    if root is None or geometry not in ('lvg', 'uniform_sphere'):
         return None
-    for relative in wanted:
-        path = Path(root) / relative
+    for place in radex_places():
+        name = UNIFORM_NAME if geometry == 'uniform_sphere' else ('radex' if place == 'bin' else 'radex_LVG')
+        path = Path(root) / 'radex' / place / name
         if path.is_file() and os.access(path, os.X_OK):
             return str(path)
     return None
+
+
+def _compile(command, where, name):
+    """Run the compiler as `command` says, in `where`; a DataError says what it said when it fails."""
+    made = subprocess.run(command, cwd=where, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if made.returncode != 0:
+        raise DataError('%s did not make %s: %s' % (Path(command[0]).name, name, made.stdout.strip()[-600:]))
+
+
+def build_uniform_sphere(root=None, log=lambda text: None):
+    """Build the RADEX of the uniform sphere for the machine it is run on -- from the source under the root, with gfortran and
+    as the Makefile of RADEX does (-O2) --, unless it is there. Returns its path, or None when it is not built, and says why
+    in `log`: RADEX does not run on this machine, its source is not under the root, or there is no gfortran. Nothing is left
+    of the building."""
+    root = third_party_root() if root is None else root
+    if root is None:
+        return None
+    there = radex_executable(root, 'uniform_sphere')
+    if there:
+        return there
+    source, places = Path(root) / UNIFORM_SOURCE, radex_places()
+    wanted = [source / (name + '.f') for name in SOURCES] + [source / UNIFORM_INCLUDE]
+    compiler = shutil.which('gfortran')
+    if not places:
+        log('The RADEX of the uniform sphere was not built: RADEX does not run on %s %s' % (platform.system(), platform.machine()))
+    elif not all(path.is_file() for path in wanted):
+        log('The RADEX of the uniform sphere was not built: its source is not all under %s (`michi2 makelib setup --from DIR` takes it '
+            'from make.libs)' % source)
+    elif compiler is None:
+        log('The RADEX of the uniform sphere was not built: there is no gfortran to compile it with')
+    else:
+        with tempfile.TemporaryDirectory(prefix='michi2-radex-') as temporary:
+            work = Path(temporary)
+            for path in wanted:
+                shutil.copyfile(path, work / ('radex.inc' if path.name == UNIFORM_INCLUDE else path.name))  # what the sources include
+            for name in SOURCES:
+                _compile([compiler, '-O2', '-c', name + '.f', '-o', name + '.o'], work, name + '.o')
+            _compile([compiler, '-O2'] + [name + '.o' for name in SOURCES] + ['-o', 'radex', '-s'], work, 'radex')
+            target = Path(root) / 'radex' / places[0] / UNIFORM_NAME
+            with open(work / 'radex', 'rb') as stream:
+                _write(target, 0o755, lambda out: shutil.copyfileobj(stream, out))
+        log('Built the RADEX of the uniform sphere: %s, from %s with %s' % (target, source, compiler))
+        return str(target)
+    return None
+
+
+def _uniform_sphere_from(source, root, log):
+    """Of `setup --from`: the source of the RADEX of the uniform sphere put under the root when it is not there -- the group
+    was there before the source was taken along --, and the RADEX built (`build_uniform_sphere`)."""
+    if not (Path(root) / UNIFORM_SOURCE / UNIFORM_INCLUDE).is_file():
+        plan = UNIFORM_SPHERE_SOURCE.plan(source)
+        if plan is not None and plan.put(root):
+            log('radex: the source of the uniform sphere written to %s' % (Path(root) / UNIFORM_SOURCE))
+    build_uniform_sphere(root, log)
 
 
 def radex_data(root=None):
@@ -330,6 +401,8 @@ def copy_from(source, root=None, only=None, force=False, programs=False, fsps=No
             log('%s: %d files written to %s' % (group.name, count, root))
         if missing:
             log('%s: there is no %s in %s' % (group.name, ', '.join(missing), where))
+    if any(group.name == 'radex' for group in wanted):
+        _uniform_sphere_from(source, root, log)
 
 
 def download(url, root=None, sha256_of=None, log=lambda text: None):
