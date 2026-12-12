@@ -1,0 +1,5 @@
+Extended Tkin from 25K down to 5K. 
+[CO/H2]/(dv/dr) = 5e-5/5 = 1e-5.
+[CI/H2]/(dv/dr) = 1e-5/5 = 2e-6.
+20221029.
+

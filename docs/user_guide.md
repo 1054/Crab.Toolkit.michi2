@@ -502,7 +502,9 @@ those of LAMDA (https://home.strw.leidenuniv.nl/~moldata/).
 `--radex` is the executable, or `$MICHI2_RADEX`; `--data-dir` the directory
 of the files of molecular data, or `$MICHI2_RADEX_DATA`, else `../data` next
 to the executable. The library of the demo takes 6273 runs of RADEX, 11 s
-with twelve at a time on a laptop.
+with twelve at a time on a laptop. Where RADEX and its data come from and
+how it is built is in [models.md](models.md); the SuperMongo macros that
+made the old libraries are kept in `makelib/` of the checkout.
 
 What is written, into `--out` (`makelib_output` unless said):
 
@@ -613,7 +615,9 @@ rest-frame (the `(1+z)` of the formula in its header is applied in the fit),
 so nothing of a redshift goes into it. The recipes of the package are in
 `michi2/makelib/recipes/sed/`: each is one of the libraries that came with
 michi2 v05 -- but `fsps_csp_tau_varying`, the library of 2025 --, and gives it
-back (the last subsection but one).
+back (the last subsection but one). The scripts with which the libraries of
+v05 were made (SuperMongo, IDL) are kept in `makelib/` of the checkout, with
+a table of which recipe makes each of their libraries now.
 
 | recipe | what it makes |
 |---|---|
@@ -652,7 +656,8 @@ them:
 That directory is `--models DIR`, or `$MICHI2_SED_MODELS`, or `models:` in the
 recipe; a relative one is relative to where it is given (the recipe, or the
 command line), and a file named in a recipe is relative to it. Only the radio
-power laws need nothing.
+power laws need nothing. Where each model comes from, how it is built and
+what was run for the libraries of v05 is in [models.md](models.md).
 
 What is written, into `--out` (`makelib_output` unless said): `<name>.SED`,
 `<name>.fits`, `<name>.fits.gz` or `<name>.h5`, by `formats` of the recipe
