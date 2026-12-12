@@ -61,9 +61,7 @@ makes the new tables and plots from a fit made by the v05 scripts below, and
 the header: `makelib lvg` a library of line ladders, RADEX over a grid;
 `makelib sed` a library of SED templates from what BC03, FSPS, Draine & Li or
 Mullaney et al. printed (the models are not in the package: where each comes
-from and how to build it is in [`docs/models.md`](docs/models.md)). The
-scripts with which the libraries of v05 were made -- SuperMongo, IDL -- are
-kept in [`makelib/`](makelib/README.md). A SED fit goes
+from and how to build it is in [`docs/models.md`](docs/models.md)). A SED fit goes
 by default through the filter curves the package has for the bands of the
 photometry, and fits every other point at its wavelength (`sed.filters: none`
 fits them all there, as the v05 scripts did). The guide is

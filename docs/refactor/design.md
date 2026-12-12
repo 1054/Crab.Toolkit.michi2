@@ -249,7 +249,7 @@ src/michi2/
 
 包的源码在仓库的 `src/michi2/`。`pip install .` 用 CMake 编核心并把可执行文件放进包里（第 8 节）。
 
-**仓库的一级目录（2026-12-12，M5 第三步）。** 与需求第 8 节的草案相比只差一处：Python 包在 `src/michi2/`，不在顶层的 `michi2/`（M4 起就这样，你确认 M4 时认可了）。第三步加了顶层的 `makelib/`：`make.libs` 里你自己的脚本和笔记，142 个文本文件，0.64 MB（SuperMongo 宏 60 个、IDL 程序 9 个、Python 脚本 10 个、shell 脚本 25 个，其余是笔记、说明和留着的那几个输入文件），路径照原样，冻结；不属于 Python 包，不进 wheel。`makelib/README.md` 写了每个脚本当时做的库、现在做同一个库的配方，以及哪些没带进来：第三方的模型和代码（RADEX、RADMC-3D、BC03、FSPS、Draine & Li 的文件、Mullaney 的表；从哪取、怎么编，写在 `docs/models.md`）、做出来的库（约 3 GB，留给数据发布）、运行留下的东西（RADEX 的输入输出和日志、SuperMongo 的历史、图、论文）、碰巧是文本的数据表、别人写的代码（FSPS 自带的 `read_spec.pro`、RADEX 自带的两个 Python 脚本、别人写的驱动 BC03 的脚本等）、读合作方测光的测试脚本和三条提到人的笔记。对副本只动了一处：做演示库的那个宏，文件名里带着演示数据源的名字，改名为 `…_for_the_demo.sm`，正文里两处换成同一个词；其余逐字节与原处相同。权限：带 shebang 的 35 个脚本在 git 里是可执行的（`tests/test_legacy_scripts_compile.py` 要求这样），其余 644；一个三行的没写完的小脚本在 `test_legacy_scripts_compile.py` 的例外名单里。顶层的其余条目和 M7 要移的见需求第 8 节；`tests/test_makelib_scripts.py` 把一级目录的名单钉住了，添一个顶层目录就得改它，`tests/test_package_install.py` 查 wheel 里没有顶层的 `makelib/`。
+**仓库的一级目录（2026-12-12）。** 与需求第 8 节的草案相比只差一处：Python 包在 `src/michi2/`，不在顶层的 `michi2/`（M4 起就这样，你确认 M4 时认可了）。造库的 Python 代码和配方都在包里的 `src/michi2/makelib/`；`make.libs` 里原来的 SuperMongo 和 IDL 脚本**留在 `make.libs` 里作参照，不拷贝进仓库**——功能要全部用 Python 重新实现（你 2026-12-12 定的；同一天我曾把 142 个旧脚本拷进顶层的 `makelib/`，已撤回）。顶层的其余条目和 M7 要移的见需求第 8 节；`tests/test_repository_layout.py` 把一级目录的名单钉住了，添一个顶层目录就得改它。第三方的东西从哪取、怎么编，写在 `docs/models.md`。
 
 ### 4.3 配置
 
@@ -492,12 +492,7 @@ M5 第二步的测试（2026-12-12；`tests/test_makelib_sed.py` 30 个；`MICHI
 - 命令行：列表里两类都有、`--formats`、`--set` 记进库头、自己的配方文件、另一类的名字找不到、找不到模型的三种说法、`--models` 和环境变量。
 - 与发出去的库逐行对照（4.6 节"与发出去的库对照"），每一条允许的差都写明了原因并且核对了机制（BC03 只在 0.63 µm；FSPS 每一个不同的流量都等于用发出去的波长算消光；SFR 小于单精度能表示的数；简单星族的第一个年龄）。
 
-M5 第三步的测试（2026-12-12；`tests/test_makelib_scripts.py` 4 个，不到一秒）：
-
-- `makelib/` 里只有小的文本文件：每一种是脚本、笔记或留着的输入文件，每个都能按 UTF-8 读，都小于 1 MB，没有点开头的文件、没有 `.smhist`，路径里没有第三方的代码（`read_spec.pro`、RADMC-3D、RADEX 和 BC03 的源码目录、RADEX 自带的两个脚本、读 BC03 输出的别人的代码）和测试脚本。
-- `makelib/README.md` 说的是实情：文件的个数和大小、每一种有几个，都数得出来；表里点名的每个脚本和目录都在；表里写的每个配方确实是包里的、而且是它说的那一类。
-- 仓库的一级目录是一张写明的名单（新的在旁边，旧的留在原地直到 M7；只看 git 跟踪的文件——CI 会往检出里写一个 `pytest.log`）；`tests/test_package_install.py` 多查两条：wheel 里没有顶层的 `makelib/`，有 SED 的配方。
-- 教训：这两条测试和 `test_legacy_scripts_compile.py` 看的是 git 的索引，**要先暂存再跑最后一遍全量**。`523cb44` 是在暂存之前跑的全量，本地全绿，CI 却红了三处（顶层多了 CI 自己的 `pytest.log`；并入的脚本全是 644；一个不编译的小脚本），在下一个提交里修好。
+M5 第三步留下的测试（2026-12-12；`tests/test_repository_layout.py` 1 个）：仓库的一级目录是一张写明的名单（新的在旁边，旧的留在原地直到 M7；只看 git 跟踪的文件——CI 会往检出里写一个 `pytest.log`）。教训也记在这里：读 git 索引的测试（`test_legacy_scripts_compile.py` 和这一条）看不见没暂存的文件，**要先暂存再跑最后一遍全量**（那一步第一次提交就是这样在 CI 上红的）。
 
 基准数据（M0 冻结）：
 
@@ -525,7 +520,7 @@ M5 第三步的测试（2026-12-12；`tests/test_makelib_scripts.py` 4 个，不
 | `bin/bin_mac`、`bin/bin_linux_*` 里的预编译二进制 | 从源码构建 |
 | `data/lib_SED`、`data/lib_LVG` 的压缩包 | 数据发布，`michi2 data fetch` 下载 |
 | `batch/run_michi2*` | `examples/` 加一个 Slurm 的示例 |
-| `make.libs`（SuperMongo、IDL） | `src/michi2/makelib/`（Python 配方）；原来的脚本冻结在顶层的 `makelib/`（M5 第三步，2026-12-12） |
+| `make.libs`（SuperMongo、IDL） | `src/michi2/makelib/`（Python；旧脚本留在 `make.libs` 里作参照、不进仓库，功能要全部用 Python 重新实现——计划待你确认） |
 | `demo/` | `examples/` 和 `tests/fixtures/` |
 | 以上旧文件本身 | 过渡期间原地可用，M7 移入 `legacy/` |
 
@@ -578,7 +573,7 @@ M5 第三步的测试（2026-12-12；`tests/test_makelib_scripts.py` 4 个，不
 
 **M4 Python 包与命令行。** 新的包、配置、两个适配层、后处理、物理量（依据附录里的清单）、绘图、逐像素批量的第一版、用户指南；过渡期的旧脚本兼容。已完成（2026-12-11），等你确认。
 
-**M5 造库并入。** RADEX 的 Python 驱动；首批配方；SED 库组装的 Python 化。第一步（LVG，2026-12-12）：驱动、配方的表达式、CO 和 C I 的两个配方、库头的记录、`michi2 makelib`（4.6 节）。第二步（SED，2026-12-12）：读 BC03、FSPS、Draine & Li、Mullaney 的输出，Calzetti 的消光，六类配方，13 个包里的配方，`michi2 makelib sed`，与发出去的 15 个库对照（4.6 节）；已由你确认，积分的步长保持旧库的取值（需求第 12.11 节）。第三步（并入 `make.libs` 的脚本和重划一级目录，2026-12-12）：你自己的脚本和笔记进顶层的 `makelib/`，第三方模型和 RADEX 从哪取、怎么编，写在 `docs/models.md`，一级目录按建成的样子记在需求第 8 节（4.2 节末尾）。CO 加 HCN 加 CS 加 HCO⁺ 的配方排在最后。
+**M5 造库并入。** RADEX 的 Python 驱动；首批配方；SED 库组装的 Python 化。第一步（LVG，2026-12-12）：驱动、配方的表达式、CO 和 C I 的两个配方、库头的记录、`michi2 makelib`（4.6 节）。第二步（SED，2026-12-12）：读 BC03、FSPS、Draine & Li、Mullaney 的输出，Calzetti 的消光，六类配方，13 个包里的配方，`michi2 makelib sed`，与发出去的 15 个库对照（4.6 节）；已由你确认，积分的步长保持旧库的取值（需求第 12.11 节）。第三步（2026-12-12）：`docs/models.md` 写了第三方模型和 RADEX 从哪取、怎么编，一级目录按建成的样子记在需求第 8 节（4.2 节）。同一天我曾把 `make.libs` 里的旧脚本拷进顶层的 `makelib/`，你定了不这样办（要重新用 Python 实现全部功能），已撤回；makelib 的重新规划见需求第 12.13 节。
 
 **M6 Web 前端。** 三个页面。
 

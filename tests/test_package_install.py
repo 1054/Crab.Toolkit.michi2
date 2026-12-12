@@ -7,7 +7,6 @@ import os
 import subprocess
 import sys
 import venv
-import zipfile
 from pathlib import Path
 
 import legacy_commands as L
@@ -26,9 +25,6 @@ def test_the_wheel_installs_and_the_command_runs_outside_the_checkout(tmp_path):
     run([sys.executable, '-m', 'pip', 'wheel', REPO, '--no-deps', '--no-build-isolation', '-w', dist], tmp_path)
     wheel = next(dist.glob('michi2-*.whl'))
     assert wheel.is_file()
-    in_wheel = zipfile.ZipFile(wheel).namelist()
-    assert not [name for name in in_wheel if name.startswith('makelib/')]  # the old scripts of makelib/ are not a package
-    assert 'michi2/makelib/recipes/sed/radio_powerlaw.yaml' in in_wheel
 
     home = tmp_path / 'venv'
     venv.EnvBuilder(with_pip=True, system_site_packages=True).create(home)

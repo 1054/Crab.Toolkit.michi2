@@ -1,2 +1,0 @@
-/usr/local/Cellar/gcc/12.2.0/lib/gcc/current/libgfortran.5.dylib
-

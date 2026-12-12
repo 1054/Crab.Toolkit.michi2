@@ -503,8 +503,7 @@ those of LAMDA (https://home.strw.leidenuniv.nl/~moldata/).
 of the files of molecular data, or `$MICHI2_RADEX_DATA`, else `../data` next
 to the executable. The library of the demo takes 6273 runs of RADEX, 11 s
 with twelve at a time on a laptop. Where RADEX and its data come from and
-how it is built is in [models.md](models.md); the SuperMongo macros that
-made the old libraries are kept in `makelib/` of the checkout.
+how it is built is in [models.md](models.md).
 
 What is written, into `--out` (`makelib_output` unless said):
 
@@ -615,9 +614,7 @@ rest-frame (the `(1+z)` of the formula in its header is applied in the fit),
 so nothing of a redshift goes into it. The recipes of the package are in
 `michi2/makelib/recipes/sed/`: each is one of the libraries that came with
 michi2 v05 -- but `fsps_csp_tau_varying`, the library of 2025 --, and gives it
-back (the last subsection but one). The scripts with which the libraries of
-v05 were made (SuperMongo, IDL) are kept in `makelib/` of the checkout, with
-a table of which recipe makes each of their libraries now.
+back (the last subsection but one).
 
 | recipe | what it makes |
 |---|---|

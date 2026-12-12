@@ -14,6 +14,3 @@ build/
 src/michi2/_core_bin/
 src/michi2.egg-info/
 dist/
-
-# the old scripts in makelib/ are kept as they were, their older versions too
-!makelib/**

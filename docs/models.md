@@ -6,7 +6,8 @@ package gives the way to get them, not the files. This page says of each
 where it comes from, how it is built, and what was run for the libraries that
 michi2 v05 shipped. How a recipe then reads the files is in the user guide
 (sections 9 and 10). The scripts with which the old libraries were made are
-in `makelib/`, with their notes.
+kept outside the repository, in the directory `Crab.Toolkit.michi2.make.libs`,
+with the notes that say how the models were run.
 
 ## 1. What there is
 
@@ -87,7 +88,8 @@ The library over ten ages reads a table too,
 `out_constant_SFH_age_and_mass_tot.txt`: a row an age, with the age in years,
 the stellar mass, the SFR and the mass returned to the gas, gathered from
 what the run printed at that age. The notes of all this are in
-`makelib/make_lib_SED/01_SED_Models/BC03/`, with the two input files that
+`Crab.Toolkit.michi2.make.libs/make_lib_SED/01_SED_Models/BC03/`, with the input
+files that
 were kept; the one called `inputfile_constant_SFH_200Myr` is for
 `galaxevpl`, the other driver of BC03, and is not what made these spectra.
 
@@ -111,9 +113,10 @@ the list of FSPS (20 is the solar one), whether to add dust (no), and the
 name of the output. It writes `$SPS_HOME/OUTPUTS/<name>.out.spec`, which is
 what the recipes read, and `<name>.out.mags`. The run of fifteen time scales
 is written out in
-`makelib/make_lib_SED/01_SED_Models/FSPS/a_dzliu_code_run_fsps_csp_tau_varying.bash`;
+`Crab.Toolkit.michi2.make.libs/make_lib_SED/01_SED_Models/FSPS/a_dzliu_code_run_fsps_csp_tau_varying.bash`;
 the others are named by what they were given, and the ReadMe of the directory
-of a library in `makelib/make_lib_SED/02_Make_Lib_SED/` says how it went:
+of a library in `Crab.Toolkit.michi2.make.libs/make_lib_SED/02_Make_Lib_SED/`
+says how it went:
 
 | the run of FSPS | what it was asked |
 |---|---|
