@@ -1,40 +1,24 @@
 {
- "lvg": {
-  "co_ci": {
-   "lib_z_2.125_with_CO_and_C_atom_dV_129_CICO_1p0.lvg": {
-    "rows": 52440,
-    "sha256": "0eb6d102ec66fc182ec0cb3e552fa2c6cd20b740eb091ade9e681556f44b5bc0"
-   }
-  },
-  "co_ci_varying_abundance": {
-   "lib_z_0.000_with_CO_and_C_atom_dV_5_vary_XCICO.lvg": {
-    "rows": 105944,
-    "sha256": "f042ce71b8c0e937afa0aa5bb4bb3962cddf2ed40b1cd02d9682b53b720b359d"
-   }
-  },
-  "radex": "5a2c111ab7e38204f0d6d5b4bd8193cebab9ef7ac959223859313657ffe733ca"
- },
- "note": "Made on 2026-12-12 with the package at 1ec7f80 (M5), by tests/baseline/make_makelib_digests.py: every recipe of the package, in ASCII. What is hashed is the data rows of a library, the lines after its header, as they are written; the header has the date and the recipe. The line ladders are those of the RADEX whose SHA-256 is said (radex/bin/radex of the third-party data, built on an arm64 Mac): another build gives the weakest lines in other last digits (user guide, section 9).",
- "sed": {
-  "bc03_const_sfh_age200myr": {
+ "libraries": {
+  "bc03/age200myr": {
    "lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age200Myr.EBV.SED": {
     "rows": 22253,
     "sha256": "32c74d9fa48167ac3745932f1ed5e37d7fc3c5d4e38ed2c0253d822f973d4813"
    }
   },
-  "bc03_const_sfh_age400myr": {
+  "bc03/age400myr": {
    "lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age400Myr.EBV.SED": {
     "rows": 22253,
     "sha256": "3543eb1eb127f2d1d0b125f5bf1a3ee6374859e46b050ed314188c1b0c355089"
    }
   },
-  "bc03_const_sfh_multiage": {
+  "bc03/multiage": {
    "lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.MultiAge.EBV.SED": {
     "rows": 283220,
     "sha256": "82bfaa9386fa69279236e3c023347652683d9d246b4577c8c9354adefc476de4"
    }
   },
-  "dl07_duocom": {
+  "dl07_dust/default": {
    "lib.DL07.HiExCom.SED": {
     "rows": 154154,
     "sha256": "230e107c50aeef010c58bdbb50b77f07f6c6616fb9742a870473776d472495fc"
@@ -44,7 +28,7 @@
     "sha256": "2d1daaa805b5c87e1d4ad411ea9ca0ca4ca6ea86aa2f38d66041fea4e6ceed2b"
    }
   },
-  "dl07_up2010_duocom": {
+  "dl14_dust/default": {
    "lib.DL07UPD2010.HiExCom.SED": {
     "rows": 396396,
     "sha256": "a716acaaeb5e426388dc002881769822ef9cf974fd1b4ba8f857a80bef897434"
@@ -54,53 +38,67 @@
     "sha256": "cea708b3f0a8fb5b6f3798b5f7e155e4b8f6eacd13287fef4014ae89643f6877"
    }
   },
-  "fsps_csp_const_50myr": {
+  "fsps/const_50myr": {
    "lib.FSPS.CSP.const.50Myr.Padova.BaSeL.Z0.0096.EBV.SED": {
     "rows": 58890,
     "sha256": "8d74ded55bb4776d0630eda8e5b8dafd930e07d0b637263f21b4666af781b870"
    }
   },
-  "fsps_csp_tau_0p1gyr": {
+  "fsps/tau_0p1gyr": {
    "lib.FSPS.CSP.tau.0p1Gyr.Padova.BaSeL.Z0.0190.EBV.SED": {
     "rows": 117780,
     "sha256": "08e2a828579c491a811437477b40b0b6eff61cbd1e0554aad0dcfe5d9c93eb7c"
    }
   },
-  "fsps_csp_tau_1gyr": {
+  "fsps/tau_1gyr": {
    "lib.FSPS.CSP.tau.1Gyr.Padova.BaSeL.Z0.0190.EBV.SED": {
     "rows": 117780,
     "sha256": "5c82a2571e54ff24f45bd9c2d4a17f67c7fff74997cc800a4f8475be643d7465"
    }
   },
-  "fsps_csp_tau_varying": {
+  "fsps/tau_varying": {
    "lib.FSPS.CSP.tau.varying.Padova.BaSeL.Z0.0190.EBV.SED": {
     "rows": 3533400,
     "sha256": "5c0fdd3d234c0143acd6c0e41439e0f3bbd95b9fe63a80f5ddb04a4bcaeb3898"
    }
   },
-  "fsps_ssp": {
+  "fsps_ssp/default": {
    "lib.FSPS.SSP.Padova.BaSeL.Z0.0190.EBV.SED": {
     "rows": 53001,
     "sha256": "3ba9414494fdc98b442bed2b29225eb87ec239d8d8711251f6f8141f050dbf75"
    }
   },
-  "mullaney_agn": {
+  "lvg/co_ci": {
+   "lib_z_2.125_with_CO_and_C_atom_dV_129_CICO_1p0.lvg": {
+    "rows": 52440,
+    "sha256": "0eb6d102ec66fc182ec0cb3e552fa2c6cd20b740eb091ade9e681556f44b5bc0"
+   }
+  },
+  "lvg/co_ci_varying_abundance": {
+   "lib_z_0.000_with_CO_and_C_atom_dV_5_vary_XCICO.lvg": {
+    "rows": 105944,
+    "sha256": "f042ce71b8c0e937afa0aa5bb4bb3962cddf2ed40b1cd02d9682b53b720b359d"
+   }
+  },
+  "mullaney_agn/default": {
    "lib.MullaneyAGN.SED": {
     "rows": 1512,
     "sha256": "731437a1703e46ff7b724574571826718fe053b535cfad9a63d4a6dd4c02eb30"
    }
   },
-  "radio_powerlaw": {
-   "lib.RadioPowerlaw.Varied.Slope.SED": {
-    "rows": 606,
-    "sha256": "81091f3b7fbb25b65ec21606fb4645fa0568a81d927f1fa58d57b48b08d389ed"
-   }
-  },
-  "radio_powerlaw_single": {
+  "radio_powerlaw/single": {
    "lib.RadioPowerlaw.Single.SED": {
     "rows": 101,
     "sha256": "d4c8d1d9cca0013fead7b72e0e110248b93df0b5149a0442e9bc9c536354ff5a"
    }
+  },
+  "radio_powerlaw/varied_slope": {
+   "lib.RadioPowerlaw.Varied.Slope.SED": {
+    "rows": 606,
+    "sha256": "81091f3b7fbb25b65ec21606fb4645fa0568a81d927f1fa58d57b48b08d389ed"
+   }
   }
- }
+ },
+ "radex": "5a2c111ab7e38204f0d6d5b4bd8193cebab9ef7ac959223859313657ffe733ca",
+ "note": "Made on 2026-12-12 with the package at 1ec7f80, by tests/baseline/make_makelib_digests.py, before anything of the kinds and the presets was written: every preset of the package (then a recipe of it), in ASCII. What is hashed is the data rows of a library, the lines after its header, as they are written; the header has the date and the recipe. A key is <kind>/<preset>. The line ladders are those of the RADEX whose SHA-256 is said (radex/bin/radex of the third-party data, built on an arm64 Mac): another build gives the weakest lines in other last digits (user guide, section 9)."
 }

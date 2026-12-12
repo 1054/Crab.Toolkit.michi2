@@ -16,11 +16,11 @@ from michi2 import lib, makelib
 from michi2.adapters.base import Component, peek_library
 from michi2.adapters.sed import kind_of
 from michi2.cli import main
-from michi2.makelib import _sed
+from michi2.makelib import _assemble, _kernel, _kinds, _readers
 from michi2.makelib._expression import RecipeError
 
 REPO = Path(__file__).resolve().parents[1]
-RECIPES = REPO / 'src' / 'michi2' / 'makelib' / 'recipes' / 'sed'
+PRESETS = REPO / 'src' / 'michi2' / 'makelib' / 'presets'
 SHIPPED = REPO / 'data' / 'lib_SED'
 
 
@@ -28,7 +28,7 @@ SHIPPED = REPO / 'data' / 'lib_SED'
 
 def test_the_law_of_calzetti():
     wave = np.array([0.05, 0.12, 0.3, 0.55, 0.6299, 0.63, 0.6301, 1.0, 2.2, 5500.0, 1e4, 2e4])
-    k = _sed.calzetti(wave)
+    k = _kernel.calzetti(wave)
     ultraviolet = lambda w: 2.659 * (-2.156 + 1.509 / w - 0.198 / w ** 2 + 0.011 / w ** 3) + 4.05
     optical = lambda w: 2.659 * (-1.857 + 1.040 / w) + 4.05
     for n, w in enumerate(wave):
@@ -46,63 +46,63 @@ def test_the_law_of_calzetti():
     assert optical(5500.0) < 0 and k[9] == 0.0 and k[0] > 100.0 and k[1] > 10.0
     assert 4.0 < ultraviolet(0.55) < 10.0 and np.all(k >= 0)  # R_V is 4.05
     with pytest.raises(RecipeError, match='wavelengths must be above 0'):
-        _sed.calzetti([0.1, 0.0])
+        _kernel.calzetti([0.1, 0.0])
 
 
 def test_attenuation():
     wave = np.logspace(-1, 4, 300)
     flux = 1e-20 * (wave / 10.0) ** -1.5
-    np.testing.assert_allclose(_sed.attenuate(flux, wave, 0.0), flux, rtol=1e-13, atol=0)
+    np.testing.assert_allclose(_kernel.attenuate(flux, wave, 0.0), flux, rtol=1e-13, atol=0)
     for ebv in (0.1, 0.5, 1.3):
-        dimmed = _sed.attenuate(flux, wave, ebv)
-        np.testing.assert_allclose(dimmed / flux, 10.0 ** (-0.4 * ebv * _sed.calzetti(wave)), rtol=1e-12)
+        dimmed = _kernel.attenuate(flux, wave, ebv)
+        np.testing.assert_allclose(dimmed / flux, 10.0 ** (-0.4 * ebv * _kernel.calzetti(wave)), rtol=1e-12)
         assert np.all(dimmed <= flux * (1 + 1e-12)) and np.all(dimmed[wave < 3.0] < flux[wave < 3.0]) and np.all(dimmed >= 1e-30)  # none where k is 0
     # nothing under 1e-30 is kept: the old scripts made sure a library had no flux of 0
-    np.testing.assert_allclose(_sed.attenuate([1e-40, 1e-30, 1e-29], [1.0, 1.0, 1.0], 0.0), [1e-30, 1e-30, 1e-29], rtol=1e-12)
-    np.testing.assert_array_equal(_sed.attenuate(np.zeros(50), np.logspace(0, 3, 50), 1.0), np.full(50, 1e-30))
+    np.testing.assert_allclose(_kernel.attenuate([1e-40, 1e-30, 1e-29], [1.0, 1.0, 1.0], 0.0), [1e-30, 1e-30, 1e-29], rtol=1e-12)
+    np.testing.assert_array_equal(_kernel.attenuate(np.zeros(50), np.logspace(0, 3, 50), 1.0), np.full(50, 1e-30))
 
 
 def test_the_integral_is_what_calc_ltir_gave():
     wave = np.logspace(0, 3, 400)  # um
     # nu f_nu linear in the wavelength: the spline is exact, beyond the ends of the spectrum too, and the integral is known in closed form
     a, b = 2.0, -0.5
-    flux = (a + b * wave) * wave / _sed.C_UM_GHZ
+    flux = (a + b * wave) * wave / _kernel.C_UM_GHZ
     for (w1, w2), step in (((8.0, 1000.0), 0.005), ((40.0, 400.0), 0.0001), ((1.0, 1000.0), 0.005), ((0.5, 3000.0), 0.002)):
-        got = _sed.integrated(wave, flux, (w1, w2), step)
+        got = _kernel.integrated(wave, flux, (w1, w2), step)
         # the grid: from lg(c/w1) down by `step` as long as it is above lg(c/w2), as SuperMongo makes a sequence
-        count = int(math.floor((math.log10(_sed.C_UM_GHZ / w1) - math.log10(_sed.C_UM_GHZ / w2)) / step + 1e-9)) + 1
-        lognu = math.log10(_sed.C_UM_GHZ / w1) - step * np.arange(count)
-        grid = _sed.C_UM_GHZ / 10.0 ** lognu
+        count = int(math.floor((math.log10(_kernel.C_UM_GHZ / w1) - math.log10(_kernel.C_UM_GHZ / w2)) / step + 1e-9)) + 1
+        lognu = math.log10(_kernel.C_UM_GHZ / w1) - step * np.arange(count)
+        grid = _kernel.C_UM_GHZ / 10.0 ** lognu
         # the integral is the sum of nu f_nu on the grid times the step in ln(nu) -- each point standing for a whole
         # step, not a trapezoid --, and nu f_nu is a + b w there, the spline of it being exact: the sum is in closed form, the
         # wavelength climbing by 10**step a point, in mJy GHz per Mpc^2
         ratio = 10.0 ** step
         exact = step * math.log(10.0) * (count * a + b * grid[0] * (ratio ** count - 1.0) / (ratio - 1.0))
-        assert got == pytest.approx(exact / _sed.MJY_GHZ_PER_LSUN_MPC2, rel=1e-10)
+        assert got == pytest.approx(exact / _kernel.MJY_GHZ_PER_LSUN_MPC2, rel=1e-10)
     # 1 mJy at every wavelength: nu f_nu is c over lambda; its spline is not exact, but to a part in 1e5 of the sum it is
     w = np.logspace(-1, 4, 1000)
-    got = _sed.integrated(w, np.ones_like(w), (8.0, 1000.0), 0.005)
+    got = _kernel.integrated(w, np.ones_like(w), (8.0, 1000.0), 0.005)
     ratio, count = 10.0 ** 0.005, 420
-    exact = 0.005 * math.log(10.0) * _sed.C_UM_GHZ / 8.0 * (1.0 - ratio ** -count) / (1.0 - ratio ** -1)
-    assert got == pytest.approx(exact / _sed.MJY_GHZ_PER_LSUN_MPC2, rel=1e-4)
+    exact = 0.005 * math.log(10.0) * _kernel.C_UM_GHZ / 8.0 * (1.0 - ratio ** -count) / (1.0 - ratio ** -1)
+    assert got == pytest.approx(exact / _kernel.MJY_GHZ_PER_LSUN_MPC2, rel=1e-4)
     # the order of the spectrum is not kept: a descending one gives the same
-    assert _sed.integrated(wave[::-1], flux[::-1], (8.0, 1000.0), 0.005) == _sed.integrated(wave, flux, (8.0, 1000.0), 0.005)
+    assert _kernel.integrated(wave[::-1], flux[::-1], (8.0, 1000.0), 0.005) == _kernel.integrated(wave, flux, (8.0, 1000.0), 0.005)
     for bad in ((1000.0, 8.0), (0.0, 1000.0)):
         with pytest.raises(RecipeError, match='the band goes from a shorter wavelength'):
-            _sed.integrated(wave, flux, bad, 0.005)
+            _kernel.integrated(wave, flux, bad, 0.005)
     with pytest.raises(RecipeError, match='the step is above 0'):
-        _sed.integrated(wave, flux, (8.0, 1000.0), 0.0)
+        _kernel.integrated(wave, flux, (8.0, 1000.0), 0.0)
     with pytest.raises(RecipeError, match='at least three'):
-        _sed.integrated([1.0, 2.0], [1.0, 2.0], (1.0, 2.0), 0.1)
+        _kernel.integrated([1.0, 2.0], [1.0, 2.0], (1.0, 2.0), 0.1)
 
 
 def test_the_dust_of_draine_and_li_is_normalised():
     wave, vfv = np.array([10.0, 100.0]), np.array([1e-24, 2e-24])
-    got = _sed.dl07_flux(wave, vfv, 0.01)
+    got = _kernel.dl07_flux(wave, vfv, 0.01)
     # as the macro wrote it: per H, then a solar mass of dust at a square megaparsec (Magdis et al. 2012, eq. 2)
     per_hydrogen = (vfv * 1e23 / 2.99792458e8 * wave * 1e-6) * 1e3
     np.testing.assert_allclose(got, per_hydrogen * (1.98892e33 / 1.67262158e-24 / 0.01) / (4 * math.pi * 9.52140e48), rtol=1e-12)
-    assert np.all(_sed.dl07_flux(wave, vfv, 0.02) == 0.5 * got)  # twice the dust for the same emission: half per solar mass of dust
+    assert np.all(_kernel.dl07_flux(wave, vfv, 0.02) == 0.5 * got)  # twice the dust for the same emission: half per solar mass of dust
 
 
 # ---- reading what the models left
@@ -121,7 +121,7 @@ FSPS_SPEC = '''#   Log(Z/Zsol):  0.000
 def test_reading_the_output_of_fsps(tmp_path):
     path = tmp_path / 'CSP.out.spec'
     path.write_text(FSPS_SPEC)
-    run = _sed.read_fsps(path)
+    run = _readers.read_fsps(path)
     np.testing.assert_array_equal(run['wave_A'], [91.0, 94.0, 100.0, 1000.0, 10000.0])
     np.testing.assert_array_equal(run['log_age'], [5.0, 6.0, 7.0])
     np.testing.assert_array_equal(run['log_mass'], [-1.0, 0.0, 0.5])
@@ -130,12 +130,12 @@ def test_reading_the_output_of_fsps(tmp_path):
     np.testing.assert_array_equal(run['spec'], [[1.0, 2.0, 3.0, 4.0, 5.0], [2.0, 3.0, 4.0, 5.0, 6.0], [3.0, 4.0, 5.0, 6.0, 7.0]])
     path.write_text(FSPS_SPEC.replace(' 3 5', ' 3 4'))
     with pytest.raises(RecipeError, match='says 3 ages and 4 wavelengths, and has 32 numbers where 28 were expected'):
-        _sed.read_fsps(path)
+        _readers.read_fsps(path)
     path.write_text('# nothing\n')
     with pytest.raises(RecipeError, match='no data in it'):
-        _sed.read_fsps(path)
+        _readers.read_fsps(path)
     with pytest.raises(RecipeError, match='cannot read'):
-        _sed.read_fsps(tmp_path / 'nowhere.spec')
+        _readers.read_fsps(tmp_path / 'nowhere.spec')
 
 
 # ---- a library of every kind, on inputs written for the tests
@@ -179,7 +179,7 @@ def write_fsps(root, *taus):
 def recipe_of(kind, tmp_path, **more):
     given = {'kind': 'sed.' + kind, 'name': 'test', 'formats': ['ascii', 'fits']}
     given.update(more)
-    return _sed.KINDS[kind](given, text='kind: sed.%s' % kind, base=tmp_path)
+    return _kinds.BUILDERS['sed.' + kind](given, text='kind: sed.%s' % kind, base=tmp_path)
 
 
 def data_rows(path):
@@ -211,7 +211,7 @@ def test_a_library_of_bc03_on_a_table(tmp_path):
     np.testing.assert_array_equal(library.params[:, 1], [0.1, 0.3] * 3)
     np.testing.assert_array_equal(library.params[:, 2], [8.153459e+07, 2.273611e+08] * 3)
     assert library.has_rows() and lib.row_parameters(library) == [False] * 6 + [True]
-    k = _sed.calzetti(library.x)
+    k = _kernel.calzetti(library.x)
     np.testing.assert_allclose(library.values[2] / library.values[0], 10.0 ** (-0.4 * 0.5 * k), rtol=2e-6)
     np.testing.assert_allclose(library.values[5] / library.values[1], 10.0 ** (-0.4 * 1.0 * k), rtol=2e-6)
     np.testing.assert_allclose(library.row_params[1, :, 6] / library.row_params[0, :, 6], 1.5, rtol=2e-6)  # the flux before the attenuation
@@ -254,7 +254,7 @@ def test_a_library_of_fsps_composite_populations(tmp_path):
     np.testing.assert_allclose(library.params[:6, 1], [1e-4, 1e-3, 1e-2] * 2)
     assert library.params[0, 3] == pytest.approx(0.1) and library.params[2, 4] == pytest.approx(1e-5) and library.params[2, 5] == pytest.approx(1000.0)
     # dimmed by E(B-V) = 0.2; below 0.01 um the first polynomial of the law climbs without bound: nothing is left over 1e-30
-    np.testing.assert_allclose(library.values[9], np.maximum(library.values[3] * 10.0 ** (-0.4 * 0.2 * _sed.calzetti(library.x)), 1e-30), rtol=2e-6)
+    np.testing.assert_allclose(library.values[9], np.maximum(library.values[3] * 10.0 ** (-0.4 * 0.2 * _kernel.calzetti(library.x)), 1e-30), rtol=2e-6)
     assert library.values[9, :3].tolist() == [1e-30] * 3
     clean(library, tmp_path / 'out' / 'test.SED', tmp_path / 'out' / 'test.fits')
     # of the ages of a run, one in `every` from the first, the last one too; `until` is the age of the system
@@ -302,7 +302,7 @@ def test_two_libraries_of_draine_and_li(tmp_path, layout, counts, names):
              'qpah': [0.0, 0.01], 'dust_to_gas': [0.01, 0.0101]}
     if layout == '2007':
         given['codes'] = ['00', '10']
-    made = makelib.make(_sed.KINDS['dl07'](given, text='kind: sed.dl07', base=tmp_path), tmp_path / 'out', models=models)
+    made = makelib.make(_kinds.BUILDERS['sed.' + 'dl07'](given, text='kind: sed.dl07', base=tmp_path), tmp_path / 'out', models=models)
     assert [path.name for path in made['files']] == ['test.HiExCom.SED', 'test.HiExCom.fits', 'test.HiExCom.h5', 'test.LoExCom.SED', 'test.LoExCom.fits', 'test.LoExCom.h5']
     high, low = (library for _, library in made['libraries'])
     for library in (high, low):
@@ -319,11 +319,11 @@ def test_two_libraries_of_draine_and_li(tmp_path, layout, counts, names):
     # a file that is not there is said: in the files updated in 2014 the name of the directory has alpha, in the original ones the qPAH
     wrong = dict(given, alpha=9.0) if layout == '2014' else dict(given, codes=['00', '99'])
     with pytest.raises(RecipeError, match='there is no file .*' + ('spec_9.0.dat' if layout == '2014' else 'MW3.1_99.txt')):
-        makelib.make(_sed.KINDS['dl07'](wrong, text='', base=tmp_path), tmp_path / 'no', models=models)
+        makelib.make(_kinds.BUILDERS['sed.' + 'dl07'](wrong, text='', base=tmp_path), tmp_path / 'no', models=models)
     short = (models / 'U0.10_0.10_MW3.1_000' / 'spec_1.0.dat') if layout == '2014' else (models / 'U0.10' / 'U0.10_0.10_MW3.1_00.txt')
     short.write_text('#\n1.0 1.0 1.0 1.0\n2.0 1.0 1.0 1.0\n3.0 1.0 1.0 1.0\n4.0 1.0 1.0 1.0\n')
     with pytest.raises(RecipeError, match='the models of Draine and Li are not all on the same wavelengths'):
-        makelib.make(_sed.KINDS['dl07'](given, text='', base=tmp_path), tmp_path / 'no', models=models)
+        makelib.make(_kinds.BUILDERS['sed.' + 'dl07'](given, text='', base=tmp_path), tmp_path / 'no', models=models)
 
 
 def test_a_library_of_mullaney_agn(tmp_path):
@@ -336,7 +336,7 @@ def test_a_library_of_mullaney_agn(tmp_path):
     assert library.values[1, 3] == pytest.approx(1.0) and library.values[2, 3] == pytest.approx(0.8)
     assert library.params[:, 0].tolist() == [1.0, 2.0, 3.0]
     for t in range(3):  # the luminosity is the integral of each spectrum from 1 to 1000 um, by the same spline
-        assert library.params[t, 1] == pytest.approx(_sed.integrated(library.x, library.values[t], (1.0, 1000.0), 0.005), rel=1e-6)
+        assert library.params[t, 1] == pytest.approx(_kernel.integrated(library.x, library.values[t], (1.0, 1000.0), 0.005), rel=1e-6)
     assert library.params[0, 1] > library.params[1, 1] > library.params[2, 1]
     clean(library, tmp_path / 'out' / 'test.SED', tmp_path / 'out' / 'test.fits')
     assert kind_of(Component('a', 1, Path('a.SED'), peek_library(tmp_path / 'out' / 'test.SED'))) == 'agn'
@@ -364,7 +364,7 @@ def test_a_library_of_radio_power_laws(tmp_path):
 def test_what_is_wrong_in_a_recipe_is_said(tmp_path):
     one = {'file': 'a', 'age_myr': 1}
     with pytest.raises(RecipeError, match='kind: sed.bc03, not'):
-        _sed.KINDS['bc03']({'kind': 'sed.radio_powerlaw', 'name': 't', 'formats': ['ascii']}, text='', base=tmp_path)
+        _kinds.BUILDERS['sed.' + 'bc03']({'kind': 'sed.radio_powerlaw', 'name': 't', 'formats': ['ascii']}, text='', base=tmp_path)
     with pytest.raises(RecipeError, match="the recipe has 'spectrum', which it does not take"):
         recipe_of('bc03', tmp_path, spectrum=1)
     for name in ('a/b', 'a b', '.hidden', ''):
@@ -373,7 +373,7 @@ def test_what_is_wrong_in_a_recipe_is_said(tmp_path):
     with pytest.raises(RecipeError, match='formats: ascii, fits, fits.gz, hdf5, in a list; not'):
         recipe_of('radio_powerlaw', tmp_path, formats=['pdf'])
     with pytest.raises(RecipeError, match='the recipe has no formats'):
-        _sed.KINDS['radio_powerlaw']({'kind': 'sed.radio_powerlaw', 'name': 't'}, text='', base=tmp_path)
+        _kinds.BUILDERS['sed.' + 'radio_powerlaw']({'kind': 'sed.radio_powerlaw', 'name': 't'}, text='', base=tmp_path)
     with pytest.raises(RecipeError, match='models: the directory of the models, not'):
         recipe_of('radio_powerlaw', tmp_path, models=7)
     with pytest.raises(RecipeError, match='spectra: a list, one item a spectrum of BC03'):
@@ -438,9 +438,9 @@ def test_what_is_wrong_in_a_recipe_is_said(tmp_path):
     with pytest.raises(RecipeError, match='normalised_at: a number above 0'):
         recipe_of('radio_powerlaw', tmp_path, normalised_at=0)
     with pytest.raises(RecipeError, match='a parameter of a library is called'):
-        _sed.Parameter('a=b')
+        _assemble.Parameter('a=b')
     with pytest.raises(RecipeError, match='the note of EBV has a # in it'):
-        _sed.Parameter('EBV', note='E(B-V) #1')
+        _assemble.Parameter('EBV', note='E(B-V) #1')
 
 
 def test_what_is_wrong_in_the_models_is_said(tmp_path, monkeypatch):
@@ -480,53 +480,63 @@ def test_the_command_line(tmp_path, capsys, monkeypatch):
     monkeypatch.delenv('MICHI2_SED_MODELS', raising=False)
     assert main(['makelib', 'list']) == 0
     printed = capsys.readouterr().out
-    assert 'mullaney_agn ' in printed and 'dl07_up2010_duocom ' in printed and 'fsps_csp_tau_varying ' in printed and '15 recipes' in printed
-    assert printed.count(' sed  ') == 13 and printed.count(' lvg  ') == 2  # the kind, as the listing prints it
-    assert main(['makelib', 'sed', 'radio_powerlaw_single', '--out', str(tmp_path / 'out'), '--formats', 'hdf5']) == 0
+    assert 'mullaney_agn ' in printed and 'dl14_dust ' in printed and 'fsps ' in printed and 'radio_powerlaw ' in printed and '8 kinds' in printed
+    assert 'tau_varying *, const_50myr, tau_0p1gyr, tau_1gyr' in printed and 'multiage *, age200myr, age400myr' in printed and 'varied_slope *, single' in printed
+    assert main(['makelib', 'list', 'bc03']) == 0
+    printed = capsys.readouterr().out
+    assert 'ebv            = 0,1.3,0.1' in printed and 'ages           = 0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1' in printed
+    assert 'the default preset makes: 10 spectra at 14 values of E(B-V): 140 templates' in printed
+    assert main(['makelib', 'list', 'nowhere']) == 1 and 'there is no kind of library called' in capsys.readouterr().err
+    assert main(['makelib', 'radio_powerlaw', '--preset', 'single', '--out', str(tmp_path / 'out'), '--formats', 'hdf5']) == 0
     printed = capsys.readouterr().out
     assert (tmp_path / 'out' / 'lib.RadioPowerlaw.Single.h5').is_file() and not (tmp_path / 'out' / 'lib.RadioPowerlaw.Single.SED').exists()
     assert 'lib.RadioPowerlaw.Single: 1 templates of 101 wavelengths, 1 parameters' in printed
     assert 'Wrote %s' % (tmp_path / 'out' / 'lib.RadioPowerlaw.Single.h5') in printed and printed.rstrip().endswith('Done: %s' % (tmp_path / 'out' / 'lib.RadioPowerlaw.Single.h5'))
     # --set changes the recipe, as it does a configuration; the record of the library says what was changed
-    assert main(['makelib', 'sed', 'radio_powerlaw', '--out', str(tmp_path / 'steep'), '--formats', 'ascii', '--set', 'slopes.first=0.5', '--set', 'name=steep']) == 0
+    assert main(['makelib', 'radio_powerlaw', '--out', str(tmp_path / 'steep'), '--formats', 'ascii', '--set', 'slopes.first=0.5', '--set', 'name=steep']) == 0
     library = lib.read_library(str(tmp_path / 'steep' / 'steep.SED'))
     assert library.params[:, 0].tolist() == [0.5, 0.7, 0.9] and library.npar_values == [3]  # from 0.5 to 1 by 0.2: the last is not gone past
     assert 'SET = slopes.first=0.5' in library.header_lines and 'SET = name=steep' in library.header_lines
+    # a parameter of the kind is a line of values, or the values one by one; three values as YAML are three one by one
+    assert main(['makelib', 'radio_powerlaw', '--out', str(tmp_path / 'line'), '--formats', 'ascii', '--set', 'slopes=0.4,1,0.2', '--name', 'line']) == 0
+    library = lib.read_library(str(tmp_path / 'line' / 'line.SED'))
+    assert library.params[:, 0].tolist() == [0.4, 0.6, 0.8, 1.0] and library.npar_values == [4] and 'SET = slopes=0.4,1,0.2' in library.header_lines
+    assert main(['makelib', 'radio_powerlaw', '--out', str(tmp_path / 'three'), '--formats', 'ascii', '--set', 'slopes=[0.4, 0.7, 1]', '--name', 'three']) == 0
+    assert lib.read_library(str(tmp_path / 'three' / 'three.SED')).params[:, 0].tolist() == [0.4, 0.7, 1.0] and lib.read_library(str(tmp_path / 'three' / 'three.SED')).npar_values == [3]
     # a file of one's own
     (tmp_path / 'mine.yaml').write_text('# mine\nkind: sed.radio_powerlaw\nname: mine\nformats: [ascii]\nslopes: [0.7]\n')
-    assert main(['makelib', 'sed', str(tmp_path / 'mine.yaml'), '--out', str(tmp_path / 'mine')]) == 0 and (tmp_path / 'mine' / 'mine.SED').is_file()
-    assert main(['makelib', 'list', str(tmp_path)]) == 0 and 'mine ' in capsys.readouterr().out
-    # a recipe of the other kind is not found by name, and what is wrong is said in a line
-    assert main(['makelib', 'sed', 'co_ci', '--out', str(tmp_path / 'no')]) == 1
-    assert 'there is no recipe co_ci, and no recipe of the package is called so' in capsys.readouterr().err
-    assert main(['makelib', 'lvg', 'radio_powerlaw', '--radex', 'x', '--out', str(tmp_path / 'no')]) == 1
-    assert 'there is no recipe radio_powerlaw, and no recipe of the package is called so' in capsys.readouterr().err
-    assert main(['makelib', 'sed', 'nowhere.yaml']) == 1
+    assert main(['makelib', 'radio_powerlaw', '--recipe', str(tmp_path / 'mine.yaml'), '--out', str(tmp_path / 'mine')]) == 0 and (tmp_path / 'mine' / 'mine.SED').is_file()
+    assert '`michi2 makelib radio_powerlaw`' in lib.read_library(str(tmp_path / 'mine' / 'mine.SED')).header_lines[1]  # said in the record
+    # a recipe of another kind is not taken by a kind, and what is wrong is said in a line
+    assert main(['makelib', 'bc03', '--recipe', str(tmp_path / 'mine.yaml'), '--out', str(tmp_path / 'no')]) == 1
+    assert '%s is a recipe of another kind (sed.radio_powerlaw), not of bc03' % (tmp_path / 'mine.yaml') in capsys.readouterr().err
+    assert main(['makelib', 'radio_powerlaw', '--preset', 'co_ci', '--out', str(tmp_path / 'no')]) == 1
+    assert "radio_powerlaw has no preset 'co_ci': single, varied_slope" in capsys.readouterr().err
+    assert main(['makelib', 'radio_powerlaw', '--recipe', 'nowhere.yaml', '--out', str(tmp_path / 'no')]) == 1
     assert 'there is no recipe nowhere.yaml' in capsys.readouterr().err
     (tmp_path / 'bad.yaml').write_text('kind: sed.nothing\nname: x\nformats: [ascii]\n')
-    assert main(['makelib', 'sed', str(tmp_path / 'bad.yaml'), '--out', str(tmp_path / 'no')]) == 1
-    assert 'kind is one of sed.bc03, sed.fsps_csp' in capsys.readouterr().err
-    assert main(['makelib', 'sed', 'mullaney_agn', '--out', str(tmp_path / 'no')]) == 1
+    assert main(['makelib', 'radio_powerlaw', '--recipe', str(tmp_path / 'bad.yaml'), '--out', str(tmp_path / 'no')]) == 1
+    assert 'is a recipe of another kind (sed.nothing), not of radio_powerlaw' in capsys.readouterr().err
+    assert main(['makelib', 'mullaney_agn', '--out', str(tmp_path / 'no')]) == 1
     assert 'there is no directory of the models: say --models DIR, set MICHI2_SED_MODELS' in capsys.readouterr().err
-    assert main(['makelib', 'sed', 'radio_powerlaw', '--out', str(tmp_path / 'no'), '--formats', 'pdf']) == 1
+    assert main(['makelib', 'radio_powerlaw', '--out', str(tmp_path / 'no'), '--formats', 'pdf']) == 1
     assert '--formats: ascii, fits, fits.gz, hdf5, comma-separated' in capsys.readouterr().err
     # the models by --models, or by the variable of the environment
     write_mullaney(tmp_path / 'models')
-    assert main(['makelib', 'sed', 'mullaney_agn', '--out', str(tmp_path / 'agn'), '--formats', 'ascii', '--models', str(tmp_path / 'models')]) == 0
+    assert main(['makelib', 'mullaney_agn', '--out', str(tmp_path / 'agn'), '--formats', 'ascii', '--models', str(tmp_path / 'models')]) == 0
     assert (tmp_path / 'agn' / 'lib.MullaneyAGN.SED').is_file()
     monkeypatch.setenv('MICHI2_SED_MODELS', str(tmp_path / 'models'))
-    assert main(['makelib', 'sed', 'mullaney_agn', '--out', str(tmp_path / 'agn2'), '--formats', 'fits']) == 0 and (tmp_path / 'agn2' / 'lib.MullaneyAGN.fits').is_file()
+    assert main(['makelib', 'mullaney_agn', '--out', str(tmp_path / 'agn2'), '--formats', 'fits']) == 0 and (tmp_path / 'agn2' / 'lib.MullaneyAGN.fits').is_file()
 
 
-def test_the_recipes_of_the_package():
-    found = makelib.recipes()
-    assert [name for name, _, _, kind in found if kind == 'sed'] == [
-        'bc03_const_sfh_age200myr', 'bc03_const_sfh_age400myr', 'bc03_const_sfh_multiage', 'dl07_duocom', 'dl07_up2010_duocom', 'fsps_csp_const_50myr',
-        'fsps_csp_tau_0p1gyr', 'fsps_csp_tau_1gyr', 'fsps_csp_tau_varying', 'fsps_ssp', 'mullaney_agn', 'radio_powerlaw', 'radio_powerlaw_single']
-    assert [name for name, _, _, kind in found if kind == 'lvg'] == ['co_ci', 'co_ci_varying_abundance']
-    for name, path, first, kind in found:
+def test_the_presets_of_the_package():
+    assert [(name, preset) for name, preset, _, _ in makelib.presets()] == [
+        ('lvg', 'co_ci'), ('lvg', 'co_ci_varying_abundance'), ('bc03', 'age200myr'), ('bc03', 'age400myr'), ('bc03', 'multiage'),
+        ('fsps', 'const_50myr'), ('fsps', 'tau_0p1gyr'), ('fsps', 'tau_1gyr'), ('fsps', 'tau_varying'), ('fsps_ssp', 'default'),
+        ('mullaney_agn', 'default'), ('dl07_dust', 'default'), ('dl14_dust', 'default'), ('radio_powerlaw', 'single'), ('radio_powerlaw', 'varied_slope')]
+    for name, preset, path, first in makelib.presets():
         recipe, where = makelib.load(path)
-        assert where == path and Path(recipe.base) == path.parent and recipe.name and recipe.formats
+        assert where == path and where.parent == PRESETS / name and Path(recipe.base) == path.parent and recipe.name and recipe.formats
         assert first and not first.startswith('#')
 
 
@@ -534,21 +544,20 @@ def test_the_recipes_of_the_package():
 
 MODELS = os.environ.get('MICHI2_SED_MODELS')
 
-# (recipe, the zip in data/lib_SED, what IDL did in single precision on the way: what may differ, and where -- 'bc03', 'fsps',
-# 'ssp' --; None where SuperMongo alone made the library)
-SHIPPED_RECIPES = [
-    ('radio_powerlaw', 'lib.RadioPowerlaw.Varied.Slope.SED', None),
-    ('radio_powerlaw_single', 'RadioPowerlaw.Single.lib.SED', None),
-    ('mullaney_agn', 'lib.MullaneyAGN.SED', None),
-    ('dl07_up2010_duocom', 'lib.DL07UPD2010.DuoCom.SED', None),
-    ('dl07_duocom', 'lib.DL07.DuoCom.SED', None),
-    ('bc03_const_sfh_age200myr', 'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age200Myr.EBV.SED', 'bc03'),
-    ('bc03_const_sfh_age400myr', 'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age400Myr.EBV.SED', 'bc03'),
-    ('bc03_const_sfh_multiage', 'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.MultiAge.EBV.SED', 'bc03'),
-    ('fsps_csp_tau_1gyr', 'lib.FSPS.CSP.tau.1Gyr.Padova.BaSeL.Z0.0190.EBV.SED', 'fsps'),
-    ('fsps_csp_tau_0p1gyr', 'lib.FSPS.CSP.tau.0p1Gyr.Padova.BaSeL.Z0.0190.EBV.SED', 'fsps'),
-    ('fsps_csp_const_50myr', 'lib.FSPS.CSP.const.50Myr.Padova.BaSeL.Z0.0096.EBV.SED', 'fsps'),
-    ('fsps_ssp', 'lib.FSPS.SSP.Padova.BaSeL.Z0.0190.EBV.SED', 'ssp'),
+SHIPPED_LIBRARIES = [  # (the kind of library, its preset -- None: the default one --, the zip in data/lib_SED, what IDL did in single precision on the way:
+    # what may differ, and where -- 'bc03', 'fsps', 'ssp' --; None where SuperMongo alone made the library)
+    ('radio_powerlaw', 'varied_slope', 'lib.RadioPowerlaw.Varied.Slope.SED', None),
+    ('radio_powerlaw', 'single', 'RadioPowerlaw.Single.lib.SED', None),
+    ('mullaney_agn', None, 'lib.MullaneyAGN.SED', None),
+    ('dl14_dust', None, 'lib.DL07UPD2010.DuoCom.SED', None),
+    ('dl07_dust', None, 'lib.DL07.DuoCom.SED', None),
+    ('bc03', 'age200myr', 'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age200Myr.EBV.SED', 'bc03'),
+    ('bc03', 'age400myr', 'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age400Myr.EBV.SED', 'bc03'),
+    ('bc03', 'multiage', 'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.MultiAge.EBV.SED', 'bc03'),
+    ('fsps', 'tau_1gyr', 'lib.FSPS.CSP.tau.1Gyr.Padova.BaSeL.Z0.0190.EBV.SED', 'fsps'),
+    ('fsps', 'tau_0p1gyr', 'lib.FSPS.CSP.tau.0p1Gyr.Padova.BaSeL.Z0.0190.EBV.SED', 'fsps'),
+    ('fsps', 'const_50myr', 'lib.FSPS.CSP.const.50Myr.Padova.BaSeL.Z0.0096.EBV.SED', 'fsps'),
+    ('fsps_ssp', None, 'lib.FSPS.SSP.Padova.BaSeL.Z0.0190.EBV.SED', 'ssp'),
 ]
 
 
@@ -568,10 +577,10 @@ def models_or_skip():
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize('recipe, zipped, single', SHIPPED_RECIPES)
-def test_the_libraries_that_were_shipped_come_back(tmp_path, third_party_data, recipe, zipped, single):
+@pytest.mark.parametrize('kind, preset, zipped, single', SHIPPED_LIBRARIES, ids=[preset or kind for kind, preset, _, _ in SHIPPED_LIBRARIES])
+def test_the_libraries_that_were_shipped_come_back(tmp_path, third_party_data, kind, preset, zipped, single):
     models = models_or_skip()
-    made = makelib.make(makelib.load(RECIPES / (recipe + '.yaml'))[0], tmp_path / 'out', models=models)
+    made = makelib.make(makelib.prepare(kind, preset)[0], tmp_path / 'out', models=models)
     with zipfile.ZipFile(SHIPPED / (zipped + '.zip')) as archive:
         members = [member for member in archive.namelist() if member.endswith('.SED')]
     assert len(made['libraries']) == len(members) == (2 if zipped.startswith('lib.DL07') else 1)
@@ -624,7 +633,7 @@ def test_the_libraries_that_were_shipped_come_back(tmp_path, third_party_data, r
                 if a.split()[1] != b.split()[1]:
                     ebv = library.params[t, library.par_name.index('EBV')]
                     assert ebv > 0 and x_theirs[channel] != library.x[channel], (name, t, channel)
-                    said = 10.0 ** (-0.4 * ebv * (_sed.calzetti([x_theirs[channel]])[0] - _sed.calzetti([library.x[channel]])[0]))
+                    said = 10.0 ** (-0.4 * ebv * (_kernel.calzetti([x_theirs[channel]])[0] - _kernel.calzetti([library.x[channel]])[0]))
                     assert float(b.split()[1]) == pytest.approx(float(a.split()[1]) * said, rel=3e-6), (name, t, channel)
                     dimmed += 1
             assert dimmed
@@ -637,7 +646,7 @@ def test_the_libraries_that_were_shipped_come_back(tmp_path, third_party_data, r
 @pytest.mark.slow
 def test_the_library_of_fsps_with_every_tau(tmp_path, third_party_data):
     models = models_or_skip()
-    library = makelib.make(makelib.load(RECIPES / 'fsps_csp_tau_varying.yaml')[0], tmp_path / 'out', models=models)['libraries'][0][1]
+    library = makelib.make(makelib.prepare('fsps')[0], tmp_path / 'out', models=models)['libraries'][0][1]
     assert (library.ntpl, library.nchan, library.npar_values) == (1800, 1963, [1, 20, 15, 1, 1, 1, 6])
     assert library.params[::20, 2].tolist() == pytest.approx([0.1 * (n + 1) for n in range(15)] * 6)
     assert library.params[0, 3] == pytest.approx(3.15137e7, rel=1e-5)  # 1e10 solar masses of models: 1 - exp(-0.00316) of them

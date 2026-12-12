@@ -24,6 +24,7 @@ import numpy as np
 from .. import __version__
 from ..lib import Library, difference, header_problems, numbers_of_texts, read_library, row_parameters, write_library
 from ._expression import Expression, RecipeError, number_or_expression
+from ._kernel import LUMDIST, lumdist
 from ._radex import Job, Radex, number
 
 KEYS = ('kind', 'name', 'radex', 'data_dir', 'formats', 'redshift', 'distance_mpc', 'grid', 'model', 'partners',
@@ -33,7 +34,6 @@ SPECIES_KEYS = ('name', 'id', 'data', 'abundance', 'column', 'frequency')
 COLUMN_KEYS = ('name', 'value', 'format', 'text', 'note', 'grid')
 FORMATS = ('ascii', 'fits', 'fits.gz', 'hdf5')
 EXTENSION = {'ascii': 'lvg', 'fits': 'fits', 'fits.gz': 'fits.gz', 'hdf5': 'h5'}  # the file of a format
-LUMDIST = 'calc_lumdist'  # what `distance_mpc` may say instead of a number
 # what the model of a point of the grid says that RADEX is asked for
 OF_MODEL = ('T_kin', 'T_background', 'line_width')
 # what there is of a species and of a line in the expressions of a library
@@ -42,48 +42,6 @@ OF_LINE = ('J_upper', 'J_low', 'E_up', 'frequency', 'wavelength', 'T_ex', 'tau',
 GIVEN = ('z', 'distance_mpc', 'name') + OF_SPECIES + OF_LINE  # the names a recipe may not give to a parameter
 CONVERSION = re.compile(r'%(?!%)[#0\- +]*\d*(?:\.\d+)?[diouxXeEfFgGcrsa]')
 LISTED = 100  # the runs that did not converge or failed, listed in the header of the library up to so many
-
-
-# ---- the luminosity distance of the SuperMongo macro calc_lumdist
-
-_TABLE = (0.00000, 1215.03, 2745.16, 4510.80, 6452.30, 8527.46, 10706.9, 12970.0, 15301.8, 17691.5, 20130.7, 22613.1,
-          25133.5, 27687.9, 30272.8, 32885.3, 35523.2, 38184.2, 40866.7, 43569.1, 46289.9, 49028.1, 51782.5, 54552.0,
-          57336.0, 60133.5, 62943.8, 65766.3, 68600.4, 71445.5, 74301.2, 77166.8, 80042.1, 82926.6, 85819.9, 88721.7,
-          91631.6, 94549.3, 97474.6, 100407.0, 103347.0)
-
-
-def lumdist(redshift):
-    """The luminosity distance [Mpc] as the SuperMongo macro calc_lumdist (astroSfig.sm) gave it: a cubic spline
-    through a table of 41 values, at z = 0.00 to 10.00 by 0.25. The recipes of make.libs took it for z above 0.0025.
-    Which cosmology the table was computed with is not written there; above z = 1 it is within a few per cent of a
-    flat universe with H0 = 70 and Omega_m = 0.3."""
-    x = [0.25 * i for i in range(len(_TABLE))]
-    if not x[0] <= redshift <= x[-1]:
-        raise RecipeError('distance_mpc: %s has no redshift %.4g (it goes from %g to %g): give the distance in Mpc'
-                          % (LUMDIST, redshift, x[0], x[-1]))
-    h = [x[i + 1] - x[i] for i in range(len(x) - 1)]
-    count = len(x) - 2  # the second derivatives of the points within; zero at both ends
-    lower, diagonal, upper, right = [0.0] * count, [0.0] * count, [0.0] * count, [0.0] * count
-    for k in range(count):
-        i = k + 1
-        lower[k] = h[i - 1] if k > 0 else 0.0
-        diagonal[k] = 2.0 * (h[i - 1] + h[i])
-        upper[k] = h[i] if k < count - 1 else 0.0
-        right[k] = 6.0 * ((_TABLE[i + 1] - _TABLE[i]) / h[i] - (_TABLE[i] - _TABLE[i - 1]) / h[i - 1])
-    for k in range(1, count):  # the three diagonals made two
-        factor = lower[k] / diagonal[k - 1]
-        diagonal[k] -= factor * upper[k - 1]
-        right[k] -= factor * right[k - 1]
-    inner = [0.0] * count
-    inner[count - 1] = right[count - 1] / diagonal[count - 1]
-    for k in range(count - 2, -1, -1):
-        inner[k] = (right[k] - upper[k] * inner[k + 1]) / diagonal[k]
-    second = [0.0] + inner + [0.0]
-    for i in range(len(x) - 1):
-        if x[i] <= redshift <= x[i + 1]:
-            a, b = (x[i + 1] - redshift) / h[i], (redshift - x[i]) / h[i]
-            return a * _TABLE[i] + b * _TABLE[i + 1] + ((a ** 3 - a) * second[i] + (b ** 3 - b) * second[i + 1]) * h[i] ** 2 / 6.0
-    raise RecipeError('distance_mpc: %s cannot be evaluated at z = %g' % (LUMDIST, redshift))
 
 
 # ---- reading a recipe
@@ -321,32 +279,20 @@ class Recipe:
 
 def load(path, overrides=()):
     """The recipe a YAML file gives, with the `--set key=value` texts of `overrides` on it; (recipe, path)."""
-    import yaml
-    from ..config import ConfigError, apply_overrides
+    from . import read
+    return of(*read(path), overrides)
+
+
+def of(given, text, path, overrides=(), applied=()):
+    """The recipe of a mapping as `michi2.makelib.read` gives one -- a preset, a file of one's own, what was changed on
+    either --, checked, with the `--set key=value` texts of `overrides` on it; (recipe, path). The texts of `applied`
+    were put on the mapping already (a parameter of the kind, read as its form says): both are said in the record."""
+    from ..config import apply_overrides
     path = Path(path)
-    try:
-        text = path.read_text()
-    except OSError as error:
-        raise ConfigError('there is no recipe %s: %s' % (path, error)) from None
-    try:
-        given = yaml.safe_load(text)
-    except yaml.YAMLError as error:
-        raise ConfigError('%s is not YAML: %s' % (path, error)) from None
-    if not isinstance(given, dict):
-        raise ConfigError('%s: the recipe is not a mapping' % path)
     apply_overrides(given, overrides)
     recipe = Recipe(given, text=text, base=path.parent)
-    recipe.overrides = [str(option) for option in overrides]  # what --set changed: said in the record of the library
+    recipe.overrides = [str(option) for option in list(applied) + list(overrides)]  # what --set changed: said in the record of the library
     return recipe, path
-
-
-def recipes():
-    """The recipes of line ladders that the package has: (name, path, the first line of comment above them)."""
-    found = []
-    for path in sorted((Path(__file__).parent / 'recipes' / 'lvg').glob('*.yaml')):
-        first = next((line.lstrip('#').strip() for line in path.read_text().split('\n') if line.strip()), '')
-        found.append((path.stem, path, first))
-    return found
 
 
 # ---- making the library
@@ -431,7 +377,7 @@ def _record(recipe, driver, jobs, of, runs, processes, when, failed, not_converg
     was read and its SHA-256, RADEX and the files of molecular data by their SHA-256, and what became of the runs (`failed` and
     `not_converged`: the runs that did, by their number)."""
     lines = [when,
-            'PROVENANCE: made with michi2 %s, `michi2 makelib lvg`' % __version__,
+            'PROVENANCE: made with michi2 %s, `%s`' % (__version__, getattr(recipe, 'command', 'michi2 makelib lvg')),
             'RECIPESHA = %s' % hashlib.sha256(recipe.text.encode('utf-8')).hexdigest()]
     lines += ['RECIPE> ' + text for text in recipe.text.rstrip('\n').split('\n')]
     lines += ['SET = %s' % option for option in getattr(recipe, 'overrides', [])]  # what the command line changed in the recipe

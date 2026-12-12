@@ -8,10 +8,10 @@
     michi2 lib deploy {SED,LVG} [NAMES ...]    the libraries of a checkout, unpacked
     michi2 lib info FILE ...                   what a library is
     michi2 lib check|convert ...               the library tools of the core
-    michi2 makelib list                        the recipes of the package, and one's own
-    michi2 makelib setup                       the third-party data the libraries are made of, put where they read it
-    michi2 makelib lvg RECIPE [options]        a library of line ladders: RADEX over the grid of a recipe
-    michi2 makelib sed RECIPE [options]        a library of SED templates: what BC03, FSPS, DL07 or Mullaney printed
+    michi2 makelib                            the wizard: a kind of library, its parameters, where it goes
+    michi2 makelib list [KIND]                the kinds of library, their presets and their parameters
+    michi2 makelib setup                      the third-party data the libraries are made of, put where they read it
+    michi2 makelib KIND [options]             a library of that kind: its default preset, changed with --set
     michi2 core ARGS ...                       the core itself
 
 A configuration is a YAML file. Whatever it says can be changed on the
@@ -33,7 +33,9 @@ SOLVERS = ('auto', 'enumerate', 'mcmc', 'nested')
 PLACEHOLDER = '(from the .info of the table)'  # a library, an observation, that `postprocess` takes from the .info
 
 
-def _parser():
+def _parser(with_kinds=True):
+    """The command line; the kinds of library are subcommands of makelib only when `with_kinds` -- reading what they
+    are imports numpy and scipy, which nothing else on the command line needs to begin with."""
     parser = argparse.ArgumentParser(prog='michi2', description='Fitting a sum of templates from libraries to an observation.',
                                      epilog=textwrap.dedent(__doc__[__doc__.index('\n\n'):]).strip(), formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--version', action='version', version='michi2 ' + __version__)
@@ -101,28 +103,13 @@ def _parser():
         tool.add_argument('rest', nargs=argparse.REMAINDER, metavar='...')
         tool.set_defaults(function=_lib_core, verb=verb)
 
-    makelib = commands.add_parser('makelib', help='make the libraries: from a recipe (YAML) and the models it names; `setup` brings the models')
-    inner = makelib.add_subparsers(dest='what', metavar='<what>', required=True)
-    listing = inner.add_parser('list', help="the recipes of the package, and one's own in a directory")
-    listing.add_argument('directory', nargs='?', default='.', metavar='DIR', help='where to look for recipes besides those of the package (default: here)')
+    makelib = commands.add_parser('makelib', help='make a library: a kind, a preset of it, and the parameters as you like; alone: the wizard')
+    inner = makelib.add_subparsers(dest='what', metavar='<what>')
+    makelib.set_defaults(function=_makelib_wizard)
+    listing = inner.add_parser('list', help='the kinds of library, their presets and their parameters')
+    listing.add_argument('kind', nargs='?', metavar='KIND', help='only this kind: its presets, its parameters, and what they are')
     listing.set_defaults(function=_makelib_list)
-    lvg = inner.add_parser('lvg', help='a library of line ladders (LVG): RADEX over the grid of a recipe')
-    lvg.add_argument('recipe', metavar='RECIPE', help='the YAML file, or the name of a recipe of the package (michi2 makelib list)')
-    lvg.add_argument('--out', metavar='DIR', help='where the library goes (default: %(default)s)')
-    lvg.add_argument('--processes', type=int, metavar='N', help='how many runs of RADEX at a time (default: what the recipe says)')
-    lvg.add_argument('--radex', metavar='PATH', help='the RADEX executable (default: what the recipe says, else $MICHI2_RADEX, else the RADEX of the third-party data)')
-    lvg.add_argument('--data-dir', metavar='PATH', help='the files of molecular data (default: what the recipe says, else $MICHI2_RADEX_DATA, else ../data next to RADEX, else the third-party data)')
-    lvg.add_argument('--formats', metavar='LIST', help='comma-separated, in the place of what the recipe says: ascii, fits, fits.gz, hdf5')
-    lvg.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='any key of the recipe, as many times as needed: --set redshift=0.05')
-    lvg.add_argument('--keep', action='store_true', help='keep the directory RADEX ran in')
-    lvg.set_defaults(function=_makelib_lvg, out='makelib_output')
-    sed = inner.add_parser('sed', help='a library of SED templates: what the models printed, read as a recipe says')
-    sed.add_argument('recipe', metavar='RECIPE', help='the YAML file, or the name of a recipe of the package (michi2 makelib list)')
-    sed.add_argument('--out', metavar='DIR', help='where the library goes (default: %(default)s)')
-    sed.add_argument('--models', metavar='DIR', help='the directory of the models the recipe reads (default: what the recipe says, else $MICHI2_SED_MODELS, else the third-party data)')
-    sed.add_argument('--formats', metavar='LIST', help='comma-separated, in the place of what the recipe says: ascii, fits, fits.gz, hdf5')
-    sed.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='any key of the recipe, as many times as needed: --set ebv.last=2.0')
-    sed.set_defaults(function=_makelib_sed, out='makelib_output')
+
     from .makelib._third_party import DEFAULT_SOURCE, DEFAULT_FSPS, NAMES
     setup = inner.add_parser('setup', help='put the third-party data (RADEX, what BC03 and FSPS printed, ...) where the libraries read it')
     setup.add_argument('--from', dest='source', metavar='DIR', help='make.libs: only what the libraries read is copied of it, and it is not changed (default: %s)' % DEFAULT_SOURCE)
@@ -134,6 +121,30 @@ def _parser():
     setup.add_argument('--into', metavar='DIR', help='where the data go (default: data/third_party of the checkout, else ~/.michi2/third_party; $MICHI2_THIRD_PARTY for both)')
     setup.add_argument('--force', action='store_true', help='write over the data that is there')
     setup.set_defaults(function=_makelib_setup)
+
+    if with_kinds:
+        from .makelib import kinds
+        for of_kind in kinds():
+            one = inner.add_parser(of_kind.name, help=of_kind.text, description='%s: %s' % (of_kind.name, of_kind.text))
+            first = of_kind.default if of_kind.default is not None else next(iter(of_kind.presets))
+            which = one.add_mutually_exclusive_group()
+            which.add_argument('--preset', metavar='NAME', help='a preset of the kind: %s (default: %s)' % (
+                ', '.join([first] + sorted(set(of_kind.presets) - {first})), first))
+            which.add_argument('--recipe', metavar='FILE', help='a recipe of your own of this kind, instead of a preset: what the wizard saves, or a preset changed by hand')
+            one.add_argument('--set', action='append', default=[], metavar='NAME=VALUES',
+                             help='a parameter of the kind -- first,last,step is a line of values, a,b,c the values one by one -- or any key of its recipe with a value as YAML; '
+                                  'as many times as needed: --set ebv=0,2,0.1 (michi2 makelib list %s)' % of_kind.name)
+            one.add_argument('--name', metavar='NAME', help='the name of the library: what its files are called (default: what the preset says)')
+            one.add_argument('--out', metavar='DIR', help='where the library goes (default: %(default)s)')
+            one.add_argument('--formats', metavar='LIST', help='comma-separated, in the place of what the preset says: ascii, fits, fits.gz, hdf5')
+            if of_kind.name == 'lvg':
+                one.add_argument('--processes', type=int, metavar='N', help='how many runs of RADEX at a time (default: what the recipe says)')
+                one.add_argument('--radex', metavar='PATH', help='the RADEX executable (default: what the recipe says, else $MICHI2_RADEX, else the RADEX of the third-party data)')
+                one.add_argument('--data-dir', metavar='PATH', help='the files of molecular data (default: what the recipe says, else $MICHI2_RADEX_DATA, else ../data next to RADEX, else the third-party data)')
+                one.add_argument('--keep', action='store_true', help='keep the directory RADEX ran in')
+            else:
+                one.add_argument('--models', metavar='DIR', help='the directory of the models the recipe reads (default: what the recipe says, else $MICHI2_SED_MODELS, else the third-party data)')
+            one.set_defaults(function=_makelib_kind, kind=of_kind.name, out='makelib_output')
 
     core = commands.add_parser('core', help='michi2-core itself (its help: michi2 core help)')
     core.add_argument('rest', nargs=argparse.REMAINDER, metavar='...')
@@ -301,33 +312,55 @@ def _info(args, log):
     return 0
 
 
-def _makelib_list(args, log):
-    from .makelib import recipes
-    found = recipes()
-    here = []
-    for path in sorted(Path(args.directory).glob('*.yaml')):
-        text = path.read_text()
-        if path.stem not in [name for name, _, _, _ in found] and ('kind: lvg' in text or 'kind: sed.' in text):
-            kind = 'sed' if 'kind: sed.' in text else 'lvg'
-            here.append((path.stem, path, next((line for line in text.split('\n') if line.startswith('#')), ''), kind))
-    for name, path, first, kind in found + here:
-        log('%-28s %s  %s%s' % (name, kind, path, '   -- %s' % first.lstrip('#').strip() if first else ''))
-    log('%d recipes: `michi2 makelib lvg <name>` or `michi2 makelib sed <name>` runs one of the package; a file of your own is given by its path.'
-        % len(found + here))
+def _command_of(argv):
+    """The command `argv` names -- `makelib` or another -- read off the words, without parsing everything: the first
+    word that is neither an option nor what --core takes."""
+    skip = False
+    for word in argv:
+        if skip:
+            skip = False
+        elif word == '--core':
+            skip = True
+        elif not word.startswith('-'):
+            return word
+    return None
+
+
+def _say_kind(of_kind, log):
+    """A kind in words: its presets, the data it reads, its parameters as the default preset has them."""
+    from .makelib import data_text, data_there, prepare, presets_text, read
+    log('%s: %s' % (of_kind.name, of_kind.text))
+    there = data_there()
+    log('presets: %s' % presets_text(of_kind).replace(' *', ' (the one made when none is said)'))
+    log('the third-party data it reads: %s%s' % (data_text(of_kind, there), '' if all(there.get(group) for group in of_kind.groups)
+                                                else '  -- `michi2 makelib setup` brings it'))
+    given, _, _ = read(of_kind.preset()[1])
+    log('the parameters, as the default preset has them (`--set NAME=values`: first,last,step is a line of values, a,b,c the values one by one):')
+    for setting in of_kind.settings_of(given):
+        value = setting.value_of(given)
+        log('  %-14s = %s' % (setting.name, 'not said' if value is None else setting.shown(value)))
+        log('  %-14s   %s%s%s' % ('', setting.text, ' [%s]' % setting.unit if setting.unit else '',
+                                   '; among those there are: %s' % ', '.join(setting.shown(one) for one in setting.among) if setting.among else ''))
+    try:
+        recipe, _, _ = prepare(of_kind.name)
+    except ValueError as error:
+        log('the default preset cannot be read here: %s' % error)
+    else:
+        log('the default preset makes: %s' % (of_kind.template_count(recipe) or 'not said before the models are read'))
     return 0
 
 
-def _recipe_of_package(args, kind):
-    """Where the recipe a name of the package names is, among the recipes of that kind; the name stays as it is when it is a
-    file of one's own."""
-    from .config import ConfigError
-    from .makelib import recipes
-    of_package = {name: path for name, path, _, what in recipes() if what == kind}
-    if args.recipe in of_package:
-        args.recipe = str(of_package[args.recipe])
-    elif not Path(args.recipe).is_file():
-        raise ConfigError('there is no recipe %s, and no recipe of the package is called so: `michi2 makelib list` has them' % args.recipe)
-    return _formats_of(args)
+def _makelib_list(args, log):
+    from .makelib import data_text, data_there, kind as named, kinds, presets_text
+    if args.kind is not None:
+        return _say_kind(named(args.kind), log)
+    there = data_there()
+    log('%-15s %s' % ('kind', 'the presets, * the one made when none is said -- and the third-party data it reads'))
+    for of_kind in kinds():
+        log('%-15s %s   [%s]' % (of_kind.name, presets_text(of_kind), data_text(of_kind, there)))
+    log('%d kinds. `michi2 makelib <kind>` makes one with its default preset, `--preset NAME` another, `--set NAME=values` changes a parameter '
+        '(michi2 makelib list <kind> says which); `michi2 makelib` alone is the wizard.' % len(kinds()))
+    return 0
 
 
 def _names(text):
@@ -348,21 +381,6 @@ def _formats_of(args):
     if not all(form in ('ascii', 'fits', 'fits.gz', 'hdf5') for form in found) or not found:
         raise ConfigError('--formats: ascii, fits, fits.gz, hdf5, comma-separated; not %s' % args.formats)
     return found
-
-
-def _makelib_sed(args, log):
-    from .makelib import load as load_recipe, make
-    formats = _recipe_of_package(args, 'sed')
-    recipe, path = load_recipe(args.recipe, args.set)
-    if formats is not None:
-        recipe.formats = formats
-    made = make(recipe, args.out, log=log, models=args.models)
-    for name, library in made['libraries']:
-        log('%s: %d templates of %d wavelengths, %d parameters' % (name, library.ntpl, library.nchan, library.npar))
-    for file in made['files']:
-        log('Wrote %s' % file)
-    log('Done: %s' % ', '.join(str(file) for file in made['files'][:2]))
-    return 0
 
 
 def _makelib_setup(args, log):
@@ -388,26 +406,29 @@ def _makelib_setup(args, log):
     return 1 if missing else 0
 
 
-def _makelib_lvg(args, log):
-    from .makelib import load as load_recipe, make
-    formats = _recipe_of_package(args, 'lvg')
-    recipe, path = load_recipe(args.recipe, args.set)
+def _makelib_kind(args, log):
+    """`michi2 makelib <kind>`: the default preset, or another, or a recipe of one's own; the parameters changed."""
+    from .makelib import make, prepare, rename, said
+    recipe, _, _ = prepare(args.kind, args.preset, args.set, args.recipe)
+    formats = _formats_of(args)
     if formats is not None:
         recipe.formats = formats
-    if args.keep:
-        recipe.run['keep_work'] = True
-    made = make(recipe, args.out, log=log, radex=args.radex, data_dir=args.data_dir, processes=args.processes)
-    library = made['library']
-    for file in made['files']:
-        log('Wrote %s%s' % (file, ': %d templates of %d lines, %d parameters' % (library.ntpl, library.nchan, library.npar) if file.suffix == '.lvg' else ''))
-    log('The record of the runs: %s' % made['record'])
-    if made['not_converged']:
-        log('Note: %d runs of RADEX did not converge; their lines are in the library as RADEX left them, and they are listed in the header of '
-            'the library and in the record of the runs. run.on_nonconvergence: stop writes no library then.' % len(made['not_converged']))
-    if made['failed']:
-        log('Note: %d runs of RADEX failed; the lines of those templates are NaN, as run.on_failure says.' % made['failed'])
-    log('Done: %s' % made['files'][0])
+    if args.name is not None:
+        rename(recipe, args.name)
+    if args.kind == 'lvg':
+        if args.keep:
+            recipe.run['keep_work'] = True
+        made = make(recipe, args.out, log=log, radex=args.radex, data_dir=args.data_dir, processes=args.processes)
+    else:
+        made = make(recipe, args.out, log=log, models=args.models)
+    said(made, log)
     return 0
+
+
+def _makelib_wizard(args, log):
+    """`michi2 makelib` alone: asked step by step, on the standard input."""
+    from .makelib._wizard import run
+    return run(log=log)
 
 
 def _lib_core(args, log):
@@ -434,7 +455,8 @@ GIVEN_WRONG = (ValueError, OSError, KeyError, ImportError, IndexError, TypeError
 def main(argv=None):
     """The command line; what the process gives back."""
     os.environ.setdefault('MPLBACKEND', 'Agg')  # the plots open no window
-    args = _parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else list(argv)
+    args = _parser(_command_of(argv) == 'makelib').parse_args(argv)
 
     def log(text=''):
         if text and not args.quiet:

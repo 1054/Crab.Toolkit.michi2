@@ -399,6 +399,17 @@ src/michi2/
 
 测试里，`tests/conftest.py` 的 `no_third_party_data`（自动生效）把 `third_party_root` 换成"没有"，并去掉 `$MICHI2_THIRD_PARTY`，所以测试不受这台机器上有没有数据的影响；要读真数据的测试申请 `third_party_data`。摘要基线在 `tests/baseline/makelib_digests.json`（`make_makelib_digests.py` 写；LVG 的摘要按 RADEX 可执行文件的 SHA-256 记，换了一个编译就跳过那一段）。向导、`<种类> --set` 和种类的声明是第 2 步。
 
+**第 2 步做成的（2026-12-12）。**
+
+- `_sed.py` 拆开：`_kernel.py`（calzetti、attenuate、integrated、dl07_flux、lumdist 和常数）、`_readers.py`（read_bc03、bc03_lnu、read_fsps、read_dl07）、`_assemble.py`（Parameter、assemble，和配方的基类 Recipe：名字、格式、模型目录、库头的记录）。`_kinds/` 一个种类一个文件：`bc03.py`、`fsps.py`、`fsps_ssp.py`、`mullaney_agn.py`、`radio_powerlaw.py`、`dl07_dust.py` 和 `dl14_dust.py`（共用 `_dl07.py` 里的类，`fit` 按布局分）、`lvg.py`（用 `_lvg.Recipe`）。`_sed.py` 只剩读配方和做库。
+- 声明（`_kind.py`）：`Kind`——名字、一句话说明、builder、要哪几组第三方数据、参数、默认预设、`fit`、`count`；`Setting`——名字、含义、单位、形式（`range`：first,last,step 或逐个；`list`；`one`；`flag`）、`among`（有哪些值）、`gives`（写成配方里的哪几个键）、默认值、`found`（值不在 `name` 处时从哪里读）。`parse` 按不在括号里的逗号分开；以 `[` 或 `{` 开头的值按 YAML 原样交给配方（所以逐个给的三个值写成 `[a, b, c]`）。
+- 登记：`_kinds.KINDS`（八个，按命令行的顺序）、`BUILDERS`（配方的 `kind:` → 类）；预设从 `presets/<种类>/*.yaml` 找。`makelib.prepare(kind, preset, sets, recipe)` 给 (recipe, path, kind)：库头的 PROVENANCE 写 `michi2 makelib <种类> [--preset …]`，SET 行照旧。不是参数也不是配方键的 `--set` 直接报错并列出参数。
+- 命令行：`makelib` 不带参数是向导；`list [KIND]`；`setup`；每个种类一个子命令（`--preset` 与 `--recipe` 互斥，`--set`、`--name`、`--out`、`--formats`，lvg 多 `--radex`、`--data-dir`、`--processes`、`--keep`，其余多 `--models`）。种类的子命令只在命令是 makelib 时才建：读种类声明要 numpy 和 scipy，别的命令不必等它。
+- 为参数开的三个口子：BC03 的谱可以写 `age_myr`，旁边有质量表时按年龄取那一行（`--set ages=` 用；原有的预设不写年龄，走的还是老路，所以逐字节不变）；FSPS 的 `tau` 映射到 `tau_varying` 那次运行里的文件；Draine & Li 的 `umin`、`qpah` 改的时候把目录名、`codes` 和 `dust_to_gas` 一起改。
+- 向导（`_wizard.py`）：三步，每步从标准输入读一行。每改一个参数就在副本上重新读一遍配方——读不通就当场说原因、保留原值——并报将有多少个模板；lvg 报 RADEX 的次数和估时（按演示库一次 45 ms）。结尾打印等价的命令行，可存成 YAML（预设的注释块、改动、映射），可当场做库。
+- 摘要基线改成按 `<种类>/<预设>` 记；15 个预设经 `prepare` 做出来与基线逐字节相同；12 个发出去的库照旧逐行对上。
+- 两个教训：向导的测试把"存成 YAML"的回答对错了行，于是在当前目录（仓库根目录）写出了一个叫 `n` 的文件——给向导的回答单要按提示逐行对好，存文件一律用测试临时目录的绝对路径；等 CI 的轮询每 30 秒打一次接口，把没有登录的配额（每小时 60 次）用光了，还在失败后空转——轮询要隔几分钟、次数有上限，接口报错就停。
+
 ## 5. Web 前端（设计 6）
 
 **【决定】用 Streamlit，v1.0 只做本机单用户。** 你这台机器的环境里已经装着 Streamlit 1.59。

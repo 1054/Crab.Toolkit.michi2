@@ -37,7 +37,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "michi2.adapters" = ["**/*.yaml", "**/*.dat"]
-"michi2.makelib" = ["recipes/*/*.yaml"]
+"michi2.makelib" = ["presets/*/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

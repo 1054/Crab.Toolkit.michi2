@@ -4,7 +4,6 @@ library it makes -- with a RADEX made for the tests (fake_radex.py), and with th
 demo comes back row for row."""
 
 import hashlib
-import os
 import re
 import shutil
 import sys
@@ -27,7 +26,7 @@ from michi2.makelib._expression import Expression, RecipeError, number_or_expres
 
 REPO = Path(__file__).resolve().parents[1]
 OUTPUTS = REPO / 'tests' / 'baseline' / 'radex'  # what the real RADEX wrote
-RECIPES = REPO / 'src' / 'michi2' / 'makelib' / 'recipes' / 'lvg'
+PRESETS = REPO / 'src' / 'michi2' / 'makelib' / 'presets' / 'lvg'
 
 # A small recipe: 2 x 2 x 2 points of the grid, CO and C I, eight parameters
 TOY = '''kind: lvg
@@ -253,21 +252,21 @@ def test_the_luminosity_distance_of_the_macro():
     assert makelib.lumdist(2.125) == _lvg.lumdist(2.125)
 
 
-def test_the_recipes_of_the_package():
-    found = makelib.recipes()
-    assert [name for name, _, _, kind in found if kind == 'lvg'] == ['co_ci', 'co_ci_varying_abundance']
-    for _, path, first, kind in found:
-        if kind == 'lvg':  # those of the SED libraries: tests/test_makelib_sed.py
+def test_the_presets_of_the_package():
+    found = makelib.presets()
+    assert [preset for name, preset, _, _ in found if name == 'lvg'] == ['co_ci', 'co_ci_varying_abundance']
+    for name, preset, path, first in found:
+        if name == 'lvg':  # those of the SED libraries: tests/test_makelib_sed.py
             recipe, where = makelib.load(path)
             assert where == path and 'CO and C I' in first
             assert recipe.name.endswith(('CICO_1p0', 'XCICO'))
-    varying = makelib.load(RECIPES / 'co_ci_varying_abundance.yaml')[0]
+    varying = makelib.load(PRESETS / 'co_ci_varying_abundance.yaml')[0]
     assert [len(axis) for _, axis in varying.axes] == [8, 41, 17] and varying.distance_mpc == 10.0
-    fixed = makelib.load(RECIPES / 'co_ci.yaml')[0]
+    fixed = makelib.load(PRESETS / 'co_ci.yaml')[0]
     assert [len(axis) for _, axis in fixed.axes] == [46, 60] and fixed.distance_by == 'calc_lumdist'
     assert fixed.distance_mpc == _lvg.lumdist(2.125)
     # --set changes the recipe as it does a configuration
-    smaller = makelib.load(RECIPES / 'co_ci.yaml', ['grid.T_kin.first=5', 'grid.T_kin.last=5', 'grid.log_n_H2.first=2', 'grid.log_n_H2.last=2'])[0]
+    smaller = makelib.load(PRESETS / 'co_ci.yaml', ['grid.T_kin.first=5', 'grid.T_kin.last=5', 'grid.log_n_H2.first=2', 'grid.log_n_H2.last=2'])[0]
     assert [len(axis) for _, axis in smaller.axes] == [1, 1]
 
 
@@ -403,19 +402,19 @@ def test_the_command_line(radex, tmp_path, capsys, monkeypatch, core_build):
     monkeypatch.delenv('MICHI2_RADEX', raising=False)
     assert main(['makelib', 'list']) == 0
     printed = capsys.readouterr().out
-    assert 'co_ci ' in printed and 'co_ci_varying_abundance ' in printed and '15 recipes' in printed  # 2 of line ladders, 13 of SEDs
+    assert 'co_ci_varying_abundance *, co_ci' in printed and '8 kinds' in printed  # 2 of line ladders, 13 of SED templates
     recipe = tmp_path / 'toy.yaml'
     recipe.write_text(TOY)
     out = tmp_path / 'out'
-    assert main(['makelib', 'lvg', str(recipe), '--out', str(out), '--radex', str(radex[0]), '--data-dir', str(radex[1]),
+    assert main(['makelib', 'lvg', '--recipe', str(recipe), '--out', str(out), '--radex', str(radex[0]), '--data-dir', str(radex[1]),
                  '--set', 'run.processes=2', '--formats', 'fits']) == 0
     printed = capsys.readouterr().out
     assert (out / 'toy.fits').is_file() and not (out / 'toy.lvg').exists()
     assert 'Wrote %s' % (out / 'toy.fits') in printed and 'The record of the runs: %s' % (out / 'toy.runs.txt') in printed
     assert '12 runs in' in printed and 'Done: %s' % (out / 'toy.fits') in printed
-    # a recipe of the package by its name, made small with --set
+    # a preset of the package by its name, made small with --set
     out = tmp_path / 'small'
-    assert main(['makelib', 'lvg', 'co_ci', '--out', str(out), '--radex', str(radex[0]), '--data-dir', str(radex[1]), '--set', 'name=tiny',
+    assert main(['makelib', 'lvg', '--preset', 'co_ci', '--out', str(out), '--radex', str(radex[0]), '--data-dir', str(radex[1]), '--set', 'name=tiny',
                  '--set', 'grid.T_kin.first=5', '--set', 'grid.T_kin.last=5', '--set', 'grid.log_n_H2.first=2', '--set', 'grid.log_n_H2.last=2']) == 0
     assert (out / 'tiny.lvg').is_file() and (out / 'tiny.fits').is_file()
     assert 'templates of 19 lines, 15 parameters' in capsys.readouterr().out
@@ -464,11 +463,11 @@ def test_the_command_line(radex, tmp_path, capsys, monkeypatch, core_build):
     assert all(line.split()[0] not in ('tau', 'T_ex', 'T_RJ', 'J_upper') for line in summary(said['lvg']) if line.strip())
     assert '# CHANNELPARS = ID_{species}, J_{upper}, J_{lower}, tau, T_{ex}, T_{RJ}' in (out / 'tiny.lvg').read_text().split('\n')  # said in the record
     # what is wrong is said in a line
-    assert main(['makelib', 'lvg', str(recipe), '--out', str(tmp_path / 'out2')]) == 1
+    assert main(['makelib', 'lvg', '--recipe', str(recipe), '--out', str(tmp_path / 'out2')]) == 1
     assert 'there is no RADEX to run: say --radex PATH' in capsys.readouterr().err
-    assert main(['makelib', 'lvg', 'nowhere.yaml']) == 1
+    assert main(['makelib', 'lvg', '--recipe', 'nowhere.yaml']) == 1
     assert 'there is no recipe nowhere.yaml' in capsys.readouterr().err
-    assert main(['makelib', 'lvg', str(recipe), '--formats', 'pdf']) == 1
+    assert main(['makelib', 'lvg', '--recipe', str(recipe), '--formats', 'pdf']) == 1
     assert '--formats: ascii, fits, fits.gz, hdf5' in capsys.readouterr().err
 
 
@@ -481,7 +480,7 @@ def test_with_the_real_radex_the_demo_library_comes_back(tmp_path, core_build, c
     round-off, and differ in the last digits. The RADEX is $MICHI2_RADEX, or the one `michi2 makelib setup` put in the
     third-party data."""
     try:
-        executable, data = _lvg.radex_to_run(makelib.load(RECIPES / 'co_ci_varying_abundance.yaml')[0])
+        executable, data = _lvg.radex_to_run(makelib.load(PRESETS / 'co_ci_varying_abundance.yaml')[0])
     except RecipeError:
         pytest.skip('no RADEX to run: MICHI2_RADEX is its executable, MICHI2_RADEX_DATA the directory of its molecular data, '
                     'or `michi2 makelib setup` puts both in the third-party data')
@@ -499,7 +498,7 @@ def test_with_the_real_radex_the_demo_library_comes_back(tmp_path, core_build, c
     assert run.lines[0][:8] == (1, 0, 5.5, 115.2712, 2600.7576, 3.073, 2.419, 0.2325)
 
     # the library
-    recipe, _ = makelib.load(RECIPES / 'co_ci_varying_abundance.yaml')
+    recipe, _ = makelib.load(PRESETS / 'co_ci_varying_abundance.yaml')
     made = _lvg.make(recipe, tmp_path / 'out')
     with zipfile.ZipFile(REPO / 'demo' / 'LVG_fitting_michi2' / 'lvg_demo' / (recipe.name + '.lvg.zip')) as archive:
         member = next(name for name in archive.namelist() if name.endswith('.lvg'))

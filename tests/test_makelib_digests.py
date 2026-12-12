@@ -1,8 +1,8 @@
-"""What every recipe of the package makes, by the digest of the data rows of its library
+"""What every preset of the package makes, by the digest of the data rows of its library
 (tests/baseline/makelib_digests.json, made by tests/baseline/make_makelib_digests.py): a change in how a library
-is made shows here, whatever made it -- the recipe, a reader, the law of attenuation, the assembly, the writing.
+is made shows here, whatever made it -- the preset, a parameter, a reader, the law of attenuation, the assembly.
 
-The tests are slow and need the third-party data (`michi2 makelib setup`, where the recipes read them by default),
+The tests are slow and need the third-party data (`michi2 makelib setup`, where the presets read them by default),
 or the models by $MICHI2_SED_MODELS and RADEX by $MICHI2_RADEX; without them they are skipped. The digests of the
 line ladders are those of one build of RADEX: with another the weakest lines differ in their last digits (user
 guide, section 9), and the test is skipped.
@@ -20,7 +20,6 @@ from michi2.makelib import _lvg, _radex
 from michi2.makelib._expression import RecipeError
 
 KEPT = Path(__file__).parent / 'baseline' / 'makelib_digests.json'
-RECIPES = Path(makelib.__file__).parent / 'recipes'
 
 
 def digest(path):
@@ -40,33 +39,38 @@ def made(recipe, where, **given):
     return {Path(file).name: digest(file) for file in makelib.make(recipe, where, **given)['files'] if Path(file).suffix in ('.SED', '.lvg')}
 
 
-def names(kind):
-    return sorted(name for name, _, _, what in makelib.recipes() if what == kind)
+def keys(kind_of_library):
+    """The presets of the libraries that are not line ladders, or those that are: '<kind>/<preset>'."""
+    return sorted('%s/%s' % (kind, preset) for kind, preset, _, _ in makelib.presets() if (kind == 'lvg') == kind_of_library)
 
 
 @pytest.mark.slow
-def test_every_recipe_of_seds_makes_the_rows_it_made(tmp_path, third_party_data):
-    kept = json.loads(KEPT.read_text())
-    assert sorted(kept['sed']) == names('sed')
+def test_every_preset_of_templates_makes_the_rows_it_made(tmp_path, third_party_data):
+    kept = json.loads(KEPT.read_text())['libraries']
+    assert sorted(name for name in kept if not name.startswith('lvg/')) == keys(False)
     models = os.environ.get('MICHI2_SED_MODELS')
     if models is None and (third_party_data is None or not (third_party_data / 'bc03').is_dir()):
         pytest.skip('no models to read: MICHI2_SED_MODELS is the directory of the models, or `michi2 makelib setup` puts them '
-                    'where the recipes read them (the user guide, making a library of SEDs)')
-    for name, files in kept['sed'].items():
-        assert made(makelib.load(RECIPES / 'sed' / (name + '.yaml'))[0], tmp_path / name, models=models) == files, name
+                    'where the presets read them (the user guide, making a library of SEDs)')
+    for name, files in kept.items():
+        if not name.startswith('lvg/'):
+            kind, preset = name.split('/')
+            assert made(makelib.prepare(kind, preset)[0], tmp_path / name.replace('/', '_'), models=models) == files, name
 
 
 @pytest.mark.slow
-def test_every_recipe_of_line_ladders_makes_the_rows_it_made(tmp_path, third_party_data):
-    kept = json.loads(KEPT.read_text())['lvg']
-    assert sorted(name for name in kept if name != 'radex') == names('lvg')
+def test_every_preset_of_line_ladders_makes_the_rows_it_made(tmp_path, third_party_data):
+    kept = json.loads(KEPT.read_text())
+    assert sorted(name for name in kept['libraries'] if name.startswith('lvg/')) == keys(True)
     try:
-        executable, _ = _lvg.radex_to_run(makelib.load(RECIPES / 'lvg' / (names('lvg')[0] + '.yaml'))[0])
+        executable, _ = _lvg.radex_to_run(makelib.prepare('lvg')[0])
     except RecipeError:
         pytest.skip('no RADEX to run: MICHI2_RADEX is its executable, MICHI2_RADEX_DATA the directory of its molecular data, '
                     'or `michi2 makelib setup` puts both in the third-party data')
     if _radex.sha256(executable) != kept['radex']:
         pytest.skip('%s is not the build of RADEX that made the digests: the weakest lines differ in their last digits (user guide, section 9)'
                     % executable)
-    for name in names('lvg'):
-        assert made(makelib.load(RECIPES / 'lvg' / (name + '.yaml'))[0], tmp_path / name) == kept[name], name
+    for name, files in kept['libraries'].items():
+        if name.startswith('lvg/'):
+            kind, preset = name.split('/')
+            assert made(makelib.prepare(kind, preset)[0], tmp_path / name.replace('/', '_')) == files, name

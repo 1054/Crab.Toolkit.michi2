@@ -57,12 +57,14 @@ michi2 sed fit michi2.yaml         # the fit, the tables, the plots
 `michi2 lvg fit` fits molecular line ladders, `michi2 batch` many pixels (a
 table or cubes: parameter maps and error maps), `michi2 sed|lvg postprocess`
 makes the new tables and plots from a fit made by the v05 scripts below, and
-`michi2 makelib` makes the libraries from a recipe (YAML), with their record in
-the header: `makelib lvg` a library of line ladders, RADEX over a grid;
-`makelib sed` a library of SED templates from what BC03, FSPS, Draine & Li or
-Mullaney et al. printed (the models are not in the package: `michi2 makelib
-setup` puts them where the recipes read them, and where each comes from and
-how to build it is in [`docs/models.md`](docs/models.md)). A SED fit goes
+`michi2 makelib` makes the libraries by kind -- line ladders (`lvg`), RADEX
+over a grid; stellar populations of BC03 and FSPS; the dust of Draine & Li;
+the AGN of Mullaney et al.; power laws of the radio continuum --, each from a
+preset with its parameters changed as you like (`--set`), or step by step in
+the wizard (`michi2 makelib` alone), with the record of how in the header
+(the models are not in the package: `michi2 makelib setup` puts them where
+the presets read them, and where each comes from and how to build it is in
+[`docs/models.md`](docs/models.md)). A SED fit goes
 by default through the filter curves the package has for the bands of the
 photometry, and fits every other point at its wavelength (`sed.filters: none`
 fits them all there, as the v05 scripts did). The guide is

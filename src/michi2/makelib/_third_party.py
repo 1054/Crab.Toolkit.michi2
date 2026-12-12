@@ -290,8 +290,8 @@ def status(root=None):
     found = []
     for group in GROUPS + PROGRAMS:
         files = size = 0
-        there = root / group.directory
-        for at, names, members in os.walk(there) if root is not None and there.is_dir() else ():
+        there = None if root is None else root / group.directory
+        for at, names, members in os.walk(there) if there is not None and there.is_dir() else ():
             names[:] = [name for name in names if not name.startswith('.')]
             for name in members:
                 if not name.endswith(PARTIAL):

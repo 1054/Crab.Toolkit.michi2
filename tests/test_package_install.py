@@ -8,7 +8,6 @@ import subprocess
 import sys
 import venv
 import zipfile
-from pathlib import Path
 
 import legacy_commands as L
 from test_makelib_sed import write_mullaney
@@ -41,10 +40,10 @@ def test_the_wheel_installs_and_the_command_runs_outside_the_checkout(tmp_path):
     usage = run([michi2, 'core', 'help'], tmp_path)
     assert 'Usage:' in usage and 'michi2-core run --spec' in usage
     assert 'michi2 sed fit' in run([michi2, '--help'], tmp_path)
-    listed = run([michi2, 'makelib', 'list'], tmp_path)  # the recipes of the package travel with it
-    assert 'co_ci ' in listed and 'co_ci_varying_abundance ' in listed and 'radio_powerlaw_single ' in listed and '15 recipes' in listed
-    # a library of SED templates from a recipe of the package, one that reads no model (M5)
-    made = run([michi2, 'makelib', 'sed', 'radio_powerlaw_single', '--out', 'made', '--formats', 'fits'], tmp_path)
+    listed = run([michi2, 'makelib', 'list'], tmp_path)  # the kinds and their presets travel with it
+    assert 'co_ci_varying_abundance *, co_ci' in listed and 'varied_slope *, single' in listed and '8 kinds' in listed
+    # a library of SED templates from a preset of the package, one that reads no model (M5)
+    made = run([michi2, 'makelib', 'radio_powerlaw', '--preset', 'single', '--out', 'made', '--formats', 'fits'], tmp_path)
     assert 'Wrote made/lib.RadioPowerlaw.Single.fits' in made and (tmp_path / 'made' / 'lib.RadioPowerlaw.Single.fits').is_file()
     assert 'Usage:' in run([michi2, 'core'], tmp_path)
 
@@ -65,7 +64,7 @@ def test_the_wheel_installs_and_the_command_runs_outside_the_checkout(tmp_path):
     code, printed = said([michi2, 'makelib', 'setup', '--from', tmp_path / 'make.libs'])
     assert code == 1 and '\nmullaney         mullaney_agn       yes' in printed and 'Not there: radex, bc03, fsps, dl07, dl14, siebenmorgen, hfls3.' in printed
     assert (tmp_path / 'data' / 'mullaney' / 'Mullaney_AGN_table3.txt').is_file() and sorted(path.name for path in (tmp_path / 'data').iterdir()) == ['mullaney']
-    code, printed = said([michi2, 'makelib', 'sed', 'mullaney_agn', '--out', 'made', '--formats', 'ascii'])  # read there, nothing said
+    code, printed = said([michi2, 'makelib', 'mullaney_agn', '--out', 'made', '--formats', 'ascii'])  # read there, nothing said
     assert code == 0 and 'Wrote made/lib.MullaneyAGN.SED' in printed
 
     # a fit, with the core the package carries

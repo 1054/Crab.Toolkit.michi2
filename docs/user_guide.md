@@ -24,7 +24,7 @@ keep working as they are; section 7 says how the new version differs from them.
 6. [Many pixels](#6-many-pixels)
 7. [Fits made by michi2 v05](#7-fits-made-by-michi2-v05)
 8. [The libraries](#8-the-libraries)
-9. [Making a library of line ladders](#9-making-a-library-of-line-ladders)
+9. [Making a library: kinds, presets and parameters](#9-making-a-library-kinds-presets-and-parameters)
 10. [Making a library of SED templates](#10-making-a-library-of-sed-templates)
 11. [The command line](#11-the-command-line)
 
@@ -473,25 +473,84 @@ from their codes, the table has no tau and T_ex of the lines, and a note
 says why. To have the rest, convert it again from the ASCII library
 (`michi2 lib convert`).
 
-## 9. Making a library of line ladders
+## 9. Making a library: kinds, presets and parameters
+
+`michi2 makelib` makes the libraries. A *kind* of library says what is made
+and of what. A kind has *presets* -- complete recipes, YAML files in
+`michi2/makelib/presets/<kind>/`, the first of which is made when none is
+named -- and *parameters*, which `--set` changes on top of a preset:
+
+| kind | presets, the first the one made when none is named |
+|---|---|
+| `lvg` | `co_ci_varying_abundance`, `co_ci`: line ladders, RADEX on a grid |
+| `bc03` | `multiage`, `age200myr`, `age400myr`: stellar populations of BC03, of constant star formation |
+| `fsps` | `tau_varying`, `const_50myr`, `tau_0p1gyr`, `tau_1gyr`: composite populations of FSPS |
+| `fsps_ssp` | `default`: simple stellar populations of FSPS at three ages |
+| `mullaney_agn` | `default`: the three types of AGN of Mullaney et al. (2011) |
+| `dl07_dust` | `default`: Draine & Li (2007), their files as first published |
+| `dl14_dust` | `default`: the same, their files updated in 2014 |
+| `radio_powerlaw` | `varied_slope`, `single`: power laws of the radio continuum |
+
+```bash
+michi2 makelib list                          # the kinds, their presets, and whether the third-party data are there
+michi2 makelib list bc03                     # a kind: its parameters, and what its default preset has for them
+michi2 makelib bc03                          # the default preset
+michi2 makelib bc03 --preset age200myr
+michi2 makelib bc03 --set ebv=0,2,0.1 --set ages=0.1,0.5 --name my.lib --out DIR --formats ascii,fits
+michi2 makelib lvg --radex /path/to/radex --processes 8
+michi2 makelib bc03 --recipe mine.yaml       # a preset changed by hand, or what the wizard saves
+michi2 makelib                               # the wizard
+```
+
+A parameter is given to `--set` as `NAME=first,last,step` (a line of values)
+or `NAME=a,b,c` (the values one by one); one that is a single value takes
+one, and one that is a flag takes `true` or `false`. A value written as YAML
+-- starting with `[` or `{` -- is taken as a recipe would have it, so that
+three values one by one are `[a, b, c]`. Some parameters name what there is
+-- the ages of BC03 among those it printed (`ages`), the time scales FSPS was
+run for (`tau`), the minimum radiation fields and the mixtures of PAHs of
+Draine & Li (`umin`, `qpah`) --, and a value that is not among them is
+refused with the list of those there are. Any other key of the recipe is set
+as before, its value read as YAML: `--set ebv.last=2.0`. `--name` is the name
+of the library, `--out` the directory (`makelib_output` unless said), and
+`--formats` the formats; `lvg` has `--radex`, `--data-dir`, `--processes` and
+`--keep` too, the others `--models`. The header of the library says the
+recipe and every `--set`.
+
+**The wizard.** `michi2 makelib` alone asks for a library in three steps, on
+the standard input: the kind, with whether the third-party data it reads are
+there; its preset and its parameters -- Enter keeps them all, `name values`
+changes one (`ebv 0,2,0.1`), `name` alone says what it is, and after every
+change it says how many templates the library has (for line ladders, how many
+runs of RADEX, and about how long they take) --; and where the library goes,
+under what name, in what formats. It ends with the command line that makes
+the same library, offers to save what was answered as a recipe (`--recipe
+FILE` takes it), and asks whether to make it then.
+
+### Line ladders
 
 A library of line ladders is RADEX (van der Tak et al. 2007) run on every
 point of a grid, gathered into a library. A *recipe* says how: a YAML file
 with the grid, what RADEX is asked at a point of it, the species, and the
-columns of the library. Two recipes come with the package, and they are the
-SuperMongo recipes of `make.libs` in Python:
+columns of the library. The two presets of `lvg` are the SuperMongo recipes
+of `make.libs` in Python:
 
-| recipe | what it makes |
+| preset | what it makes |
 |---|---|
 | `co_ci_varying_abundance` | CO and C I with [C I]/[CO] on a grid: the library of the line-ladder demo (section 3) |
 | `co_ci` | CO and C I with fixed abundances, at z = 2.125 |
 
 ```bash
-michi2 makelib list                              # the recipes of the package, and the *.yaml around
-michi2 makelib lvg co_ci_varying_abundance             # RADEX of the third-party data (section 10: `michi2 makelib setup`)
-michi2 makelib lvg co_ci_varying_abundance --radex /path/to/radex --data-dir /path/to/data
-michi2 makelib lvg my_recipe.yaml --out DIR --processes 8 --set redshift=0.05 --formats ascii,fits
+michi2 makelib lvg                                   # RADEX of the third-party data (section 10: `michi2 makelib setup`)
+michi2 makelib lvg --preset co_ci --radex /path/to/radex --data-dir /path/to/data
+michi2 makelib lvg --recipe my_recipe.yaml --out DIR --processes 8 --set redshift=0.05 --formats ascii,fits
+michi2 makelib lvg --set grid.X_CICO=0.05,2,0.5 --set model.dvddr=8.0 --set grid.log_T_kin=log10(5),log10(200),0.1
 ```
+
+The parameters of `lvg` are the axes of its grid and the constants of the
+model of a point of it, with the redshift and the distance. An axis may be
+given as an expression (`log10(5)`): the commas within parentheses are not
+separators.
 
 **RADEX is not distributed with michi2.** It is the radiative transfer code
 of van der Tak et al. (2007); its public version (`30nov2011`) is to be had
@@ -616,29 +675,30 @@ says: the spectra of BC03 and FSPS dimmed by the law of Calzetti et al. (2000)
 on a grid of E(B−V), the dust emission of Draine & Li (2007), the AGN spectra
 of Mullaney et al. (2011), power laws of the radio continuum. A library is
 rest-frame (the `(1+z)` of the formula in its header is applied in the fit),
-so nothing of a redshift goes into it. The recipes of the package are in
-`michi2/makelib/recipes/sed/`: each is one of the libraries that came with
-michi2 v05 -- but `fsps_csp_tau_varying`, the library of 2025 --, and gives it
-back (the last subsection but one).
+so nothing of a redshift goes into it. The kinds are those of the table in
+section 9, and their presets are in `michi2/makelib/presets/<kind>/`: each is
+one of the libraries that came with michi2 v05 -- but `tau_varying` of `fsps`,
+the library of 2025 --, and gives it back (the last subsection but one).
 
-| recipe | what it makes |
+| kind: preset | what it makes |
 |---|---|
-| `bc03_const_sfh_age200myr`, `bc03_const_sfh_age400myr` | BC03, constant star formation at one age; E(B−V) from 0 to 1 |
-| `bc03_const_sfh_multiage` | BC03 at ten ages from 0.1 to 1 Gyr; E(B−V) from 0 to 1.3; keeps the flux before the attenuation (section 8) |
-| `fsps_csp_tau_1gyr`, `fsps_csp_tau_0p1gyr` | FSPS, star formation declining with a time scale, at ten ages |
-| `fsps_csp_const_50myr` | FSPS, constant star formation up to 0.05 Gyr, at half the solar metallicity |
-| `fsps_csp_tau_varying` | FSPS at 15 time scales τ from 0.1 to 1.5 Gyr, 20 ages each; the library of 2025, its fluxes in units of 1e10 L☉/Hz |
-| `fsps_ssp` | FSPS, simple stellar populations at three ages |
-| `dl07_duocom` | Draine & Li (2007), their original files: `lib.DL07.HiExCom` and `lib.DL07.LoExCom` |
-| `dl07_up2010_duocom` | Draine & Li, their files updated in 2014: `lib.DL07UPD2010.HiExCom` and `lib.DL07UPD2010.LoExCom` |
-| `mullaney_agn` | the three types of AGN of Mullaney et al. (2011) |
-| `radio_powerlaw`, `radio_powerlaw_single` | power laws of the radio continuum, the slope on a grid or one |
+| `bc03`: `age200myr`, `age400myr` | BC03, constant star formation at one age; E(B−V) from 0 to 1 |
+| `bc03`: `multiage` | BC03 at ten ages from 0.1 to 1 Gyr; E(B−V) from 0 to 1.3; keeps the flux before the attenuation (section 8) |
+| `fsps`: `tau_1gyr`, `tau_0p1gyr` | FSPS, star formation declining with a time scale, at ten ages |
+| `fsps`: `const_50myr` | FSPS, constant star formation up to 0.05 Gyr, at half the solar metallicity |
+| `fsps`: `tau_varying` | FSPS at 15 time scales τ from 0.1 to 1.5 Gyr, 20 ages each; the library of 2025, its fluxes in units of 1e10 L☉/Hz |
+| `fsps_ssp`: `default` | FSPS, simple stellar populations at three ages |
+| `dl07_dust`: `default` | Draine & Li (2007), their original files: `lib.DL07.HiExCom` and `lib.DL07.LoExCom` |
+| `dl14_dust`: `default` | Draine & Li, their files updated in 2014: `lib.DL07UPD2010.HiExCom` and `lib.DL07UPD2010.LoExCom` |
+| `mullaney_agn`: `default` | the three types of AGN of Mullaney et al. (2011) |
+| `radio_powerlaw`: `varied_slope`, `single` | power laws of the radio continuum, the slope on a grid or one |
 
 ```bash
 michi2 makelib setup                             # once: the third-party data, where the recipes read them
-michi2 makelib sed dl07_up2010_duocom
-michi2 makelib sed dl07_up2010_duocom --models /path/to/the/models
-michi2 makelib sed my_recipe.yaml --out DIR --formats ascii,fits,hdf5 --set ebv.last=2.0
+michi2 makelib dl14_dust
+michi2 makelib dl14_dust --models /path/to/the/models
+michi2 makelib bc03 --set ebv=0,2,0.5 --set ages=0.1,0.5 --name mine --out DIR --formats ascii,fits,hdf5
+michi2 makelib fsps --set tau=0.5,1.0,1.5
 ```
 
 **The models do not come with michi2.** They are what their authors
@@ -688,7 +748,7 @@ What is written, into `--out` (`makelib_output` unless said): `<name>.SED`,
 (`--formats` in its place). It is the same library in all of them, to the
 digit: every number is written as the ASCII format prints it, and the other
 formats hold that. The thirteen recipes take 40 seconds together on a
-laptop; the largest library, `fsps_csp_tau_varying` (1800 spectra of 1963
+laptop; the largest library, `tau_varying` of `fsps` (1800 spectra of 1963
 wavelengths), is 417 MB in ASCII and 28 MB in FITS or HDF5. The first lines of
 the header are the record, as for a library of line ladders (section 9): the
 date, the version of michi2, the recipe as it was read and its SHA-256, a
@@ -787,10 +847,10 @@ michi2 lvg fit [CONFIG] [options]                   a fit of line ladders
 michi2 sed|lvg postprocess FIT_OUT [options]        the same, from a fit of michi2 v05
 michi2 batch CONFIG [options]                       many pixels: parameter maps
 michi2 lib deploy|info|check|convert ...            the libraries
-michi2 makelib list [DIR]                           the recipes of the package (of line ladders and of SEDs)
+michi2 makelib                                    the wizard: a kind of library, its parameters, where it goes
+michi2 makelib list [KIND]                        the kinds of library, their presets and their parameters
 michi2 makelib setup [--from DIR | --download URL]  the third-party data, put where the recipes read it
-michi2 makelib lvg RECIPE [options]                 a library of line ladders: RADEX over a grid
-michi2 makelib sed RECIPE [options]                 a library of SED templates: what the models printed
+michi2 makelib KIND [options]                     a library of that kind: its default preset, changed with --set
 michi2 core ARGS ...                                the core itself (its usage: michi2 core help)
 ```
 
@@ -800,10 +860,10 @@ michi2 core ARGS ...                                the core itself (its usage: 
 `--budget SECONDS`, `--no-plots`. Of `postprocess`: `--config YAML`,
 `--info FILE`, `--out DIR`, `--distance MPC` (a line-ladder fit),
 `--redshift Z` (a SED fit), `--set`, `--no-plots`. Of `batch`: `--out DIR`,
-`--processes N`, `--set`. Of `makelib lvg`: `--out DIR`, `--processes N`,
-`--radex PATH`, `--data-dir PATH`, `--formats LIST`, `--set`, `--keep`
-(section 9). Of `makelib sed`: `--out DIR`, `--models PATH`, `--formats LIST`,
-`--set` (section 10). Of `makelib setup`: `--from DIR`, `--download URL`,
+`--processes N`, `--set`. Of `makelib KIND`: `--preset NAME`, `--recipe
+FILE`, `--set NAME=VALUES`, `--name NAME`, `--out DIR`, `--formats LIST`; of
+`lvg` also `--processes N`, `--radex PATH`, `--data-dir PATH`, `--keep`, of
+the others `--models PATH` (section 9). Of `makelib setup`: `--from DIR`, `--download URL`,
 `--sha256 HEX`, `--only LIST`, `--with-programs`, `--fsps DIR`, `--into DIR`,
 `--force` (section 10). Of `michi2` itself: `--core PATH`, `--quiet`.
 What is wrong with what was given is told in one line and the exit code is 1;

@@ -331,19 +331,21 @@ def test_the_recipes_read_the_third_party_data_by_default(tmp_path, monkeypatch,
         monkeypatch.delenv(variable, raising=False)
     root = tmp_path / 'third_party'
     root.mkdir()
-    assert main(['makelib', 'sed', 'mullaney_agn', '--out', str(tmp_path / 'no'), '--formats', 'ascii']) == 1  # no data anywhere: said, with the way out
+    assert main(['makelib', 'mullaney_agn', '--out', str(tmp_path / 'no'), '--formats', 'ascii']) == 1  # no data anywhere: said, with the way out
     assert 'there is no directory of the models: say --models DIR, set MICHI2_SED_MODELS, put `models:` in the recipe, or run `michi2 makelib setup`' in capsys.readouterr().err
     monkeypatch.setattr(data, 'third_party_root', lambda: root)
-    assert main(['makelib', 'sed', 'mullaney_agn', '--out', str(tmp_path / 'no'), '--formats', 'ascii']) == 1  # the data are there, but not what it reads
+    assert main(['makelib', 'mullaney_agn', '--out', str(tmp_path / 'no'), '--formats', 'ascii']) == 1  # the data are there, but not what it reads
     assert 'table: there is no file %s (`michi2 makelib setup` puts the third-party data there)' % (root / 'mullaney/Mullaney_AGN_table3.txt') in capsys.readouterr().err
     write_mullaney(root)  # mullaney/Mullaney_AGN_table3.txt under it
-    assert main(['makelib', 'sed', 'mullaney_agn', '--out', str(tmp_path / 'yes'), '--formats', 'ascii']) == 0
+    assert main(['makelib', 'mullaney_agn', '--out', str(tmp_path / 'yes'), '--formats', 'ascii']) == 0
     header = (tmp_path / 'yes' / 'lib.MullaneyAGN.SED').read_text()
     assert 'INPUTSHA = %s mullaney/Mullaney_AGN_table3.txt' % hashlib.sha256((root / 'mullaney/Mullaney_AGN_table3.txt').read_bytes()).hexdigest() in header
     # RADEX and its molecular data: of the data, unless said otherwise
-    recipe = makelib.load(Path(makelib.__file__).parent / 'recipes/lvg/co_ci.yaml')[0]
+    recipe = makelib.load(Path(makelib.__file__).parent / 'presets/lvg/co_ci.yaml')[0]
     with pytest.raises(RecipeError, match='there is no RADEX to run: say --radex PATH, set MICHI2_RADEX, put `radex:` in the recipe, or run `michi2 makelib setup`'):
         _lvg.radex_to_run(recipe)
+    monkeypatch.setattr(data.platform, 'system', lambda: 'Darwin')  # the RADEX put below is the one of a Mac on arm64: looked for there
+    monkeypatch.setattr(data.platform, 'machine', lambda: 'arm64')
     put(root, 'radex/bin/radex', 'x\n', 0o755)
     with pytest.raises(RecipeError, match='there are no files of molecular data for RADEX: say --data-dir PATH, set MICHI2_RADEX_DATA, or run `michi2 makelib setup`'):
         _lvg.radex_to_run(recipe)  # none next to it, none in the data
