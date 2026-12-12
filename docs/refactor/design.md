@@ -249,7 +249,7 @@ src/michi2/
 
 包的源码在仓库的 `src/michi2/`。`pip install .` 用 CMake 编核心并把可执行文件放进包里（第 8 节）。
 
-**仓库的一级目录（2026-12-12，M5 第三步）。** 与需求第 8 节的草案相比只差一处：Python 包在 `src/michi2/`，不在顶层的 `michi2/`（M4 起就这样，你确认 M4 时认可了）。第三步加了顶层的 `makelib/`：`make.libs` 里你自己的脚本和笔记，142 个文本文件，0.64 MB（SuperMongo 宏 60 个、IDL 程序 9 个、Python 脚本 10 个、shell 脚本 25 个，其余是笔记、说明和留着的那几个输入文件），路径照原样，冻结；不属于 Python 包，不进 wheel。`makelib/README.md` 写了每个脚本当时做的库、现在做同一个库的配方，以及哪些没带进来：第三方的模型和代码（RADEX、RADMC-3D、BC03、FSPS、Draine & Li 的文件、Mullaney 的表；从哪取、怎么编，写在 `docs/models.md`）、做出来的库（约 3 GB，留给数据发布）、运行留下的东西（RADEX 的输入输出和日志、SuperMongo 的历史、图、论文）、碰巧是文本的数据表、别人写的代码（FSPS 自带的 `read_spec.pro`、RADEX 自带的两个 Python 脚本、别人写的驱动 BC03 的脚本等）、读合作方测光的测试脚本和三条提到人的笔记。对副本只动了一处：做演示库的那个宏，文件名里带着演示数据源的名字，改名为 `…_for_the_demo.sm`，正文里两处换成同一个词；其余逐字节与原处相同。顶层的其余条目和 M7 要移的见需求第 8 节；`tests/test_makelib_scripts.py` 把一级目录的名单钉住了，添一个顶层目录就得改它，`tests/test_package_install.py` 查 wheel 里没有顶层的 `makelib/`。
+**仓库的一级目录（2026-12-12，M5 第三步）。** 与需求第 8 节的草案相比只差一处：Python 包在 `src/michi2/`，不在顶层的 `michi2/`（M4 起就这样，你确认 M4 时认可了）。第三步加了顶层的 `makelib/`：`make.libs` 里你自己的脚本和笔记，142 个文本文件，0.64 MB（SuperMongo 宏 60 个、IDL 程序 9 个、Python 脚本 10 个、shell 脚本 25 个，其余是笔记、说明和留着的那几个输入文件），路径照原样，冻结；不属于 Python 包，不进 wheel。`makelib/README.md` 写了每个脚本当时做的库、现在做同一个库的配方，以及哪些没带进来：第三方的模型和代码（RADEX、RADMC-3D、BC03、FSPS、Draine & Li 的文件、Mullaney 的表；从哪取、怎么编，写在 `docs/models.md`）、做出来的库（约 3 GB，留给数据发布）、运行留下的东西（RADEX 的输入输出和日志、SuperMongo 的历史、图、论文）、碰巧是文本的数据表、别人写的代码（FSPS 自带的 `read_spec.pro`、RADEX 自带的两个 Python 脚本、别人写的驱动 BC03 的脚本等）、读合作方测光的测试脚本和三条提到人的笔记。对副本只动了一处：做演示库的那个宏，文件名里带着演示数据源的名字，改名为 `…_for_the_demo.sm`，正文里两处换成同一个词；其余逐字节与原处相同。权限：带 shebang 的 35 个脚本在 git 里是可执行的（`tests/test_legacy_scripts_compile.py` 要求这样），其余 644；一个三行的没写完的小脚本在 `test_legacy_scripts_compile.py` 的例外名单里。顶层的其余条目和 M7 要移的见需求第 8 节；`tests/test_makelib_scripts.py` 把一级目录的名单钉住了，添一个顶层目录就得改它，`tests/test_package_install.py` 查 wheel 里没有顶层的 `makelib/`。
 
 ### 4.3 配置
 
@@ -496,7 +496,8 @@ M5 第三步的测试（2026-12-12；`tests/test_makelib_scripts.py` 4 个，不
 
 - `makelib/` 里只有小的文本文件：每一种是脚本、笔记或留着的输入文件，每个都能按 UTF-8 读，都小于 1 MB，没有点开头的文件、没有 `.smhist`，路径里没有第三方的代码（`read_spec.pro`、RADMC-3D、RADEX 和 BC03 的源码目录、RADEX 自带的两个脚本、读 BC03 输出的别人的代码）和测试脚本。
 - `makelib/README.md` 说的是实情：文件的个数和大小、每一种有几个，都数得出来；表里点名的每个脚本和目录都在；表里写的每个配方确实是包里的、而且是它说的那一类。
-- 仓库的一级目录是一张写明的名单（新的在旁边，旧的留在原地直到 M7）；`tests/test_package_install.py` 多查两条：wheel 里没有顶层的 `makelib/`，有 SED 的配方。
+- 仓库的一级目录是一张写明的名单（新的在旁边，旧的留在原地直到 M7；只看 git 跟踪的文件——CI 会往检出里写一个 `pytest.log`）；`tests/test_package_install.py` 多查两条：wheel 里没有顶层的 `makelib/`，有 SED 的配方。
+- 教训：这两条测试和 `test_legacy_scripts_compile.py` 看的是 git 的索引，**要先暂存再跑最后一遍全量**。`523cb44` 是在暂存之前跑的全量，本地全绿，CI 却红了三处（顶层多了 CI 自己的 `pytest.log`；并入的脚本全是 644；一个不编译的小脚本），在下一个提交里修好。
 
 基准数据（M0 冻结）：
 

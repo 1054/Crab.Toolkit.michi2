@@ -1,7 +1,8 @@
 """Every tracked Python script of the legacy toolkit compiles with the current Python.
 
-The two exceptions are Python 2 scripts that Python 3 could never compile.
-Update the list when one of them is fixed or removed.
+The exceptions are two Python 2 scripts that Python 3 could never compile, and
+a stub of three lines that was left unfinished in make.libs and is kept as it
+is with the old scripts of makelib/. Update the list when one is fixed or removed.
 """
 
 import subprocess
@@ -9,9 +10,10 @@ import warnings
 
 import legacy_commands as L
 
-PYTHON2_SCRIPTS = {
+DO_NOT_COMPILE = {
     'bin/bin_magphys/catalog_flux_go_fits.py',
     'bin/obsolete_20180111/michi2_extract_flux_from_fits_table (obsolete 20180112).py',
+    'makelib/make_lib_SED/02_Make_Lib_SED/BC03_Constant_SFH_at_multiple_ages/a_dzliu_code_plot_BC03_single_SED.py',  # never finished
 }
 
 
@@ -29,7 +31,7 @@ def test_tracked_python_scripts_compile():
                 compile((L.REPO / name).read_text(encoding='utf-8', errors='replace'), name, 'exec')
             except SyntaxError as error:
                 failures[name] = 'line %s: %s' % (error.lineno, error.msg)
-    assert sorted(failures) == sorted(PYTHON2_SCRIPTS), failures
+    assert sorted(failures) == sorted(DO_NOT_COMPILE), failures
 
 
 # Scripts that have a shebang but are modules, backups or one-off helpers, and

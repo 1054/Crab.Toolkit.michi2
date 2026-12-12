@@ -79,7 +79,7 @@ def test_every_script_the_readme_names_is_here_and_every_recipe_too():
 
 
 def test_the_top_level_of_the_repository():
-    listed = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=REPO, capture_output=True, text=True)
+    listed = subprocess.run(['git', 'ls-files', '-z'], cwd=REPO, capture_output=True, text=True)
     if listed.returncode != 0:
         pytest.skip('not a checkout of the repository')
     top = {name.split('/')[0] for name in listed.stdout.split('\0') if name}

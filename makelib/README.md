@@ -38,10 +38,17 @@ Not here:
   **three notes**: two that say of whom templates were got, one with the
   paths of that drive.
 
-What was changed in the copies: the mode of every file is 644, and one macro
-is renamed -- `make_lib_LVG/02_Make_Lib_LVG/makeliblvg_z_with_CO_and_C_atom_varying_abundance_for_the_demo.sm`
+What was changed in the copies: the 35 scripts that begin with a shebang are
+executable in the repository and every other file is 644 (in the original
+two of them were executable); and one macro is renamed -- `make_lib_LVG/02_Make_Lib_LVG/makeliblvg_z_with_CO_and_C_atom_varying_abundance_for_the_demo.sm`
 -- with two of its lines changed with the name: the name it gave its output
 is not kept. Nothing else differs from the original, byte for byte.
+
+One of the scripts kept is a stub of three lines that was never finished,
+`a_dzliu_code_plot_BC03_single_SED.py` (it opens a file and stops): it does
+not run, and the test of the old scripts,
+`tests/test_legacy_scripts_compile.py`, has it in its list of what does not
+compile.
 
 ## What each script made, and the recipe that makes it now
 

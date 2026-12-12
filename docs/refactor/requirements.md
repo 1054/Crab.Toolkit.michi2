@@ -679,10 +679,10 @@ M4 做完了。有六条要你过目；现在的做法都是与 v05 兼容的那
   - 做出来的库（约 3 GB，`.lvg`、`.sed`、`.fits`、zip），留给数据发布；运行留下的东西（RADEX 的输入、输出和日志各上千个，SuperMongo 的历史文件，图，论文）。
   - 碰巧是文本的数据表（一份测光表、两篇论文的模板数据、BC03 的输出表）；别人写的代码，哪怕改过才跑起来的（FSPS 自带的 `read_spec.pro`，RADEX 自带的 `radex_grid.py` 和 `radex_column.py`，别人写的驱动 BC03 的脚本，按 Moustakas 的办法读 BC03 输出的代码）。
   - 八个 Python 测试脚本和一个 shell 测试脚本（其中三个读的是共享盘上合作方的测光）；三条笔记：两条写着模板是谁给的，一条写着共享盘的路径。
-- **对副本只动了一处。** 做演示库的那个宏，文件名里带着演示数据源的名字（第 8 节的约定：这个名字不进仓库），正文里还有两处（它给输出起的名字）。副本改名为 `makeliblvg_z_with_CO_and_C_atom_varying_abundance_for_the_demo.sm`，那两处换成同一个词。其余 141 个文件与原处逐字节相同（权限一律 644）。提交前照例扫了那三个词，全仓库零命中。
+- **对副本只动了一处。** 做演示库的那个宏，文件名里带着演示数据源的名字（第 8 节的约定：这个名字不进仓库），正文里还有两处（它给输出起的名字）。副本改名为 `makeliblvg_z_with_CO_and_C_atom_varying_abundance_for_the_demo.sm`，那两处换成同一个词。其余 141 个文件与原处逐字节相同；权限：带 shebang 的 35 个脚本在 git 里是可执行的（仓库原有的一条测试要求这样；原来只有两个是），其余一律 644。提交前照例扫了那三个词，全仓库零命中。
 - `docs/models.md`：每一样第三方的东西是什么、从哪取、怎么编、当时跑的是什么。BC03 和 FSPS 是照你的笔记写的（BC03：`csp_galaxev` 读 Padova 1994 加 BaSeL 的单星族、不加尘埃、1 M☉/yr 的恒星光成，再用 `interpolate_ised` 在各个年龄取谱；FSPS：`autosps` 的每一问答了什么，四次运行的目录名各是什么意思）。网址在 2026-12-12 核对过：FSPS 的 GitHub 仓库、BC03 的站、Draine 的页、LAMDA 的 RADEX 页、CIGALE 的站都通；RADEX 作者的那两个地址当时没有应答；Siebenmorgen 的 AGN 模型那个地址是 404。2014 年更新的 Draine & Li 文件出自哪篇论文，我没有查到可靠的出处，文档里没有写论文，只写了它们是从哪拿的。
 - 一级目录：第 8 节按建成的样子更新了——与草案只差 Python 包在 `src/michi2/`；新的是 `core/`、`src/`、`makelib/`、`docs/`、`tests/`；旧的（`bin/`、`lib/`、`batch/`、`demo/`、`SETUP.*`、几个 README 和笔记目录）照旧在原地能用，M7 再移进 `legacy/`。名单钉在 `tests/test_makelib_scripts.py` 里。
-- 测试多了 4 个（`tests/test_makelib_scripts.py`：`makelib/` 里只有小的文本文件、没有第三方的代码；README 说的个数和位置都对得上、表里的配方都在包里；一级目录是写明的名单），安装测试多查两条（wheel 里没有顶层的 `makelib/`、有 SED 的配方）。全量 pytest 161 个。
+- 测试多了 4 个（`tests/test_makelib_scripts.py`：`makelib/` 里只有小的文本文件、没有第三方的代码；README 说的个数和位置都对得上、表里的配方都在包里；一级目录是写明的名单），安装测试多查两条（wheel 里没有顶层的 `makelib/`、有 SED 的配方）。原有的 `tests/test_legacy_scripts_compile.py` 改了一处：它要求仓库里每个 Python 脚本都能编译，并留有两个 Python 2 脚本的例外；你的一个三行的、没写完的小脚本（`a_dzliu_code_plot_BC03_single_SED.py`，`with open(...)` 后面是空的）加进了这个例外名单。全量 pytest 161 个。
 
 **要你定的两条。**
 
