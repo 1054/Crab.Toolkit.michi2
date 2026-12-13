@@ -35,7 +35,8 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 __all__ = ['DataError', 'DEFAULT_SOURCE', 'DEFAULT_FSPS', 'GROUPS', 'PROGRAMS', 'NAMES', 'third_party_root', 'root_to_fill',
-           'radex_executable', 'radex_data', 'build_uniform_sphere', 'status', 'copy_from', 'download', 'pack', 'size_text']
+           'radex_executable', 'radex_data', 'build_uniform_sphere', 'status', 'copy_from', 'download', 'pack', 'size_text', 'PUBLISHED',
+           'PUBLISHED_SHA256']
 
 RADEX = 'make_lib_LVG/01_RadiativeTransferCode'
 SED = 'make_lib_SED/01_SED_Models'
@@ -44,6 +45,10 @@ DEFAULT_SOURCE = '~/Cloud/Github/Crab.Toolkit.michi2.make.libs'
 DEFAULT_FSPS = '~/Software/_SED_Fitting_/FSPS/fsps'
 ARCHIVES = ('.zip', '.tgz', '.tar.gz', '.tar')
 PARTIAL = '.setup-partial'  # what a file is written as before it has its name: a run cut short leaves no half file that looks whole
+# The archive of the data as published with michi2, and what it hashes to: what `setup --download` takes when no link is given.
+# When the archive is made again, both change with it, and the digests in docs/models.md.
+PUBLISHED = 'https://cosmos.ac.cn/michi2/michi2-third-party-2026-12-13.tar.gz'
+PUBLISHED_SHA256 = 'c90f484d4abfd6ef08188a855d612348b277f3f54371caa82eacae8621c608c1'
 UNIFORM_SOURCE = 'radex/src_uniform_sphere'  # the source of RADEX with a radex.inc that says the uniform sphere
 UNIFORM_NAME = 'radex_uniform_sphere'  # what the RADEX of the uniform sphere is called where the others are
 UNIFORM_INCLUDE = 'radex(copy-uniform-sphere).inc'  # the radex.inc of that source, as make.libs names it
@@ -392,7 +397,8 @@ def copy_from(source, root=None, only=None, force=False, programs=False, fsps=No
     `force`; make.libs is not changed."""
     source = Path(source).expanduser()
     if not source.is_dir():
-        raise DataError('there is no directory %s: --from names make.libs, or --download the archive of the data (docs/models.md)' % source)
+        raise DataError('there is no directory %s: --from names make.libs, or --download brings the archive of the data published with michi2 (docs/models.md)'
+                        % source)
     root = root_to_fill(root)
     wanted = _groups(only, programs)
     fsps = Path(fsps).expanduser() if fsps else Path(DEFAULT_FSPS).expanduser()

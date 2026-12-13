@@ -162,16 +162,45 @@ def test_only_some_of_the_data(tmp_path, make_libs, capsys):
     assert main(['makelib', 'setup', '--from', str(source), '--into', str(root), '--only', 'hfls3,radex']) == 1
     assert under(root) == [name for name in WANTED if name.startswith(('radex/', 'hfls3/'))]
     printed = capsys.readouterr().out
-    assert 'Not there: bc03, fsps, dl07, dl14, mullaney, siebenmorgen.' in printed and '--from DIR' in printed and '--download URL' in printed
+    assert 'Not there: bc03, fsps, dl07, dl14, mullaney, siebenmorgen.' in printed and '--from DIR' in printed and '`michi2 makelib setup --download` unpacks the archive of the data published with michi2' in printed
     assert main(['makelib', 'setup', '--from', str(source), '--into', str(root), '--only', 'bc03_program']) == 1  # a program is not asked for without --with-programs
     assert '--only bc03_program goes with --with-programs' in capsys.readouterr().err
+
+
+def test_the_published_archive_is_what_download_takes_with_no_link(tmp_path, monkeypatch):
+    """`--download` with no link takes the archive of the data published with michi2 and checks the SHA-256 it is known by;
+    with a link, the digest is checked only when said. The link and the digest are written in docs/models.md and in the
+    README of the data: the same as the code has."""
+    taken = []
+
+    def download(url, root=None, sha256_of=None, log=lambda text: None):
+        taken.append((url, sha256_of))
+        return 0
+
+    monkeypatch.setattr(data, 'download', download)
+    assert main(['makelib', 'setup', '--download', '--into', str(tmp_path / 'a')]) == 1  # 1: nothing was brought
+    assert taken == [(data.PUBLISHED, data.PUBLISHED_SHA256)]
+    assert main(['makelib', 'setup', '--download', 'http://somewhere-else.invalid/data.tar.gz', '--into', str(tmp_path / 'a')]) == 1
+    assert taken[-1] == ('http://somewhere-else.invalid/data.tar.gz', None)
+    assert main(['makelib', 'setup', '--download', '--sha256', 'f' * 64, '--into', str(tmp_path / 'a')]) == 1
+    assert taken[-1] == (data.PUBLISHED, 'f' * 64)
+    assert data.PUBLISHED.startswith('https://cosmos.ac.cn/michi2/michi2-third-party-') and data.PUBLISHED.endswith('.tar.gz')
+    assert len(data.PUBLISHED_SHA256) == 64 and data.PUBLISHED_SHA256 == data.PUBLISHED_SHA256.lower()
+    repo = Path(data.__file__).resolve().parents[3]
+    page = (repo / 'docs' / 'models.md').read_text()
+    assert data.PUBLISHED in page and page.count(data.PUBLISHED_SHA256) == 1
+    assert 'https://cosmos.ac.cn/michi2/michi2-libraries-2026-12-13.tar.gz' in page
+    assert page.count('cc2a8895e69fadc11f314cd5657d5cd4d675d36eb299049c4aa7dc40bcd25074') == 1
+    readme = (repo / 'data' / 'third_party' / 'README.md').read_text()
+    assert data.PUBLISHED in readme and data.PUBLISHED_SHA256 in readme
 
 
 def test_a_make_libs_that_is_not_there(tmp_path, make_libs, capsys):
     source, _ = make_libs
     root = tmp_path / 'third_party'
     assert main(['makelib', 'setup', '--from', str(tmp_path / 'nowhere'), '--into', str(root)]) == 1
-    assert 'there is no directory %s: --from names make.libs, or --download the archive of the data (docs/models.md)' % (tmp_path / 'nowhere') in capsys.readouterr().err
+    assert ('there is no directory %s: --from names make.libs, or --download brings the archive of the data published with michi2 (docs/models.md)'
+            % (tmp_path / 'nowhere')) in capsys.readouterr().err
     assert under(root) == []  # and nothing of what is wanted is in an empty make.libs
     (tmp_path / 'empty').mkdir()
     assert main(['makelib', 'setup', '--from', str(tmp_path / 'empty'), '--into', str(root)]) == 1

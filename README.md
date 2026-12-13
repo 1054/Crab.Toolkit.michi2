@@ -65,7 +65,8 @@ the millimetre and the far-infrared; the starburst template of HFLS-3 --, each
 from a preset with its parameters changed as you like (`--set`), or step by
 step in the wizard (`michi2 makelib` alone), with the record of how in the
 header. The models are not in the package: `michi2 makelib setup` puts them
-where the presets read them, from make.libs or from the archive of the data;
+where the presets read them, from make.libs or from the archive of the data
+(`michi2 makelib setup --download` brings the archive as published);
 `michi2 makelib all` makes every library of the package ready-made. Where
 each model comes from and how to build it is in
 [`docs/models.md`](docs/models.md). A SED fit goes

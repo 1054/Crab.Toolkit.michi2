@@ -111,10 +111,12 @@ def _parser(with_kinds=True):
     listing.add_argument('kind', nargs='?', metavar='KIND', help='only this kind: its presets, its parameters, and what they are')
     listing.set_defaults(function=_makelib_list)
 
-    from .makelib._third_party import DEFAULT_SOURCE, DEFAULT_FSPS, NAMES
+    from .makelib._third_party import DEFAULT_SOURCE, DEFAULT_FSPS, NAMES, PUBLISHED
     setup = inner.add_parser('setup', help='put the third-party data (RADEX, what BC03 and FSPS printed, ...) where the libraries read it')
     setup.add_argument('--from', dest='source', metavar='DIR', help='make.libs: only what the libraries read is copied of it, and it is not changed (default: %s)' % DEFAULT_SOURCE)
-    setup.add_argument('--download', metavar='URL', help='instead of --from: the archive of the data at this link, unpacked after --sha256 is checked')
+    setup.add_argument('--download', metavar='URL', nargs='?', const=PUBLISHED,
+                       help='instead of --from: the archive of the data at this link, unpacked after --sha256 is checked; with no link, the archive '
+                            'published with michi2, of which the SHA-256 is known')
     setup.add_argument('--sha256', metavar='HEX', help='what the archive downloaded must hash to')
     setup.add_argument('--only', type=_names, metavar='LIST', help='comma-separated: only these data (%s); all by default' % ', '.join(NAMES))
     setup.add_argument('--with-programs', action='store_true', help='also the codes that made the models (BC03, FSPS), to run them again: not needed to make a library')
@@ -408,7 +410,9 @@ def _makelib_setup(args, log):
         log('Once the archive is where others can get it: `michi2 makelib setup --download URL --sha256 %s` unpacks it.' % digest)
         return 0 if whole else 1
     if args.download:
-        data.download(args.download, root=args.into, sha256_of=args.sha256, log=log)
+        # with no link given, the archive published with michi2: what it hashes to is known
+        known = data.PUBLISHED_SHA256 if args.download == data.PUBLISHED else None
+        data.download(args.download, root=args.into, sha256_of=args.sha256 or known, log=log)
         data.build_uniform_sphere(data.root_to_fill(args.into), log)
     else:
         data.copy_from(args.source or data.DEFAULT_SOURCE, root=args.into, only=args.only, force=args.force, programs=args.with_programs, fsps=args.fsps, log=log)
@@ -422,8 +426,8 @@ def _makelib_setup(args, log):
         if not there and group in data.GROUPS:
             missing.append(group.name)
     if missing:
-        log('Not there: %s. `michi2 makelib setup --from DIR` takes them from make.libs where it is; `michi2 makelib setup --download URL` unpacks '
-            'the archive of the data (docs/models.md).' % ', '.join(missing))
+        log('Not there: %s. `michi2 makelib setup --from DIR` takes them from make.libs where it is; `michi2 makelib setup --download` unpacks '
+            'the archive of the data published with michi2 (docs/models.md).' % ', '.join(missing))
     return 1 if missing else 0
 
 

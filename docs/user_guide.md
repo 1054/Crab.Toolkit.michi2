@@ -568,7 +568,7 @@ fills it:
 ```bash
 michi2 makelib setup                    # from make.libs, where it is on the machine
 michi2 makelib setup --from DIR         # make.libs is elsewhere
-michi2 makelib setup --download URL     # the archive of the data, by its link (models.md)
+michi2 makelib setup --download          # the archive of the data as published, its SHA-256 checked; with a link, another archive
 michi2 makelib setup --pack FILE.tar.gz # the data that are there, into the archive --download unpacks
 ```
 
@@ -584,12 +584,15 @@ there (`--force` writes over it); `--only radex,dl07` takes some of the data;
 all there, with the `README.md` of the data, which says of each item whose
 it is and what to cite. The same data give the same archive, so the
 SHA-256 that `--pack` prints is published with the link and given to
-`--download` as `--sha256 HEX`. The executables of RADEX are for macOS on
-arm64 and on x86_64 and for Linux on x86_64, and each needs the Fortran
-runtime of the machine it was built on (that of Homebrew's gcc on arm64;
-`libgfortran5` on Linux); where that is not at hand, RADEX is built from
-`src/` by its Makefile, with gfortran. On a machine that has no RADEX of
-the uniform sphere, `setup` builds it from its source.
+`--download` as `--sha256 HEX`. With no link, `--download` takes the
+archive of the data as published with michi2, and checks the SHA-256 it
+is known by; its link is in [models.md](models.md) too. The executables of
+RADEX are for macOS on arm64 and on x86_64 and for Linux on x86_64, and
+each needs the Fortran runtime of the machine it was built on (that of
+Homebrew's gcc on arm64; `libgfortran5` on Linux); where that is not at
+hand, RADEX is built from `src/` by its Makefile, with gfortran. On a
+machine that has no RADEX of the uniform sphere, `setup` builds it from
+its source.
 
 | in the third-party data | what is in it | in `make.libs` it is |
 |---|---|---|
@@ -612,10 +615,11 @@ take minutes of RADEX -- into `<out>/<kind>/<preset>/`, in FITS unless
 `--formats` says else, and writes `index.tsv` under `--out`: a library a
 row, with what it has, its SHA-256 and the command that makes it. Those
 who have no RADEX, FSPS or BC03 at hand can take libraries so made
-instead of making them: an archive of them is to be published with the
-archive of the data ([models.md](models.md)), and a library is given to a
-fit by its file. The line ladders in it are those of one build of RADEX:
-their weakest lines differ in the last digits from those of another build.
+instead of making them: an archive of them is published with the archive
+of the data, at `cosmos.ac.cn/michi2/` ([models.md](models.md)), and a
+library is given to a fit by its file. The line ladders in it are those
+of one build of RADEX: their weakest lines differ in the last digits from
+those of another build.
 
 The models can be elsewhere too: the directory is then `--models DIR`, or
 `$MICHI2_SED_MODELS`, or `models:` in the recipe, in the layout above or in
@@ -1165,7 +1169,7 @@ michi2 batch CONFIG [options]                       many pixels: parameter maps
 michi2 lib deploy|info|check|convert ...            the libraries
 michi2 makelib                                    the wizard: a kind of library, its parameters, where it goes
 michi2 makelib list [KIND]                        the kinds of library, their presets and their parameters
-michi2 makelib setup [--from DIR | --download URL | --pack FILE]  the third-party data, put where the recipes read it, or into an archive
+michi2 makelib setup [--from DIR | --download [URL] | --pack FILE]  the third-party data, put where the recipes read it, or into an archive
 michi2 makelib KIND [options]                     a library of that kind: its default preset, changed with --set
 michi2 makelib all [options]                      every preset, made whole: the libraries ready-made
 michi2 core ARGS ...                                the core itself (its usage: michi2 core help)
@@ -1180,9 +1184,9 @@ michi2 core ARGS ...                                the core itself (its usage: 
 `--processes N`, `--set`. Of `makelib KIND`: `--preset NAME`, `--recipe
 FILE`, `--set NAME=VALUES`, `--name NAME`, `--out DIR`, `--formats LIST`; of
 `lvg` also `--processes N`, `--radex PATH`, `--data-dir PATH`, `--keep`, of
-the others `--models PATH`. Of `makelib setup`: `--from DIR`, `--download URL`,
+the others `--models PATH`. Of `makelib setup`: `--from DIR`, `--download [URL]`,
 `--pack FILE`, `--sha256 HEX`, `--only LIST`, `--with-programs`, `--fsps DIR`,
-`--into DIR`, `--pack FILE`, `--force` (section 9). Of `makelib all`:
+`--into DIR`, `--force` (section 9). Of `makelib all`:
 `--out DIR`, `--formats LIST`, and for the line ladders `--processes N`,
 `--radex PATH`, `--data-dir PATH`, for the others `--models PATH`. Of
 `michi2` itself: `--core PATH`, `--quiet`.

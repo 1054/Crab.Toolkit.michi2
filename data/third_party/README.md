@@ -13,7 +13,7 @@ get it:
 ```bash
 michi2 makelib setup                    # from make.libs, where it is on this machine
 michi2 makelib setup --from DIR         # make.libs is elsewhere: only what the libraries read is copied
-michi2 makelib setup --download URL     # the archive of the data, by its link (docs/models.md)
+michi2 makelib setup --download          # the archive of the data as published, its SHA-256 checked (docs/models.md)
 michi2 makelib setup --only radex,dl07  # some of it
 michi2 makelib setup --with-programs    # also BC03 and FSPS themselves, to run them again
 michi2 makelib setup --pack FILE.tar.gz # the data that are there, into one archive to give to others
@@ -22,11 +22,18 @@ michi2 makelib setup --pack FILE.tar.gz # the data that are there, into one arch
 Run again, `setup` says what is there and what is not, and copies nothing of
 what is there (`--force` writes over it).
 
+The archive of the data as published is
+`https://cosmos.ac.cn/michi2/michi2-third-party-2026-12-13.tar.gz`
+(made on 2026-12-13: 13,954 files, 220 MB), of SHA-256
+`c90f484d4abfd6ef08188a855d612348b277f3f54371caa82eacae8621c608c1`; with
+no link, `--download` takes it and checks that digest. To have the data
+from an archive that is elsewhere, then: `michi2 makelib setup --download
+URL --sha256 HEX`.
+
 `--pack` writes an archive that `--download` unpacks: the whole of every
 group of the data that is there, with this page; nothing hidden goes in. The
 same data give the same archive, so the SHA-256 that `--pack` prints can be
-published with it, and given to `--download` as `--sha256 HEX`. To have the
-data elsewhere, then: `michi2 makelib setup --download URL --sha256 HEX`.
+published with it, and given to `--download` as `--sha256 HEX`.
 When the data are unpacked into a checkout, its own copy of this page is
 left as it is.
 

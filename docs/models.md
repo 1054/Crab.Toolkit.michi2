@@ -252,25 +252,43 @@ the one file of it that is in the repository; RADEX in `radex/`):
 else `~/.michi2/third_party`, or what `$MICHI2_THIRD_PARTY` names.
 
     michi2 makelib setup                      # from make.libs, the directory in which the libraries of v05 were made
-    michi2 makelib setup --download URL       # the archive of the data
+    michi2 makelib setup --download           # the archive of the data as published, its SHA-256 checked
+    michi2 makelib setup --download URL --sha256 HEX   # another archive of the data
     michi2 makelib setup --pack FILE.tar.gz   # the data that are there, into the archive others download
 
 `--pack` writes an archive that `--download` unpacks: what is whole under
 the directory, with its README, which says of each item whose it is and what
 to cite. The same data give the same archive, so the SHA-256 that `--pack`
 prints is published with the link and given to `--download` as
-`--sha256 HEX`. The archive made on 2026-12-13 -- 13,954 files, 770 MB
-unpacked and 220 MB packed -- hashes to
-`c90f484d4abfd6ef08188a855d612348b277f3f54371caa82eacae8621c608c1`; its link
-is to be put here once it is published.
+`--sha256 HEX`.
+
+The archive of the data is published at
+<https://cosmos.ac.cn/michi2/michi2-third-party-2026-12-13.tar.gz>: made
+on 2026-12-13, 13,954 files, 770 MB unpacked and 220 MB packed, and it
+hashes to
+`c90f484d4abfd6ef08188a855d612348b277f3f54371caa82eacae8621c608c1`. That
+is what `--download` takes when no link is given, checking that digest.
+Taken so from the link on 2026-12-13, it gave the 13,954 files and made
+libraries. An archive is not replaced where it is: one made again has the
+day of its making in its name, and its link and digest come here, and
+into `PUBLISHED` and `PUBLISHED_SHA256` of
+`src/michi2/makelib/_third_party.py`.
 
 The libraries the presets make are given the same way, for those who have
 no RADEX, FSPS or BC03 at hand: `michi2 makelib all --out DIR` makes every
 preset whole into `DIR/<kind>/<preset>/`, in FITS, and writes
-`DIR/index.tsv`. The archive of them made on 2026-12-13 -- the 39 libraries
-of the 36 presets, 291 MB unpacked and 105 MB packed -- hashes to
-`cc2a8895e69fadc11f314cd5657d5cd4d675d36eb299049c4aa7dc40bcd25074`; its
-link is to be put here once it is published.
+`DIR/index.tsv`. An archive so made is published at
+<https://cosmos.ac.cn/michi2/michi2-libraries-2026-12-13.tar.gz>: made on
+2026-12-13, the 39 libraries of the 36 presets, 291 MB unpacked and 105 MB
+packed, and it hashes to
+`cc2a8895e69fadc11f314cd5657d5cd4d675d36eb299049c4aa7dc40bcd25074`. It is
+unpacked wherever wanted,
+
+    curl -O https://cosmos.ac.cn/michi2/michi2-libraries-2026-12-13.tar.gz
+    tar -xzf michi2-libraries-2026-12-13.tar.gz
+
+and each library is at `<kind>/<preset>/<name>.fits`; `index.tsv` says of
+each what it has, its SHA-256, and the command that makes it.
 
 ## 11. What was not ported of the old scripts
 
