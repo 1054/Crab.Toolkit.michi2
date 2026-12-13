@@ -229,7 +229,8 @@ class Adapter:
 src/michi2/
   cli.py            命令行：michi2 init|sed|lvg|batch|lib|makelib|core
   config.py         YAML 的读入、严格的校验、默认值、约束按名字翻译、--set
-  templates.py      michi2 init 写出的两种配置
+  templates.py      michi2 init 写出的两种配置；`sed`、`lvg` 把给的或答的放进模板
+  begin.py          michi2 init 的询问（终端上一问一答）与库的解包
   fit.py            一次拟合的流程：准备、调用核心、写表和图；从 v05 的表做后处理
   tables.py         表：v05 的两种表（名字和列不变），和新的五种
   batch.py          逐像素：读表或立方体，进程池，pixels 表和 maps.fits
@@ -652,7 +653,7 @@ M5 第三步留下的测试（2026-12-12；`tests/test_repository_layout.py` 1 �
 
 **M6 Web 前端。** 三个页面。（2026-12-13 挪到后续，需求第 12.17 节。）
 
-**M7 收尾。** 移入 `legacy/`、文档、打包、发布。版本号 6.0.0（`6.0.0.dev0` 直到发布）；正式发布等用户试用、讨论之后（需求第 12.17 节）。
+**M7 收尾。** 移入 `legacy/`、文档、打包、发布。版本号 6.0.0（`6.0.0.dev0` 直到发布）；正式发布等用户试用、讨论之后（需求第 12.17 节）。试用之前用户提的两件事已做（需求第 12.18 节）：① `michi2-run-SED-fitting-v5` 由新包拟合——`michi2 lib deploy SED` 解包，`michi2 core legacy` 搜索（就是 v05 的搜索加 LM 拟合，`--walkers`、`--threads` 取 `-parallel`），写出 v05 的表和 `.info`，旧绘图脚本照读；脚本先找装好的 `michi2` 命令，没有就用检出里的包（`python3 -m michi2.cli`，不需要 numpy）；v05 的可执行文件不再需要。② `michi2 init` 在终端上问、在命令行上直接给，并把配置点名的库解包到配置旁边（`begin.py`；`templates.sed`、`templates.lvg` 默认时与原模板逐字相同，约束跟着成分走）；标准输入不是终端时行为不变。
 
 ## 12. 将来的扩展：把红移作为自由参数
 

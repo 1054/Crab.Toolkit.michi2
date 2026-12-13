@@ -1,14 +1,30 @@
 #!/bin/bash
 #
 
-if [[ $(type michi2_v05 2>/dev/null | wc -l) -eq 0 ]]; then
-    if [[ -f "$(dirname ${BASH_SOURCE[0]})/bin_setup.bash" ]]; then
-        #echo source "$(dirname ${BASH_SOURCE[0]})/bin_setup.bash"
-        source "$(dirname ${BASH_SOURCE[0]})/bin_setup.bash"
-        #echo $PATH
+# 
+# The fit is made by the new michi2: it unpacks the libraries (`michi2 lib deploy SED`) and makes the search of
+# michi2_v05 (`michi2 core legacy`), which writes the table michi2_v05 wrote and the .info next to it. The `michi2`
+# command of the package installed; else, in a checkout of Crab.Toolkit.michi2, the package of the checkout through
+# python3 (its core built in build/). The helper scripts of this directory -- the filtering of the photometry, the
+# plotting -- are put into the PATH, as SETUP.bash does. michi2_v05 itself is not run.
+# 
+if [[ -f "$(dirname ${BASH_SOURCE[0]})/bin_setup.bash" ]]; then
+    #echo source "$(dirname ${BASH_SOURCE[0]})/bin_setup.bash"
+    source "$(dirname ${BASH_SOURCE[0]})/bin_setup.bash"
+    #echo $PATH
+else
+    echo "Error! \"$(dirname ${BASH_SOURCE[0]})/bin_setup.bash\" was not found!"
+    exit
+fi
+if ! type michi2 > /dev/null 2>&1; then
+    michi2_src=$(cd "$(dirname ${BASH_SOURCE[0]})/../src" 2>/dev/null && pwd -P)
+    if [[ x"$michi2_src" != x && -d "$michi2_src/michi2" ]]; then
+        function michi2() {
+            PYTHONPATH="$michi2_src${PYTHONPATH:+:$PYTHONPATH}" python3 -m michi2.cli "$@"
+        }
     else
-        echo "Error! \"$(dirname ${BASH_SOURCE[0]})/bin_setup.bash\" was not found!"
-        exit
+        echo "Error! The new michi2 is not found: install the package (pip install Crab.Toolkit.michi2), or run this script from a checkout of it."
+        exit 255
     fi
 fi
 
@@ -43,6 +59,9 @@ if [[ $# -eq 0 ]]; then
     echo "        3 & 4. Dust: Draine & Li (2007) warm (PDR) and cold (ambient) dust SEDs (https://www.astro.princeton.edu/~draine/dust/irem.html), "
     echo "        and 5. radio synchrotron SED. "
     echo "    "
+    echo "    The fit is made by the new michi2, not by michi2_v05: it unpacks the libraries (michi2 lib deploy SED) and"
+    echo "    makes the search of michi2_v05 (michi2 core legacy), which writes the same table, <fit-name>.out and its .info."
+    echo "    It needs the michi2 package (pip install), or a checkout of Crab.Toolkit.michi2 with its core built."
     echo ""
     echo ""
     exit
@@ -98,6 +117,7 @@ ObjName="obj"
 FilterFlux=0 # filter low S/N flux data points
 Debug=()
 Trial=0
+Seed="" # 2026-12-13: the seed of the search; 1 by default (-seed N to change it). michi2_v05 was never seeded.
 if [[ $(hostname) == aida* ]] || [[ $(hostname) == isaac* ]]; then
     Flux="extracted_flux.txt" #<TODO># 
 fi
@@ -245,6 +265,12 @@ if [[ $# -ge 2 ]]; then
         elif [[ "$Strcmd" == "-debug" ]]; then
             Debug+=(-debug)
             echo "Debug=${Debug[@]} (debug level ${#Debug[@]})"
+        elif [[ "$Strcmd" == "-seed" ]]; then
+            if [[ $i -lt $# ]]; then
+                i=$((i+1))
+                Seed="${!i}"
+                echo Seed="${!i}"
+            fi
         elif [[ "$Strcmd" == "-trial" ]]; then
             Trial=1
             echo Trial=$Trial
@@ -536,83 +562,89 @@ for loop_lib_file in ${loop_lib_files[@]}; do
     fi
 done
 if [[ $check_lib_files -gt 0 ]] || [[ $Overwrite -ge 3 ]]; then
-    echo "Running michi2-deploy-files ${deploy_params[@]}"
-    michi2-deploy-files ${deploy_params[@]}
+    echo "Running michi2 lib deploy SED ${loop_lib_files[@]}"
+    michi2 lib deploy SED ${loop_lib_files[@]}
+    for loop_lib_file in ${loop_lib_files[@]}; do
+        if [[ ! -f "$loop_lib_file" ]] && [[ ! -L "$loop_lib_file" ]]; then
+            echo "Error! \"$loop_lib_file\" was not unpacked!"
+            exit 255
+        fi
+    done
 else
     echo "All libraries found."
 fi
 
 
-# 
-# Run michi2
-# 
+#
+# Run michi2: the search of michi2_v05, made by the new core
+#
 if [[ ! -f "$FitName.out" ]] || [[ $Overwrite -ge 1 ]]; then
-    echo ""
-    echo "Running michi2_v05 at "$(date +"%Y-%m-%d %Hh%Mm%Ss %Z")"!"
-    echo ""
-    echo "michi2_v05 -obs $FitName.in \\"
-    echo "           -redshift $Redshift \\"
-    echo "           -lib ${loop_lib_files[@]} \\"
-    echo "           -out $FitName.out \\"
-    echo "           -parallel $Parallel \\"
-    echo "           -sampling $Sampling \\"
-    if [[ ${#constrain_stellar_index[@]} -gt 0 ]]; then
-    echo "           ${constrain_stellar_index[@]} \\"
-    fi
-    if [[ ${#constrain_stellar_EBV[@]} -gt 0 ]]; then
-    echo "           ${constrain_stellar_EBV[@]} \\"
-    fi
-    if [[ ${#constrain_dust_props[@]} -gt 0 ]]; then
-    echo "           ${constrain_dust_props[@]} \\"
-    fi
-    if [[ ${#constrain_warm_cold_dust[@]} -gt 0 ]]; then
-    echo "           ${constrain_warm_cold_dust[@]} \\"
-    fi
-    if [[ ${#constrain_radio_IR[@]} -gt 0 ]]; then
-    echo "           ${constrain_radio_IR[@]} \\"
-    fi
-    echo "           -filter filter.list \\"
-    if [[ ${#Debug[@]} -gt 0 ]]; then
-    echo "           ${Debug[@]}\\"
-    fi
-    echo "           "
-
-    # 
+    #
     # stop here if in trial mode
+    #
     if [[ $Trial -eq 1 ]]; then
-        #echo "Trial ends here. Next steps are actually running the SED fitting."
-        #exit
-        echo "In trail mode! We will set the sampling to 30 and parallel to 2."
+        echo "In trial mode! We will set the sampling to 30 and parallel to 2."
         Sampling=30
         Parallel=2
     fi
-    
+    if [[ ${#Debug[@]} -gt 0 ]]; then
+        echo "Note: -debug is not taken by the new michi2; nothing is done with it."
+    fi
+    #
+    # -parallel is as many walkers as that, each with draws of its own derived from the seed, taking turns from one
+    # pool: the table depends on the seed, the walkers and -sampling, not on the timing (with michi2_v05 it did).
+    # The seed is 1 unless -seed says else. michi2_v05 was never seeded; with one thread it drew the same every time.
+    #
+    core_args=(--obs "$FitName.in" --redshift "$Redshift")
+    for loop_lib_file in ${loop_lib_files[@]}; do
+        core_args+=(--lib "$loop_lib_file")
+    done
+    core_args+=(--out "$FitName.out" --sampling "$Sampling" --walkers "$Parallel" --threads "$Parallel")
+    if [[ x"$Seed" == x ]]; then
+        Seed=1
+    fi
+    core_args+=(--seed "$Seed")
+    function add_constraints() {
+        if [[ $# -gt 0 ]]; then
+            local iConstraint
+            for (( iConstraint = 2; iConstraint <= $#; iConstraint+=2 )); do  # (-constraint EXPR): the second of each pair
+                core_args+=(--constraint "${!iConstraint}")
+            done
+        fi
+    }
+    add_constraints "${constrain_stellar_index[@]}"
+    add_constraints "${constrain_stellar_EBV[@]}"
+    add_constraints "${constrain_dust_props[@]}"
+    add_constraints "${constrain_warm_cold_dust[@]}"
+    add_constraints "${constrain_radio_IR[@]}"
+    #
+    # The filter curves: michi2_v05 took them only when its list had one row a point, and went on without them
+    # otherwise, saying nothing. The same here, but said.
+    #
+    if [[ -f "filter.list" ]]; then
+        n_points=$(grep -v '^[[:space:]]*#' "$FitName.in" | grep -c '[^[:space:]]')
+        n_filters=$(grep -v '^[[:space:]]*#' "filter.list" | grep -c '[^[:space:]]')
+        if [[ "$n_points" -eq "$n_filters" ]]; then
+            core_args+=(--filter "filter.list")
+        else
+            echo "Note: filter.list has $n_filters rows for $n_points points of $FitName.in: fitted at the tabulated wavelengths, as michi2_v05 did."
+        fi
+    fi
     echo ""
-    michi2_v05 -obs "$FitName.in" \
-               -redshift $Redshift \
-               -lib ${loop_lib_files[@]} \
-               -out "$FitName.out" \
-               -parallel $Parallel \
-               -sampling $Sampling \
-               ${constrain_stellar_index[@]} \
-               ${constrain_stellar_EBV[@]} \
-               ${constrain_dust_props[@]} \
-               ${constrain_warm_cold_dust[@]} \
-               ${constrain_radio_IR[@]} \
-               -filter filter.list \
-               ${Debug[@]}
-               
-               # 
-               # -constraint LIB5 NORM EQ SED "LIR(8,1000)*1.061619121e-06" \
-               # calc 1/3750/10**2.4 = 1.061619121e-06, qIR = 2.4. 
-               # 
-               # -constraint LIB5 NORM EQ SED "((LIB3*(10^LIB3_PAR3))+(LIB4*(10^LIB4_PAR3)))*40.31970/3750/10^2.4" \
-               # 
-               # -constraint "LIB5_NORM = ((LIB3_NORM*(10^LIB3_PAR3))+(LIB4_NORM*(10^LIB4_PAR3)))*40.31970/3750/10^2.4"
-               # 
-    
+    echo "Running michi2 core legacy (the search of michi2_v05) at "$(date +"%Y-%m-%d %Hh%Mm%Ss %Z")"!"
     echo ""
-    echo "Finished michi2_v05 at "$(date +"%Y-%m-%d %Hh%Mm%Ss %Z")"!"
+    echo -n "michi2 core legacy"
+    printf ' %q' "${core_args[@]}"
+    echo ""
+    echo ""
+    michi2 core legacy "${core_args[@]}"
+    michi2_status=$?
+    echo ""
+    if [[ $michi2_status -ne 0 ]]; then
+        echo "Error! michi2 core legacy did not finish (exit code $michi2_status)!"
+        exit 1
+    fi
+    echo "Finished at "$(date +"%Y-%m-%d %Hh%Mm%Ss %Z")"!"
     
     # 
     # if we re-ran the fitting, then also clean previous results
@@ -659,6 +691,12 @@ else
     echo ""
     echo "Found results_${FitName}/${FitName}.best.pdf. Skip plotting."
 fi
+
+#
+# The tables and the plots of the new michi2, from this fit
+#
+echo ""
+echo "The tables and the plots of the new michi2 from this fit: michi2 sed postprocess ${FitName}.out"
 
 
 

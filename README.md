@@ -49,8 +49,8 @@ The `refactor` branch also has the Python package that drives the core:
 
 ```bash
 pip install .                      # builds the core with CMake and puts it in the package
-michi2 lib deploy SED              # the libraries and the filter curves, into the working directory
-michi2 init --sed                  # michi2.yaml: every key, its default, and what it means
+michi2 init --sed                  # asks for the photometry, the redshift and the libraries, writes
+                                   # michi2.yaml and unpacks the libraries (or takes them on the command line)
 michi2 sed fit michi2.yaml         # the fit, the tables, the plots
 ```
 
@@ -92,6 +92,14 @@ michi2-run-SED-fitting-v5 -redshift 1.5 -flux extracted_flux.txt -parallel 2
 
 # outputs: fit_5.out and results_fit_5/ (parameters, best-fit SED, PDFs)
 ```
+
+Since 2026-12-13 `michi2-run-SED-fitting-v5` fits by the new Python package: it
+unpacks the libraries and makes the search of michi2_v05 itself, and
+`fit_5.out` and `results_fit_5/` are as before. So install the package first
+(`pip install .` in a checkout), or run from a checkout with its core built
+(`cmake -S . -B build && cmake --build build`); michi2_v05 is not run. The new
+way, with no script to source, is `michi2 init --sed` then
+`michi2 sed fit michi2.yaml` ([the guide](docs/user_guide.md)).
 
 Ready-made runnable examples are in `demo/SED_fitting_michi2/` (see its
 README): [`GN20/`](demo/SED_fitting_michi2/GN20/) (10 bands, completes in

@@ -15,7 +15,9 @@ import legacy_commands as L
 @pytest.mark.slow
 @pytest.mark.parametrize('relative, script, produced', L.DEMOS,
                          ids=[relative.rsplit('/', 1)[-1] for relative, _, _ in L.DEMOS])
-def test_demo_runs_and_leaves_its_directory_unchanged(v05, tmp_path, relative, script, produced):
+def test_demo_runs_and_leaves_its_directory_unchanged(request, tmp_path, relative, script, produced):
+    if 'LVG' in relative:
+        request.getfixturevalue('v05')  # the LVG demo runs michi2_v05 itself; the SED demos go through the wrapper, which fits by the new michi2
     demo = tmp_path / 'demo'
     shutil.copytree(L.REPO / 'demo' / relative, demo)
     before = sorted(path.name for path in demo.iterdir())

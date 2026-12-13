@@ -151,12 +151,37 @@ DEMOS = (
 )
 
 
-def run_demo(demo_dir, script, cwd, sampling=30, threads=2):
+def michi2_command(where):
+    """A directory with a `michi2` command: the package of this checkout, run by the Python of the tests -- what the
+    installed package puts on the PATH."""
+    where = Path(where)
+    where.mkdir(parents=True, exist_ok=True)
+    command = where / 'michi2'
+    command.write_text('#!/bin/bash\nexec "%s" -m michi2.cli "$@"\n' % sys.executable)
+    command.chmod(0o755)
+    return where
+
+
+def environment(michi2=None):
+    """The environment for a script of the old pipeline: the package of this checkout importable, and `michi2` on the
+    PATH when a directory with the command is given (none: the scripts find the package of the checkout themselves)."""
+    variables = dict(os.environ)
+    variables['PYTHONPATH'] = str(REPO / 'src') + (os.pathsep + variables['PYTHONPATH'] if variables.get('PYTHONPATH') else '')
+    if michi2 is not None:
+        variables['PATH'] = str(michi2) + os.pathsep + variables['PATH']
+    return variables
+
+
+def run_demo(demo_dir, script, cwd, sampling=30, threads=2, michi2='command'):
     """Run a demo script with SETUP.bash sourced and a small number of trials.
 
     The script is started in `cwd`, as the READMEs say; the working directory
-    it creates (run_<name>/) is relative to `cwd`.
+    it creates (run_<name>/) is relative to `cwd`. The SED demos go through
+    michi2-run-SED-fitting-v5, which fits by the new michi2 since 2026-12-13:
+    `michi2` is put on the PATH ('command': a directory with it is made under
+    `cwd`; None: the wrapper finds the package of the checkout itself).
     """
-    environment = dict(os.environ, SAMPLING=str(sampling), PARALLEL=str(threads))
+    variables = dict(environment(None if michi2 is None else michi2_command(Path(cwd) / 'michi2-command')),
+                     SAMPLING=str(sampling), PARALLEL=str(threads), MICHI2_NO_TEX=os.environ.get('MICHI2_NO_TEX', ''))
     shell = 'source "$1" > /dev/null 2>&1; exec bash "$2/$3"'
-    return run(['bash', '-c', shell, 'bash', REPO / 'SETUP.bash', demo_dir, script], cwd, env=environment)
+    return run(['bash', '-c', shell, 'bash', REPO / 'SETUP.bash', demo_dir, script], cwd, env=variables)

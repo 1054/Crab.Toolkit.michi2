@@ -1,6 +1,6 @@
 """The command line.
 
-    michi2 init (--sed | --lvg) [-o FILE]      a configuration to begin with
+    michi2 init (--sed | --lvg) [options]      a configuration to begin with: asked for, or given
     michi2 sed fit [CONFIG] [options]          a SED fit: tables and plots
     michi2 lvg fit [CONFIG] [options]          a fit of line ladders (SLED)
     michi2 sed|lvg postprocess FIT_OUT [...]   the same, from a fit of michi2 v05
@@ -17,7 +17,9 @@
 
 A configuration is a YAML file. Whatever it says can be changed on the
 command line with `--set key=value`, as many times as needed
-(`--set solver.type=mcmc --set components.0.library=other.SED`).
+(`--set solver.type=mcmc --set components.0.library=other.SED`). `michi2 init` asks on a
+terminal for what the command line did not say, and unpacks the libraries next to the
+configuration (`--deploy`).
 """
 
 import argparse
@@ -45,13 +47,25 @@ def _parser(with_kinds=True):
     parser.add_argument('--debug', action='store_true', help=argparse.SUPPRESS)  # a traceback for every error
     commands = parser.add_subparsers(dest='command', metavar='<command>', required=True)
 
-    init = commands.add_parser('init', help='write a configuration to begin with', description='Write a configuration with every key, its default, and what it means.')
+    init = commands.add_parser('init', help='write a configuration to begin with', description='Write a configuration with every key, its default, and what it means. '
+                                                    'What it needs is asked for on the terminal, or given here; the libraries it names can be unpacked next to it.')
     kind = init.add_mutually_exclusive_group(required=True)
     kind.add_argument('--sed', dest='kind', action='store_const', const='SED', help='a SED fit')
     kind.add_argument('--lvg', dest='kind', action='store_const', const='LVG', help='a fit of molecular line ladders')
     init.add_argument('-o', '--output', metavar='FILE', help='where to write it (default: %s)' % CONFIG_FILE)
     init.add_argument('--force', action='store_true', help='write over a file that is there')
-    init.set_defaults(function=_init)
+    init.add_argument('--observation', metavar='FILE', help='the file of the observation: the photometry, the lines')
+    init.add_argument('--redshift', metavar='Z', help='the redshift')
+    init.add_argument('--name', metavar='NAME', help='a SED fit: the name of the source, written on the figure')
+    init.add_argument('--stellar', metavar='N|FILE', help='a SED fit: the library of stars -- its number in the list printed when asked for, or the file')
+    init.add_argument('--no-agn', dest='agn', action='store_false', help='a SED fit: no AGN')
+    init.add_argument('--no-dust', dest='dust', action='store_false', help='a SED fit: no dust')
+    init.add_argument('--no-radio', dest='radio', action='store_false', help='a SED fit: no radio continuum')
+    init.add_argument('--library', metavar='FILE', help='a fit of line ladders: the library')
+    init.add_argument('--distance', metavar='MPC', help='a fit of line ladders: the distance in Mpc')
+    init.add_argument('--deploy', dest='deploy', action='store_const', const=True, help='unpack the libraries the configuration names, next to it')
+    init.add_argument('--no-deploy', dest='not_deploy', action='store_true', help='unpack nothing, and ask nothing of it')
+    init.set_defaults(function=_init, deploy=None, not_deploy=False, agn=None, dust=None, radio=None)
 
     for fit_type in ('sed', 'lvg'):
         outer = commands.add_parser(fit_type, help='a %s fit' % ('SED' if fit_type == 'sed' else 'line ladder (LVG)'))
@@ -168,13 +182,23 @@ def _parser(with_kinds=True):
 
 
 def _init(args, log):
-    from . import templates
+    from . import begin, templates
     path = Path(args.output or CONFIG_FILE)
     if path.exists() and not args.force:
         raise ValueError('%s is there: --force writes over it' % path)
+    if args.deploy is not None and args.not_deploy:
+        raise ValueError('one of --deploy and --no-deploy: they say the opposite')
+    # what the command line said; what it did not is asked for on a terminal
+    said = {'file': args.observation, 'redshift': args.redshift, 'name': args.name, 'stellar': args.stellar, 'library': args.library,
+            'distance': args.distance}
+    flags = {'agn': args.agn, 'dust': args.dust, 'radio': args.radio}
+    answers = begin.asked(args.kind, said, flags, False if args.not_deploy else args.deploy, ask=begin.terminal(), say=log)
+    text, wanted = begin.configuration(args.kind, answers)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(getattr(templates, args.kind))
+    path.write_text(text)
     log('Wrote %s: the configuration of a %s fit. Edit it, then `michi2 %s fit %s`.' % (path, {'SED': 'SED', 'LVG': 'line ladder'}[args.kind], args.kind.lower(), path))
+    if answers['deploy']:
+        begin.unpack(args.kind, wanted, path.parent, log)
     return 0
 
 

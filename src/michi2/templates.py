@@ -1,5 +1,6 @@
 """The configurations `michi2 init` writes: one of each kind of fit, with
-its keys explained."""
+its keys explained -- as it is (`SED`, `LVG`), or with what was given or
+asked for in place of what it has (`sed`, `lvg`)."""
 
 SED = """# A fit of a spectral energy distribution with michi2 (written by `michi2 init --sed`).
 # Every path is relative to this file. `michi2 sed fit <this file>` runs it.
@@ -106,3 +107,122 @@ lvg:
 #   processes: 4
 #   draws: 1000                         # the draws of a pixel's posterior kept for its intervals; 0: every fitted solution
 """
+
+
+# What a SED fit is made of, as `michi2 init` offers it: the libraries of stars, by number, and the file of each of the
+# other components.
+STELLAR = (
+    'lib.FSPS.CSP.tau.1Gyr.Padova.BaSeL.Z0.0190.EBV.SED',
+    'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.MultiAge.EBV.SED',
+    'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age200Myr.EBV.SED',
+    'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.Age400Myr.EBV.SED',
+    'lib.FSPS.CSP.tau.0p1Gyr.Padova.BaSeL.Z0.0190.EBV.SED',
+)
+AGN, RADIO = 'lib.MullaneyAGN.SED', 'lib.RadioPowerlaw.Varied.Slope.SED'
+WARM, COLD = 'lib.DL07.2010.03.18.spec.2.0.HiExCom.SED', 'lib.DL07.2010.03.18.spec.2.0.LoExCom.SED'
+LVG_LIBRARY = 'lib_z_0.000_with_CO_and_C_atom_dV_5_vary_XCICO.lvg'
+# what the templates have, which is what Enter keeps when `michi2 init` asks
+DEFAULTS = {'SED': {'file': 'datatable_photometry.txt', 'redshift': '0.018126'},
+            'LVG': {'file': 'lines.txt', 'redshift': '0.0', 'distance': '4.5e-4'}}
+SHARED = 'warm_dust_INDEX = cold_dust_INDEX'
+FOLLOWING = 'radio_NORM = ((warm_dust_NORM*(10^warm_dust_lgLTIR))+(cold_dust_NORM*(10^cold_dust_lgLTIR)))*40.31970/3750/10^2.4'
+_COLUMN = {rule: line.find('#') for rule, line in zip((SHARED, FOLLOWING), [line for line in SED.split('\n') if line.startswith("  - '")])}
+# ^ where the comment of each constraint stands, as in SED
+
+
+def stellar_library(said):
+    """The library of stars that `said` names: its number in `STELLAR`, 1 up, or the file itself. None: the first."""
+    if said is None:
+        return STELLAR[0]
+    said = str(said).strip()
+    if said.isdigit():
+        if not 1 <= int(said) <= len(STELLAR):
+            raise ValueError('the library of stars: 1 to %d, not %s' % (len(STELLAR), said))
+        return STELLAR[int(said) - 1]
+    return said
+
+
+def sed_components(stellar=None, agn=None, dust=None, radio=None):
+    """The components of a SED fit: (how a configuration names it, the file of its library, a note). What is None is as in
+    `SED`; a component said not to be fitted is left out."""
+    return ([('stellar', stellar_library(stellar), '')] + ([('agn', AGN, '')] if agn is None or agn else [])
+            + ([('warm_dust', WARM, 'warm: .HiExCom in the name (or role: warm)'), ('cold_dust', COLD, 'cold: .LoExCom in the name (or role: cold)')]
+               if dust is None or dust else [])
+            + ([('radio', RADIO, '')] if radio is None or radio else []))
+
+
+def sed_libraries(**given):
+    """The files of the libraries of a SED fit (`sed_components` says what `given` may be)."""
+    return [library for _, library, _ in sed_components(**given)]
+
+
+def sed_constraints(dust=None, radio=None):
+    """The constraints that follow from the components of a SED fit: (the expression, its note). The warm and the cold dust
+    share one grid point; the radio follows the infrared with qIR = 2.4 -- only when there is dust to follow."""
+    rules = []
+    if dust is None or dust:
+        rules.append((SHARED, 'the warm and the cold dust share one grid point'))
+        if radio is None or radio:
+            rules.append((FOLLOWING, 'qIR = 2.4'))
+    return rules
+
+
+def _with(line, value):
+    """A line of a template with `value` for the one it has; what follows it -- a comment, where it stood -- stays."""
+    at = line.find('#')
+    comment, left = (line[at:], line[:at]) if at >= 0 else ('', line)
+    said = (left[:left.index(': ') + 2] + str(value)).rstrip()
+    return said.ljust(max(at, len(said) + 2)) + comment if comment else said
+
+
+def _component(role, library, note=''):
+    return '  - {name: %-11s library: %s}%s' % (role + ',', library, '    # ' + note if note else '')
+
+
+def _constraint(rule, note):
+    return ("  - '%s'" % rule).ljust(_COLUMN.get(rule, _COLUMN[SHARED])) + '# ' + note
+
+
+def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, radio=None):
+    """The configuration of a SED fit (`SED`) with what is given in place of what it has: the photometry `file`, the
+    `redshift`, the `name` of the source (written on the figure), the library of stars (`stellar`: `stellar_library`), and
+    whether the AGN, the dust -- warm and cold -- and the radio are fitted; the constraints follow the components. What is
+    None is as in `SED`."""
+    lines = SED.split('\n')
+    for key, value in (('file', file), ('redshift', redshift)):
+        if value is not None:
+            lines = [_with(line, value) if line.startswith('  %s: ' % key) else line for line in lines]
+    if name is not None:
+        at = next(n for n, line in enumerate(lines) if line.startswith('  # name: '))
+        comment = lines[at][lines[at].rfind('#'):]
+        lines[at] = ('  name: %s' % name).ljust(len(lines[at]) - len(comment)) + comment
+    if any(given is not None for given in (stellar, agn, dust, radio)):
+        at = next(n for n, line in enumerate(lines) if line.startswith('components:'))
+        end = at + 1
+        while lines[end].strip():
+            end += 1
+        lines[at + 1:end] = [_component(*component) for component in sed_components(stellar, agn, dust, radio)]
+        at = next(n for n, line in enumerate(lines) if line.startswith('constraints:'))
+        end = at + 1
+        while lines[end].strip():
+            end += 1
+        kept = [line for line in lines[at + 1:end] if not line.startswith("  - '")]
+        head = sum(1 for line in kept if line.lstrip().startswith('#') and not line.lstrip().startswith("# - '"))
+        rules = sed_constraints(dust, radio)
+        if not rules:
+            column = lines[at].find('#')
+            lines[at] = 'constraints: []'.ljust(column) + lines[at][column:]
+        lines[at + 1:end] = kept[:head] + [_constraint(rule, note) for rule, note in rules] + kept[head:]
+    return '\n'.join(lines)
+
+
+def lvg(file=None, redshift=None, library=None, distance=None):
+    """The configuration of a fit of line ladders (`LVG`) with what is given in place of what it has: the file of the lines,
+    the redshift, the library, the distance in Mpc. What is None is as in `LVG`."""
+    lines = LVG.split('\n')
+    for key, value in (('file', file), ('redshift', redshift), ('distance_mpc', distance)):
+        if value is not None:
+            lines = [_with(line, value) if line.startswith('  %s: ' % key) else line for line in lines]
+    if library is not None:
+        lines = [('  - {name: cloud, library: %s}' % library) if line.startswith('  - {name: cloud, library: ') else line for line in lines]
+    return '\n'.join(lines)

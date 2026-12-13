@@ -73,11 +73,27 @@ its error; what follows is kept and written on (the band and the reference, as
 a rule). Then:
 
 ```bash
-michi2 lib deploy SED                 # the five libraries and the filter curves, into this directory
-michi2 init --sed                     # writes michi2.yaml: every key, its default, and what it means
-${EDITOR} michi2.yaml                 # the redshift, at least; the libraries, the constraints
+michi2 init --sed                     # asks on the terminal for the photometry, the redshift and the
+                                      # libraries (or takes them on the command line), writes michi2.yaml,
+                                      # and unpacks the libraries next to it
 michi2 sed fit michi2.yaml
 ```
+
+`michi2 init` asks a question a line, and Enter keeps what is in brackets:
+the file of the observation, the redshift, the name of the source, the
+library of stars (five to choose from), whether to fit an AGN, dust and the
+radio, and whether to unpack the libraries here. What is said on the
+command line is not asked for. Where the standard input is not a terminal
+nothing is asked and nothing is unpacked, and the file is the template with
+every key and its default, to be edited:
+
+```bash
+michi2 init --sed --observation mygal.txt --redshift 0.05 --name MyGal --stellar 2 --no-agn --deploy
+```
+
+`--stellar` is a number of the list, or the file of a library of one's own;
+the constraints follow the components. The libraries are unpacked from the
+`data/` of a checkout, as `michi2 lib deploy` does (section 8).
 
 The last command does everything: the points of the table are prepared as the
 SED fitting script of v05 prepared them (section 4), the bands the package
@@ -130,10 +146,15 @@ the lower level), its flux and its error:
 ```
 
 ```bash
-michi2 init --lvg                     # michi2.yaml: put the LVG library next to it
-${EDITOR} michi2.yaml                 # the library, the distance
+michi2 init --lvg                     # asks for the lines, the redshift, the library and the distance
+                                      # (or takes them on the command line), writes michi2.yaml, and
+                                      # unpacks the library next to it
 michi2 lvg fit michi2.yaml
 ```
+
+As for a SED fit (section 2): `--observation`, `--redshift`, `--library`,
+`--distance`, `--deploy` are not asked for; Enter keeps the lines and the
+library of the demo.
 
 Every component is one cloud. With two, the second can be told to be the
 cooler one: `constraints: ['cloud2_PAR1 LE cloud_PAR1']` — a parameter of an
@@ -423,6 +444,19 @@ demo, the 36 of the Arp 220 run (`tests/test_package_lvg.py`,
 `tests/test_package_sed.py`). What is drawn from the table beyond them has no
 model from the core, so the model at the points of the observation is made
 from the best solution's templates here.
+
+**The SED fitting script of v05, `michi2-run-SED-fitting-v5`, fits by the new
+michi2.** Its options and its outputs are as they were: it unpacks the
+libraries with `michi2 lib deploy SED`, makes the search of v05 with
+`michi2 core legacy` -- as many walkers as `-parallel` --, which writes the
+`fit_5.out` of v05 and its `.info`, and the plotting script of v05 reads them
+as before; `michi2 sed postprocess fit_5.out` gives the tables and the plots
+of the new version from the same fit. So the script needs the package
+(`pip install`), or a checkout with its core built, and no michi2_v05. Two
+things are not as they were: the draws come from a seeded generator, so that
+a run can be repeated (the seed is 1 unless `-seed N`); and the filter curves
+are taken only when `filter.list` has one row a point of the observation, as
+v05 did in practice without saying it -- the script says so now.
 
 **What is different from v05 in a new fit.**
 
@@ -1163,7 +1197,7 @@ every recipe, the library again, and the SHA-256 of its data rows against
 ## 11. The command line
 
 ```
-michi2 init (--sed | --lvg) [-o FILE] [--force]     a configuration to begin with
+michi2 init (--sed | --lvg) [options]                 a configuration to begin with: asked for, or given
 michi2 sed fit [CONFIG] [options]                   a SED fit: tables and plots
 michi2 lvg fit [CONFIG] [options]                   a fit of line ladders
 michi2 sed|lvg postprocess FIT_OUT [options]        the same, from a fit of michi2 v05
@@ -1183,7 +1217,11 @@ michi2 core ARGS ...                                the core itself (its usage: 
 `--budget SECONDS`, `--no-plots`. Of `postprocess`: `--config YAML`,
 `--info FILE`, `--out DIR`, `--distance MPC` (a line-ladder fit),
 `--redshift Z` (a SED fit), `--set`, `--no-plots`. Of `batch`: `--out DIR`,
-`--processes N`, `--set`. Of `makelib KIND`: `--preset NAME`, `--recipe
+`--processes N`, `--set`. Of `init`: `--observation FILE`, `--redshift Z`,
+`--deploy` (the libraries unpacked next to the configuration), `--no-deploy`,
+`-o FILE`, `--force`; of a SED fit also `--name NAME`, `--stellar N|FILE`,
+`--no-agn`, `--no-dust`, `--no-radio`; of a fit of line ladders also
+`--library FILE`, `--distance MPC` (section 2). Of `makelib KIND`: `--preset NAME`, `--recipe
 FILE`, `--set NAME=VALUES`, `--name NAME`, `--out DIR`, `--formats LIST`; of
 `lvg` also `--processes N`, `--radex PATH`, `--data-dir PATH`, `--keep`, of
 the others `--models PATH`. Of `makelib setup`: `--from DIR`, `--download [URL]`,
