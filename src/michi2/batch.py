@@ -237,6 +237,9 @@ def fit_pixels(config, base='.', directory=None, core=None, log=print, processes
     path, extra, _ = adapter.points(config, pixels.tables[kept[0]], first, base, components, notes)
     for note in notes:  # what is done with the points of a pixel, told once for all of them
         log('Note: ' + note)
+    if config['solver']['type'] == 'legacy':
+        raise ValueError('the search of michi2 v05 is for one observation (`michi2 fit --legacy`): batch goes through the other solvers '
+                         '(solver.type)')
     given = copy.deepcopy(config)
     given['observation']['file'] = path
     given['sed']['prepare'] = False  # the points are prepared already
@@ -310,14 +313,18 @@ def table_of(rows):
     return table
 
 
-def write_results(table, pixels, directory, formats=('ascii', 'fits')):
-    """The table of the pixels (ASCII, FITS) and the maps (FITS) into the directory; the files written, by their names."""
+def write_results(table, pixels, directory, formats=('csv', 'fits')):
+    """The table of the pixels (csv, ASCII, FITS) and the maps (FITS) into the directory; the files written, by their names."""
     from astropy.io import fits
     directory = Path(directory)
     written = {'pixels': [], 'maps': []}
     if 'ascii' in formats:
         asciitable.write(table, str(directory / 'pixels.txt'), format='ipac', overwrite=True)
         written['pixels'].append(directory / 'pixels.txt')
+    if 'csv' in formats:
+        from .tables import write_csv
+        write_csv(table, directory / 'pixels.csv')
+        written['pixels'].append(directory / 'pixels.csv')
     if 'fits' in formats:
         table.write(str(directory / 'pixels.fits'), format='fits', overwrite=True)
         written['pixels'].append(directory / 'pixels.fits')

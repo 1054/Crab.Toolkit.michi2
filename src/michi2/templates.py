@@ -2,6 +2,7 @@
 its keys explained -- as it is (`SED`, `LVG`), or with what was given or
 asked for in place of what it has (`sed`, `lvg`)."""
 
+import re
 from pathlib import Path
 
 SED = """# A fit of a spectral energy distribution with michi2 (written by `michi2 init --sed`).
@@ -35,11 +36,15 @@ coefficients: {non_negative: true, mode: profile}    # marginal: integrate the c
                                                     # (prior_max: auto by default, ten times the profile's best coefficients; of a
                                                     #  component whose best coefficient is 0, ten times its largest over that fit)
 solver: {type: auto, budget_seconds: 60}             # auto: every combination when it costs less than the budget, else chains;
-                                                    # evidence: true for nested sampling; or type: enumerate, mcmc, nested
-outputs: {tables: [ascii, fits], plots: true, legacy_compat: false, old_tables: 20000}
+                                                    # evidence: true for nested sampling; or type: enumerate, mcmc, nested; or
+                                                    # type: legacy, the search of michi2 v05 (solver.legacy.sampling trials)
+outputs: {tables: [csv, fits], plots: true, legacy_compat: false, old_tables: false}
+                     # tables: csv (the names of the columns in a line, then a row a line), ascii (IPAC, as michi2 v05 wrote its
+                     #          tables), fits -- any of them, in a list
                      # legacy_compat: the table of michi2 v05 for the old scripts
-                     # old_tables: the two tables of v05 by name. true: always; false: never; a number: the chi-square_table_* of a
-                     # fit of at most so many solutions (a row a solution); over it only best-fit_param_*, and it is said
+                     # old_tables: the tables of v05 by name, best-fit_param_* and chi-square_table_*. false: none (the parameters
+                     #          table has all that the best-fit tables have); true: always; a number: the chi-square tables of a fit
+                     #          of at most so many solutions (a row a solution), over it only the best-fit ones, and it is said
 
 sed:
   # what is done with the points of the photometry table before the fit, as the SED fitting script of michi2 v05 did it;
@@ -90,9 +95,12 @@ constraints: []                        # e.g. 'cloud2_PAR1 LE cloud_PAR1' (the s
 coefficients: {non_negative: true, mode: profile}    # marginal: integrate the coefficients out over a flat prior
                                                     # (prior_max: auto by default, ten times the profile's best coefficients; of a
                                                     #  component whose best coefficient is 0, ten times its largest over that fit)
-solver: {type: auto, budget_seconds: 60}             # auto: every template when it costs less than the budget, else chains
-outputs: {tables: [ascii, fits], plots: true, legacy_compat: false, old_tables: 20000}
-                     # old_tables: the two tables of v05 by name: true, false, or the most solutions a fit may have for its chi-square_table_*
+solver: {type: auto, budget_seconds: 60}             # auto: every template when it costs less than the budget, else chains;
+                                                    # or type: legacy, the search of michi2 v05 (solver.legacy.sampling trials)
+outputs: {tables: [csv, fits], plots: true, legacy_compat: false, old_tables: false}
+                     # tables: csv, ascii (IPAC, as michi2 v05 wrote its tables), fits -- any of them, in a list
+                     # old_tables: the tables of v05 by name, best-fit_param_* and chi-square_table_*: false, true, or the most solutions
+                     #          a fit may have for its chi-square tables
 
 lvg:
   distance_mpc: 4.5e-4                 # 450 pc; M_H2 = a N_H2 (dL / 10 Mpc)^2 / (1 + z) 1.602e-14 * helium_factor
@@ -224,6 +232,19 @@ def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, 
             column = lines[at].find('#')
             lines[at] = 'constraints: []'.ljust(column) + lines[at][column:]
         lines[at + 1:end] = kept[:head] + [_constraint(rule, note) for rule, note in rules] + kept[head:]
+    return '\n'.join(lines)
+
+
+def with_outputs(text, tables=None, old_tables=None):
+    """A configuration with `tables` (among csv, ascii, fits) and `old_tables` (true, false or a number) in its `outputs:` line, where
+    they are given; the rest as it was."""
+    lines = text.split('\n')
+    at = next(n for n, line in enumerate(lines) if line.startswith('outputs: {'))
+    if tables is not None:
+        lines[at] = re.sub(r'tables: \[[^\]]*\]', 'tables: [%s]' % ', '.join(tables), lines[at], count=1)
+    if old_tables is not None:
+        lines[at] = re.sub(r'old_tables: [^}]*', 'old_tables: %s' % (str(old_tables).lower() if isinstance(old_tables, bool) else str(old_tables)),
+                           lines[at], count=1)
     return '\n'.join(lines)
 
 

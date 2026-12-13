@@ -676,6 +676,13 @@ class SedAdapter(Adapter):
         fit.channels = channels_of(fit, np.array(points.get('model', []), dtype=float) if points else None)
         return fit
 
+    def best_spectrum(self, fit):
+        """The model of the best solution as a spectrum, on the union of the grids of the libraries: (the wavelength in um in the
+        observed frame, the flux density of the model in mJy, one array per component -- its template on the grid, 0 off its own
+        grid, times its coefficient)."""
+        grid, spectra = spectra_of(fit.context, fit.solutions, fit.best)
+        return grid * (1.0 + fit.context.redshift), np.sum(spectra, axis=0), spectra
+
     def interpret_legacy(self, fit_out, config, info_path=None, base='.'):
         """A fit made by michi2 v05 as a FitResult (legacy_setup). The points as they were fitted are those of the observation the
         .info names; without it there is no table of what was observed against the model."""

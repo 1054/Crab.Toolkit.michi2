@@ -45,7 +45,11 @@ def a_configuration(directory, sed=None, observation=None, **more):
     given, _ = cli._read(path)
     given['sed'].update(sed or {})
     given['observation'].update(observation or {})
+    template_outputs, given['outputs'] = given['outputs'], {}
     given.update(more)
+    # the tables as the tests read them -- IPAC, with those of v05 -- where the test does not say else (the template has csv, without)
+    given['outputs'] = dict({'tables': ['ascii', 'fits'], 'old_tables': 20000}, **given['outputs'])
+    assert set(given['outputs']) <= set(template_outputs) | {'plot_format'}, given['outputs']
     with open(path, 'w') as stream:
         yaml.safe_dump(given, stream, sort_keys=False)
     return config.load(path, 'sed')
@@ -186,7 +190,7 @@ def test_the_file_of_the_photometry_is_read_and_written_as_v05_did(tmp_path):
 def test_the_old_tables_of_a_fit_of_v05_are_those_of_the_old_script(sed_dir):
     """The 36 tables of the Arp220 run, from its fit table: the same bytes as the frozen tables the old plotting script wrote."""
     the_fit_of_v05(sed_dir)
-    assert cli.main(['sed', 'postprocess', str(sed_dir / L.SED_FIT_OUT), '--out', str(sed_dir / 'elsewhere')]) == 0
+    assert cli.main(['sed', 'postprocess', str(sed_dir / L.SED_FIT_OUT), '--out', str(sed_dir / 'elsewhere'), '--set', 'outputs.tables=[ascii,fits]', '--set', 'outputs.old_tables=true']) == 0
     tables = sed_dir / 'elsewhere' / 'tables'
     written = sorted(path.name for path in tables.glob('best-fit_param_*.txt')) + sorted(path.name for path in tables.glob('chi-square_table_*.txt'))
     assert written == OLD_TABLES
@@ -221,7 +225,7 @@ def test_postprocess_with_a_configuration(sed_dir):
 def test_postprocess_without_a_redshift(sed_dir):
     """The .info names no redshift and no distance is given: the luminosities are not computed, and it is said."""
     the_fit_of_v05(sed_dir, redshift=False)
-    assert cli.main(['sed', 'postprocess', str(sed_dir / L.SED_FIT_OUT), '--out', str(sed_dir / 'noz'), '--no-plots']) == 0
+    assert cli.main(['sed', 'postprocess', str(sed_dir / L.SED_FIT_OUT), '--out', str(sed_dir / 'noz'), '--no-plots', '--set', 'outputs.tables=[ascii,fits]', '--set', 'outputs.old_tables=true']) == 0
     resolved = read_yaml(sed_dir / 'noz' / 'run.resolved.yaml')
     assert any('No redshift and no distance' in note for note in resolved['provenance']['notes'])
     assert not (sed_dir / 'noz' / 'tables' / 'best-fit_param_LIR_total.txt').exists()
@@ -229,7 +233,7 @@ def test_postprocess_without_a_redshift(sed_dir):
     assert (sed_dir / 'noz' / 'tables' / 'best-fit_param_AGN_TYPE.txt').read_bytes() == (FROZEN / 'plot_mac' / 'best-fit_param_AGN_TYPE.txt').read_bytes()
     assert (sed_dir / 'noz' / 'tables' / 'best-fit_param_Age.txt').read_bytes() == (FROZEN / 'plot_mac' / 'best-fit_param_Age.txt').read_bytes()
     # and the redshift is an option
-    assert cli.main(['sed', 'postprocess', str(sed_dir / L.SED_FIT_OUT), '--out', str(sed_dir / 'withz'), '--redshift', str(Z)]) == 0
+    assert cli.main(['sed', 'postprocess', str(sed_dir / L.SED_FIT_OUT), '--out', str(sed_dir / 'withz'), '--redshift', str(Z), '--set', 'outputs.tables=[ascii,fits]', '--set', 'outputs.old_tables=true']) == 0
     assert (sed_dir / 'withz' / 'tables' / 'best-fit_param_LIR_total.txt').read_bytes() == (FROZEN / 'plot_mac' / 'best-fit_param_LIR_total.txt').read_bytes()
 
 
@@ -240,7 +244,7 @@ def test_the_agn_luminosity_of_a_table_of_v05(sed_dir):
     with a configuration of a new fit -- its default, `sed.agn_luminosity: template` -- by the Lbol of each solution's own type:
     the tables of L_AGN are not those of v05, which is said, and every other table is."""
     the_fit_of_v05(sed_dir)
-    assert cli.main(['sed', 'postprocess', str(sed_dir / L.SED_FIT_OUT), '--out', str(sed_dir / 'as_v05'), '--no-plots']) == 0
+    assert cli.main(['sed', 'postprocess', str(sed_dir / L.SED_FIT_OUT), '--out', str(sed_dir / 'as_v05'), '--no-plots', '--set', 'outputs.tables=[ascii,fits]', '--set', 'outputs.old_tables=true']) == 0
     resolved = read_yaml(sed_dir / 'as_v05' / 'run.resolved.yaml')
     assert resolved['sed']['agn_luminosity'] == 'v05'
     assert any('L_AGN as michi2 v05 computed it' in note for note in resolved['provenance']['notes'])

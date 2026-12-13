@@ -138,6 +138,8 @@ def write_outputs(fit, directory, config, run=None, log=print):
     files = {}
     files['old_tables'] = tables.write_old_tables(fit, directory / 'tables', tables.chi2_tables_written(len(fit.solutions), old)) if old is not False else []
     files['tables'] = tables.write_tables(fit, directory / 'tables', formats, run)
+    if config['fit_type'] == 'sed' and fit.best >= 0:
+        files['tables']['best_fit_sed'] = [tables.write_best_spectrum(fit, directory / 'tables')]
     count = sum(len(paths) for paths in files['tables'].values()) + len(files['old_tables'])
     log('  %d tables written to %s' % (count, directory / 'tables'))
     if config['outputs']['plots']:
@@ -156,6 +158,8 @@ def run_fit(config, base='.', core=None, log=print, solver=None):
     if solver is not None:
         config['solver']['type'] = solver
     directory = _resolved(config['run']['output_dir'] or ('run_' + config['run']['name']), base)
+    if config['solver']['type'] == 'legacy':
+        return _fit_legacy(config, adapter, base, core, directory, log)
     coefficients = config['coefficients']
     if coefficients['mode'] == 'marginal' and coefficients['prior_max'] == 'auto':
         # the prior of the coefficients: so many times the best coefficients of the profile
@@ -176,6 +180,44 @@ def run_fit(config, base='.', core=None, log=print, solver=None):
                 log('  The coefficient of %s is 0 in the best solution of the profile fit: its prior goes to %g, ten times its largest '
                     'coefficient over the solutions of that fit.' % (name, PRIOR_MAX_TIMES * value))
     return _fit_once(config, adapter, base, core, directory, log, True)
+
+
+def _fit_legacy(config, adapter, base, core, directory, log):
+    """A fit by the search of michi2 v05 and its Levenberg-Marquardt fit (`michi2-core legacy`): what is prepared for a run of the
+    core is given to that instead, the table michi2 v05 wrote and its .info stay in the directory, and the table is read back as
+    `postprocess` reads one. The coefficients are at the values of that fit, as michi2 v05 had them."""
+    import os
+    directory = Path(directory)
+    if config['coefficients']['mode'] != 'profile':
+        raise ValueError('the search of michi2 v05 fits the coefficients as michi2 v05 did: coefficients.mode marginal goes with the other '
+                         'solvers (solver.type)')
+    directory.mkdir(parents=True, exist_ok=True)
+    preparation = adapter.prepare(config, directory / 'input', base)
+    spec, legacy, run = preparation.spec, config['solver']['legacy'], config['run']
+    command = ['legacy', '--obs', spec['observation']['file']]
+    if spec['observation'].get('redshift') is not None:
+        command += ['--redshift', str(spec['observation']['redshift'])]
+    for component in spec['components']:
+        command += ['--lib', component['library']]
+    if spec['observation'].get('filters'):
+        command += ['--filter', spec['observation']['filters']]
+    for constraint in spec.get('constraints', []):
+        command += ['--constraint', constraint]
+    threads = run['threads'] or os.cpu_count() or 1
+    table = directory / 'fit.out'
+    command += ['--out', str(table), '--sampling', str(legacy['sampling']), '--seed', str(run['seed']),
+                '--walkers', str(legacy['walkers'] or threads), '--threads', str(threads)]
+    core = locate(core)
+    log('Running %s legacy (the search of michi2 v05) on the observation, the libraries and the constraints in %s ...'
+        % (core.name, directory / 'input'))
+    output = run_core(command, cwd=str(directory), core=core)
+    log('  ' + output.strip().splitlines()[-1] if output.strip() else '')
+    fit = adapter.interpret_legacy(table, copy.deepcopy(config), str(table) + '.info', base)
+    files = write_outputs(fit, directory, config, None, log)
+    read = [str(component.library) for component in fit.context.components] + [preparation.context.observation.get('file')]
+    dump(config, directory / 'run.resolved.yaml', provenance=provenance([path for path in read if path], core,
+                                                            {'solver': 'legacy: the search of michi2 v05', 'notes': fit.context.notes}))
+    return FitOutcome(fit, directory, None, files)
 
 
 def _prior_max(fit, tied):

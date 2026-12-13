@@ -18,7 +18,7 @@ class ConfigError(ValueError):
 
 FIT_TYPES = ('sed', 'lvg')
 
-_SOLVERS = ('auto', 'enumerate', 'mcmc', 'nested')
+_SOLVERS = ('auto', 'enumerate', 'mcmc', 'nested', 'legacy')
 
 
 def _number(value):
@@ -154,16 +154,26 @@ SCHEMA = {'type': 'object', 'keys': {
             'tolerance': {'type': 'number', 'default': 0.0, 'min': 0.0},
             'steps': {'type': 'integer', 'default': 2, 'min': 1},
         }},
+        # the search of michi2 v05 and its fit (solver.type: legacy, `michi2 fit --legacy`): `sampling` is a number of trials
+        # from 1 up, or a fraction of the combinations below (0.8); `walkers` is how many searches of their own take turns from
+        # one pool -- the output depends on it -- (1: the single thread of michi2 v05, the same on every machine; 0: as many as
+        # the threads)
+        'legacy': {'type': 'object', 'keys': {
+            'sampling': {'type': 'number', 'default': 10000, 'min': 0.0, 'above': True},
+            'walkers': {'type': 'integer', 'default': 1, 'min': 0},
+        }},
     }},
     'outputs': {'type': 'object', 'keys': {
-        'tables': {'type': 'list', 'default': ['ascii', 'fits'], 'of': {'type': 'text', 'options': ['ascii', 'fits']}},
+        # csv: the names of the columns in a line, then a row a line; ascii: IPAC, as michi2 v05 wrote its tables; fits
+        'tables': {'type': 'list', 'default': ['csv', 'fits'], 'of': {'type': 'text', 'options': ['csv', 'ascii', 'fits']}},
         'plots': {'type': 'boolean', 'default': True},
         'plot_format': {'type': 'text', 'default': 'pdf', 'options': ['pdf', 'png']},
         'legacy_compat': {'type': 'boolean', 'default': False},  # the fit table of michi2 v05, for the old plotting scripts (the core writes it)
         # the tables the old plotting scripts wrote, best-fit_param_<name>.txt and chi-square_table_<name>.txt: a chi-square table has a
-        # row for every fitted solution, so they are large when every combination was fitted. true: always; false: never; a number:
-        # up to so many solutions (over it, only the best-fit tables, and it is said)
-        'old_tables': {'type': 'any', 'default': 20000},
+        # row for every fitted solution, so they are large when every combination was fitted. false (the default): none -- the parameters
+        # table has all that the best-fit tables have --; true: always; a number: up to so many solutions (over it, only the best-fit
+        # tables, and it is said)
+        'old_tables': {'type': 'any', 'default': False},
     }},
     'sed': {'type': 'object', 'keys': {
         # what is done with the points of a photometry table before the fit (PREPARE_SCHEMA); false: nothing, the file is taken as it is

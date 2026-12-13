@@ -18,11 +18,32 @@ Two families:
 from pathlib import Path
 
 import numpy as np
+import csv
 from astropy.io import ascii as asciitable
 from astropy.table import Table
 
 from . import postprocess
 from .adapters.base import get_adapter
+
+
+def write_csv(table, path):
+    """A table as CSV: the names of the columns in the first line, then a row a line; a number as Python writes it (nan, inf, -inf as
+    such), a masked value as nothing."""
+    def text(value):
+        if value is np.ma.masked or value is None:
+            return ''
+        if isinstance(value, (bool, np.bool_)):
+            return 'True' if value else 'False'
+        if isinstance(value, (float, np.floating)):
+            return 'nan' if value != value else 'inf' if value == np.inf else '-inf' if value == -np.inf else repr(float(value))
+        if isinstance(value, (int, np.integer)):
+            return str(int(value))
+        return str(value)
+    with open(path, 'w', newline='') as stream:
+        writer = csv.writer(stream, lineterminator='\n')  # lines end with a newline, as text files do here
+        writer.writerow(table.colnames)
+        for row in table:
+            writer.writerow([text(value) for value in row])
 
 
 def _write_ipac(table, path, **kwargs):
@@ -197,12 +218,13 @@ def _table(columns):
     return table
 
 
-def write_tables(fit, directory, formats=('ascii', 'fits'), run=None, ascii_samples_at_most=20000):
+def write_tables(fit, directory, formats=('csv', 'fits'), run=None, text_samples_at_most=20000):
     """The new tables of a fit into `directory`, in every format asked for
-    ('ascii', 'fits'). `run` is the run of the core when the fit comes from
-    one: its local minima are written then. The samples table is written in
-    ASCII only when it has at most `ascii_samples_at_most` rows. The files
-    written, as a dictionary of the name of a table and the list of its files."""
+    ('csv', 'ascii', 'fits'). `run` is the run of the core when the fit comes
+    from one: its local minima are written then. The samples table is written
+    as text (csv or ascii) only when it has at most `text_samples_at_most`
+    rows. The files written, as a dictionary of the name of a table and the
+    list of its files."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     written = {}
@@ -210,9 +232,11 @@ def write_tables(fit, directory, formats=('ascii', 'fits'), run=None, ascii_samp
     def out(name, table, formats_here=None):
         files = []
         for fmt in (formats_here or formats):
-            path = directory / ('%s.%s' % (name, 'txt' if fmt == 'ascii' else 'fits'))
+            path = directory / ('%s.%s' % (name, {'csv': 'csv', 'ascii': 'txt'}.get(fmt, 'fits')))
             if fmt == 'ascii':
                 _write_ipac(table, path)
+            elif fmt == 'csv':
+                write_csv(table, path)
             else:
                 table.write(str(path), format='fits', overwrite=True)
             files.append(path)
@@ -222,7 +246,8 @@ def write_tables(fit, directory, formats=('ascii', 'fits'), run=None, ascii_samp
     out('parameters', _table([(key, [row[key] for row in rows], None, what) for key, what in PARAMETERS.items()]))
     out('templates', _table([(key, [row[key] for row in template_rows(fit)], None, what) for key, what in TEMPLATES.items()]))
     columns = sample_columns(fit)
-    out('samples', _table(columns), [fmt for fmt in formats if fmt != 'ascii'] + (['ascii'] if 'ascii' in formats and len(fit.solutions) <= ascii_samples_at_most else []))
+    text = [fmt for fmt in ('csv', 'ascii') if fmt in formats] if len(fit.solutions) <= text_samples_at_most else []
+    out('samples', _table(columns), [fmt for fmt in formats if fmt not in ('csv', 'ascii')] + text)
     if fit.channels:
         out('channels', _table([(column[0], column[1], column[2], column[3]) for column in fit.channels]))
     if run is not None and run.diagnostics.get('minima'):
@@ -230,6 +255,18 @@ def write_tables(fit, directory, formats=('ascii', 'fits'), run=None, ascii_samp
                               ('plateau', [m['plateau'] for m in run.diagnostics['minima']], 'i4', 'how many combinations of the same chi2, next to each other'),
                               ('indices', [' '.join(str(i) for i in m['indices']) for m in run.diagnostics['minima']], 'str', 'the templates of the components, in order')]))
     return written
+
+
+def write_best_spectrum(fit, directory):
+    """The model of the best solution of a SED fit as a spectrum, `best_fit_sed.csv` in `directory`: the wavelength in um (observed
+    frame), the flux density of the model in mJy, then that of every component. The file."""
+    wave, total, parts = get_adapter('sed').best_spectrum(fit)
+    columns = [('wave_um', wave, 'f8', 'the wavelength, observed frame, um'), ('flux_mJy', total, 'f8', 'the flux density of the model, mJy')]
+    columns += [('flux_%s_mJy' % component.name, part, 'f8', 'the flux density of %s, mJy' % component.name)
+                for component, part in zip(fit.context.components, parts)]
+    path = Path(directory) / 'best_fit_sed.csv'
+    write_csv(_table(columns), path)
+    return path
 
 
 PARAMETERS = {

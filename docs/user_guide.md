@@ -73,17 +73,19 @@ its error; what follows is kept and written on (the band and the reference, as
 a rule). Then:
 
 ```bash
-michi2 init --sed                     # asks on the terminal for the photometry, the redshift and the
-                                      # libraries (or takes them on the command line), writes michi2.yaml,
-                                      # and unpacks the libraries next to it
-michi2 sed fit michi2.yaml
+michi2 init                            # asks on the terminal -- a SED fit or a fit of line ladders, the
+                                      # photometry, the redshift, the libraries, the tables; Enter keeps what
+                                      # is in brackets --, writes michi2.yaml and unpacks the libraries
+                                      # next to it (what is said on the command line is not asked)
+michi2 fit michi2.yaml                 # a fit of the kind the configuration says
 ```
 
 `michi2 init` asks a question a line, and Enter keeps what is in brackets:
-the file of the observation, the redshift, the name of the source, the
-library of stars (five to choose from), whether to fit an AGN, dust and the
-radio, and whether to unpack the libraries here. What is said on the
-command line is not asked for. Where the standard input is not a terminal
+whether it is a SED fit or a fit of line ladders (when `--sed` or `--lvg` was
+not said), the file of the observation, the redshift, the name of the source,
+the library of stars (five to choose from), whether to fit an AGN, dust and
+the radio, in what tables the fit is written, and whether to unpack the
+libraries here. What is said on the command line is not asked for. Where the standard input is not a terminal
 nothing is asked and nothing is unpacked, and the file is the template with
 every key and its default, to be edited:
 
@@ -92,7 +94,9 @@ michi2 init --sed --observation mygal.txt --redshift 0.05 --name MyGal --stellar
 ```
 
 `--stellar` is a number of the list, or the file of a library of one's own;
-the constraints follow the components.
+the constraints follow the components. `--tables csv,fits` says the formats
+of the tables (below), `--old-tables` that the tables of v05 are written by
+name too.
 
 The libraries are not in the package, and a fit reads them from where they are
 named: next to the configuration, or by their full path. `michi2 init` puts them
@@ -109,6 +113,24 @@ Libraries that are already next to the configuration are left as they are, and
 a path of one's own is written as given. Without a checkout the libraries
 cannot be unpacked: `--deploy` and `--no-deploy` say so then, and the file is
 still written.
+
+**The tables of the fit** are csv and FITS by default. A csv file has the
+names of its columns in the first line, then a row a line (a number as Python
+writes it; nan, inf, -inf as such): `pandas.read_csv('parameters.csv')`. Of
+the tables of v05 none are written, as the `parameters` table has their five
+numbers for every quantity (section 5). `--tables ascii,fits --old-tables` at
+`init` (2 at its question) has them as before: in ascii (IPAC) and FITS, with
+`best-fit_param_*` and `chi-square_table_*`.
+
+**The way michi2 v05 fitted** is a switch away:
+
+```bash
+michi2 fit michi2.yaml --legacy --set solver.legacy.sampling=10000
+```
+
+the search of v05 and its fit, the tables in ascii (IPAC) and FITS with those
+of v05 by name, and the table of v05 itself, `fit.out`, in the run directory
+(section 7).
 
 The last command does everything: the points of the table are prepared as the
 SED fitting script of v05 prepared them (section 4), the bands the package
@@ -196,7 +218,7 @@ The file says whether it is a `sed` fit or an `lvg` fit (`fit_type`), so that
 | `constraints` | expressions the core checks (below) |
 | `coefficients` | `non_negative` (true); `mode`: `profile` or `marginal`; `prior_max`: `auto` (ten times the profile's best coefficients; of a component whose best coefficient is 0, ten times its largest over that fit), a number, or one number (or null, for a tied coefficient) per component |
 | `solver` | `type`: `auto`, `enumerate`, `mcmc`, `nested`; `budget_seconds` (what the enumeration may cost before chains are run instead; 60); `evidence`; and the parameters of each: `enumerate` (`samples`, `minima`, `keep_states`), `mcmc` (`chains`, `burn_in`, `draws`, `thin`, `jump`, `target`, `rhat_max`, `ess_min`), `nested` (`live_points`, `runs`, `samples`, `tolerance`, `steps`) |
-| `outputs` | `tables` (`ascii`, `fits`); `plots`; `plot_format` (`pdf` or `png`); `old_tables` (the two tables of v05 by name: `true`, `false`, or the most solutions a fit may have for its chi-square tables; 20000); `legacy_compat` (the fit table of v05 for the old plotting scripts; false) |
+| `outputs` | `tables` (`csv`, `ascii`, `fits`; csv and fits); `plots`; `plot_format` (`pdf` or `png`); `old_tables` (the two tables of v05 by name: `false` -- none --, `true`, or the most solutions a fit may have for its chi-square tables; false); `legacy_compat` (the fit table of v05 for the old plotting scripts; false) |
 | `sed` | `prepare` (below); `filters` (below); `filters_dir`; `agn_luminosity` (section 5) |
 | `lvg` | `distance_mpc`; `helium_factor` (1.36; 1.0 for H2 only) |
 | `batch` | section 6 |
@@ -278,6 +300,8 @@ plots/              sed (the figure of the SED plotting script of v05, below),
                     over enough solutions for it to show anything), chains (after
                     chains or nested sampling)
 profile/            with --marginal: the fit of the profile the prior is taken from
+fit.out,            with --legacy, instead of run.json and core/: the table of the
+fit.out.info        fit as michi2 v05 wrote it, and its .info
 ```
 
 **The figure of the SED** is the figure of the SED plotting script of v05:
@@ -312,25 +336,33 @@ They are written for the quantities v05 made them for (18 for the five
 libraries of a SED fit, 8 for a line-ladder fit), and only when the quantity
 varies. A chi-square table has a row for every fitted solution, so with the
 exact enumeration they are large (18 × 427 680 rows, about 320 MB, for the Arp 220
-configuration). `outputs.old_tables` says what is written: a number (20000 by
-default) — both while the fit has at most so many solutions, and over it only
-the best-fit tables, with a note that says so; `true` — always both; `false`
-— neither.
+configuration). `outputs.old_tables` says what is written: `false` — neither,
+the default, as the `parameters` table has the five numbers of v05 for every
+quantity; a number — both while the fit has at most so many solutions, and
+over it only the best-fit tables, with a note that says so; `true` — always
+both.
 
-**The new tables**, in ASCII (IPAC) and FITS:
+**The new tables**, in csv and FITS by default (`outputs.tables`: any of
+`csv`, `ascii` -- IPAC, as michi2 v05 wrote its tables --, `fits`; a file a
+format, `parameters.csv`, `parameters.fits`, ...):
 
-- `parameters.txt`: a row a quantity: its value at the best solution, its
+- `parameters`: a row a quantity: its value at the best solution, its
   interval of chi2 + 1 (this quantity alone, the others left free), how many
   separate ranges that interval has, its quantiles under the posterior (2.5,
   16, 50, 84 and 97.5 per cent; the coefficients and the other quantities
   integrated out), and the five numbers of v05;
-- `templates.txt`: a row a template of every component: whether a solution has
+- `templates`: a row a template of every component: whether a solution has
   it, its lowest chi2 among those, its share in the posterior;
-- `samples.txt`: a row a solution or a draw (chi2, weight, coefficients,
-  templates, quantities) — in ASCII when there are at most 20 000 rows;
-- `channels.txt`: what was observed against the model of the best solution,
+- `samples`: a row a solution or a draw (chi2, weight, coefficients,
+  templates, quantities) — as text (csv or ascii) when there are at most
+  20 000 rows;
+- `channels`: what was observed against the model of the best solution,
   its components, the residuals;
-- `minima.txt`: the local minima of chi2, when the solver looked for them.
+- `minima`: the local minima of chi2, when the solver looked for them;
+- `best_fit_sed.csv`, of a SED fit: the model of the best solution as a
+  spectrum, on the union of the grids of the libraries -- the wavelength in
+  um (observed frame), the flux density of the model in mJy, then that of
+  every component.
 
 **The quantities of a SED fit**, with dL the luminosity distance in Mpc and z
 the redshift, tabulated as log10 where they say so:
@@ -423,8 +455,8 @@ error above 0; its points are dealt with as one observation's (`sed.prepare`,
 `sed.filters`). Every pixel is a run of the core of its own — the libraries
 are read again for each, 0.6 s of the time of a pixel with the ASCII ones, so
 FITS libraries save little here — as many at a time as `processes`, with one
-thread each when `run.threads` is 0. The run directory has `pixels.txt`
-and `pixels.fits` (a row a pixel: its coordinates, its chi2, its evidence, and
+thread each when `run.threads` is 0. The run directory has `pixels.csv`
+(or `pixels.txt`, as `outputs.tables` says) and `pixels.fits` (a row a pixel: its coordinates, its chi2, its evidence, and
 for every quantity that varies from solution to solution its value at the best
 solution, the ends of its interval of chi2 + 1 and its 16, 50 and 84 per cent
 under the posterior) and `maps.fits` (an image a column; NaN where a pixel was
@@ -453,8 +485,9 @@ The libraries and the observation are those the `.info` names (next to the
 table, in the directories above it, or in the working directory); a
 configuration (`--config`) names the components and says the rest — what it
 does not say is as v05 had it, `LAGN` included. The output
-goes to `results_<name>` next to the table, or to `--out`. The tables of v05
-are those the old plotting scripts wrote, byte for byte: the ten of the LVG
+goes to `results_<name>` next to the table, or to `--out`. The tables of v05,
+when `outputs.old_tables` asks for them (`--set outputs.old_tables=true`), are
+those the old plotting scripts wrote, byte for byte: the ten of the LVG
 demo, the 36 of the Arp 220 run (`tests/test_package_lvg.py`,
 `tests/test_package_sed.py`). What is drawn from the table beyond them has no
 model from the core, so the model at the points of the observation is made
@@ -472,6 +505,19 @@ things are not as they were: the draws come from a seeded generator, so that
 a run can be repeated (the seed is 1 unless `-seed N`); and the filter curves
 are taken only when `filter.list` has one row a point of the observation, as
 v05 did in practice without saying it -- the script says so now.
+
+**The way michi2 v05 fitted: `michi2 fit --legacy`.** The search of v05 --
+`solver.legacy.sampling` trials out of all the combinations that pass the
+constraints (10000 by default), by as many walkers as `solver.legacy.walkers`
+(1: the single thread of v05; the table depends on the seed, the walkers and
+the sampling, not on the timing) -- and its Levenberg-Marquardt fit, made by
+the core. The run directory has the table of v05, `fit.out` and its `.info`,
+which the old plotting script reads; the new tables are written in ascii
+(IPAC) and FITS, with those of v05 by name. The coefficients are at the values
+of that fit, and the chi2 and the coefficients are as the table has them, to
+six digits. `--set` goes on top of `--legacy`
+(`--legacy --set outputs.old_tables=false`); `--legacy` goes with neither
+`--solver` nor `--marginal`, and not with `michi2 batch`.
 
 **What is different from v05 in a new fit.**
 
@@ -502,11 +548,15 @@ HDF5, and it is the same library in all three ([library_format.md](library_forma
 
 ```bash
 michi2 lib deploy SED [NAMES ...] [--into DIR]   # unpack the libraries of a checkout's data/ (and the filter curves)
-michi2 lib deploy LVG NAME [--into DIR]
+michi2 lib deploy LVG NAME [--into DIR]         # with no name: those a configuration there names
 michi2 lib info FILE ...                         # what a library is: its shape, its parameters
 michi2 lib check --lib FILE                      # given to michi2-core lib check
 michi2 lib convert --in FILE --out FILE [...]    # given to michi2-core lib convert
 ```
+
+With no name, what a configuration names is unpacked: `michi2.yaml` where they
+go, when there is one (`--config FILE`: another) -- of a SED fit or of a fit
+of line ladders; with none there, the five libraries of a SED fit.
 
 The three formats hold the same thing, and a fit is the same fit with a
 library in any of them. One difference there is between libraries: in a
@@ -1212,7 +1262,8 @@ every recipe, the library again, and the SHA-256 of its data rows against
 ## 11. The command line
 
 ```
-michi2 init (--sed | --lvg) [options]                 a configuration to begin with: asked for, or given
+michi2 init [options]                                a configuration to begin with: asked for, or given (--sed, --lvg)
+michi2 fit [CONFIG] [options]                        a fit of the kind its configuration says
 michi2 sed fit [CONFIG] [options]                   a SED fit: tables and plots
 michi2 lvg fit [CONFIG] [options]                   a fit of line ladders
 michi2 sed|lvg postprocess FIT_OUT [options]        the same, from a fit of michi2 v05
@@ -1228,11 +1279,14 @@ michi2 core ARGS ...                                the core itself (its usage: 
 
 `CONFIG` is `michi2.yaml` unless said. The options of `fit`: `--out DIR`,
 `--threads N`, `--set KEY=VALUE` (as many times as needed),
-`--solver auto|enumerate|mcmc|nested`, `--evidence`, `--marginal`,
-`--budget SECONDS`, `--no-plots`. Of `postprocess`: `--config YAML`,
+`--solver auto|enumerate|mcmc|nested|legacy`, `--evidence`, `--marginal`,
+`--budget SECONDS`, `--no-plots`, `--legacy` (the way michi2 v05 fitted:
+section 7). Of `postprocess`: `--config YAML`,
 `--info FILE`, `--out DIR`, `--distance MPC` (a line-ladder fit),
 `--redshift Z` (a SED fit), `--set`, `--no-plots`. Of `batch`: `--out DIR`,
-`--processes N`, `--set`. Of `init`: `--observation FILE`, `--redshift Z`,
+`--processes N`, `--set`. Of `init`: `--sed`, `--lvg`, `--observation FILE`, `--redshift Z`,
+`--tables LIST` (csv, ascii, fits; csv and fits), `--old-tables`,
+`--no-old-tables`,
 `--deploy` (a copy of the libraries next to the configuration), `--no-deploy` (one copy
 for every working directory, in `~/.michi2/libraries`, named by its full path),
 `-o FILE`, `--force`; of a SED fit also `--name NAME`, `--stellar N|FILE`,

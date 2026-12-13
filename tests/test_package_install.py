@@ -80,7 +80,7 @@ def test_the_wheel_installs_and_the_command_runs_outside_the_checkout(tmp_path):
     run([michi2, 'init', '--lvg', '-o', 'michi2.yaml'], work)
     out = run([michi2, 'lvg', 'fit', 'michi2.yaml', '--out', 'run', '--set', 'outputs.old_tables=false'], work)
     assert 'chi2 = 52.3793' in out and '5576 combinations' in out
-    assert (work / 'run' / 'tables' / 'parameters.txt').is_file() and (work / 'run' / 'plots' / 'sled.pdf').is_file()
+    assert (work / 'run' / 'tables' / 'parameters.csv').is_file() and (work / 'run' / 'plots' / 'sled.pdf').is_file()
     # what is wrong is told in a line, and the exit code says it
     done = subprocess.run([str(michi2), 'sed', 'fit', str(work / 'michi2.yaml')], cwd=str(work), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     assert done.returncode == 1 and 'michi2:' in done.stderr

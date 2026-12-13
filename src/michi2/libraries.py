@@ -7,6 +7,8 @@ from pathlib import Path
 import shutil
 import zipfile
 
+import yaml
+
 from .core import repository_root
 
 # the five components of a SED fit by default: the file of each, as `michi2 lib deploy SED` (with no names) unpacks them
@@ -53,19 +55,42 @@ def archives(kind):
     return found
 
 
-def deploy(kind, names, directory='.'):
-    """Unpack the libraries `names` (files, or archives, by name) into `directory`; a SED fit gets the filter curves too. The files written."""
+def named_in(configuration, kind):
+    """The libraries a configuration names, by the names of their files: [] when there is no such file, or it names none. ValueError
+    when it is not YAML, or is a configuration of the other kind of fit."""
+    path = Path(configuration)
+    if not path.is_file():
+        return []
+    try:
+        given = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as error:
+        raise ValueError('%s is not YAML: %s' % (path, error)) from None
+    if not isinstance(given, dict) or not isinstance(given.get('components'), list):
+        return []
+    said = given.get('fit_type')
+    if said is not None and said != kind.lower():
+        raise ValueError('%s is the configuration of a %s fit, not of %s libraries' % (path, said, kind.upper()))
+    return [Path(component['library']).name for component in given['components'] if isinstance(component, dict) and component.get('library')]
+
+
+def deploy(kind, names, directory='.', config=None):
+    """Unpack the libraries `names` (files, or archives, by name) into `directory`; a SED fit gets the filter curves too. With no
+    names, those that the configuration in `directory` names (`config`: another file; none there: the five of `SED_DEFAULT` for a SED
+    fit, and an error for a fit of line ladders). The files written."""
     if kind.upper() not in DIRECTORIES:
         raise ValueError('%r: SED or LVG' % kind)
+    directory = Path(directory)
+    if not names:
+        names = named_in(config or directory / 'michi2.yaml', kind.upper())
     if repository_root() is None:
         raise RuntimeError('the libraries are in a checkout of Crab.Toolkit.michi2, and michi2 does not run from one here')
     data = data_directory()
-    directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     known = archives(kind)
     if not names:
         if kind.upper() != 'SED':
-            raise ValueError('michi2 lib deploy %s <the file or the archive>: there is no default' % kind.upper())
+            raise ValueError('michi2 lib deploy %s <the file or the archive>: there is no default, and no michi2.yaml here names one'
+                             % kind.upper())
         names = list(SED_DEFAULT)
     wanted = []
     for name in names:

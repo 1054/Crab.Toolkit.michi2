@@ -21,10 +21,12 @@ needs_libraries = pytest.mark.skipif(not L.sed_libs_available(), reason='the lib
 
 
 def write_config(path, kind, **more):
-    """The configuration `michi2 init` writes, with `more` over it, in `path`; validated."""
+    """The configuration `michi2 init` writes, with `more` over it, in `path`; validated. The tables as the tests read them -- IPAC --
+    where `more` does not say else."""
     assert cli.main(['init', '--' + kind, '-o', str(path), '--force']) == 0
     given, _ = cli._read(path)
     given.update(more)
+    given['outputs'] = dict({'tables': ['ascii', 'fits']}, **given['outputs'])
     with open(path, 'w') as stream:
         yaml.safe_dump(given, stream, sort_keys=False)
     return config.load(path, kind)

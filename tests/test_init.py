@@ -16,7 +16,8 @@ LIBRARIES = ('lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.MultiAge.EBV.SED', 'lib
              'lib.DL07.2010.03.18.spec.2.0.HiExCom.SED', 'lib.DL07.2010.03.18.spec.2.0.LoExCom.SED', 'lib.RadioPowerlaw.Varied.Slope.SED')
 QUESTIONS = ('The file of the observation [datatable_photometry.txt]: ', 'Redshift [0.018126]: ', 'The name of the source, for the figure [none]: ',
              'Library of stars, its number or the file [1]: ', 'Fit an AGN? [Y/n]: ', 'Fit dust, warm and cold sharing one grid point? [Y/n]: ',
-             'Fit the radio continuum, tied to the infrared with qIR = 2.4? [Y/n]: ', 'The libraries for this fit, 1 or 2 [1]: ')
+             'Fit the radio continuum, tied to the infrared with qIR = 2.4? [Y/n]: ', 'The tables of the fit, 1 or 2 [1]: ',
+             'The libraries for this fit, 1 or 2 [1]: ')
 
 
 def libraries():
@@ -55,7 +56,7 @@ def test_outside_a_terminal_nothing_is_asked_and_nothing_is_unpacked(tmp_path, m
     assert sorted(path.name for path in tmp_path.iterdir()) == ['michi2.yaml']
     assert main(['init', '--lvg', '-o', str(tmp_path / 'lvg.yaml')]) == 0 and (tmp_path / 'lvg.yaml').read_text() == templates.LVG
     printed = capsys.readouterr().out
-    assert 'Wrote %s: the configuration of a SED fit. Edit it, then `michi2 sed fit %s`.' % (path, path) in printed
+    assert 'Wrote %s: the configuration of a SED fit. Edit it, then `michi2 fit %s`.' % (path, path) in printed
     assert '[' not in printed.replace('[Lsun', '') and 'Unpacked' not in printed  # no question, nothing unpacked
 
 
@@ -90,7 +91,7 @@ def test_without_a_component_its_constraint_goes_too(tmp_path):
 
 def test_asked_on_a_terminal(tmp_path, monkeypatch, capsys):
     libraries()
-    terminal(monkeypatch, 'mygal.txt\n0.05\nMyGal\n3\nn\n\ny\ny\n')
+    terminal(monkeypatch, 'mygal.txt\n0.05\nMyGal\n3\nn\n\ny\n\ny\n')  # the tables: Enter (csv and FITS)
     path = tmp_path / 'michi2.yaml'
     assert main(['init', '--sed', '-o', str(path)]) == 0
     text = path.read_text()
@@ -100,13 +101,15 @@ def test_asked_on_a_terminal(tmp_path, monkeypatch, capsys):
     assert text.count("  - '") == 2 and "'radio_NORM" in text.split("constraints:")[1].split("  # - '")[0]
     printed = capsys.readouterr().out
     assert asked_in_order(printed) and '  3  %s' % templates.STELLAR[2] in printed
+    assert '\noutputs: {tables: [csv, fits], plots: true, legacy_compat: false, old_tables: false}' in text
     assert 'Unpacked next to the configuration: %s.' % ', '.join([templates.STELLAR[2], templates.WARM, templates.COLD, templates.RADIO]) in printed
     assert all((tmp_path / name).is_file() for name in (templates.STELLAR[2], templates.WARM, templates.COLD, templates.RADIO))
     assert not (tmp_path / templates.AGN).exists()
 
 
 def test_only_what_the_command_line_did_not_say_is_asked(tmp_path, monkeypatch, capsys):
-    terminal(monkeypatch, 'mygal.txt\n\n\n\nn\n\n')  # the last Enter: the question of the libraries had no answer
+    libraries()
+    terminal(monkeypatch, 'mygal.txt\n\n\n\nn\n\n\n')  # the last two Enters: the tables as the template has them; the libraries, a copy next to the configuration
     path = tmp_path / 'michi2.yaml'
     assert main(['init', '--sed', '-o', str(path), '--redshift', '0.3', '--no-agn']) == 0
     text = path.read_text()
@@ -114,11 +117,14 @@ def test_only_what_the_command_line_did_not_say_is_asked(tmp_path, monkeypatch, 
     printed = capsys.readouterr().out
     assert 'The file of the observation [datatable_photometry.txt]: ' in printed and 'Redshift [' not in printed
     assert 'Fit an AGN?' not in printed and 'The libraries for this fit, 1 or 2 [1]: ' in printed
-    assert sorted(path.name for path in tmp_path.iterdir()) == ['michi2.yaml']
+    three = [templates.STELLAR[0], templates.WARM, templates.COLD]  # no AGN (the command line) and no radio (answered n): not unpacked
+    assert 'Unpacked next to the configuration: %s.' % ', '.join(three) in printed and all((tmp_path / name).is_file() for name in three)
+    assert not (tmp_path / templates.AGN).exists() and not (tmp_path / templates.RADIO).exists()
 
 
 def test_a_wrong_answer_is_asked_again(tmp_path, monkeypatch, capsys):
-    terminal(monkeypatch, 'mygal.txt\nabc\n-1\n0.2\n\n9\n5\nx\ny\n\n\nx\n\n')
+    libraries()
+    terminal(monkeypatch, 'mygal.txt\nabc\n-1\n0.2\n\n9\n5\nx\ny\n\n\nx\n\nx\n')
     path = tmp_path / 'michi2.yaml'
     assert main(['init', '--sed', '-o', str(path)]) == 0
     text = path.read_text()
@@ -127,18 +133,21 @@ def test_a_wrong_answer_is_asked_again(tmp_path, monkeypatch, capsys):
     assert printed.count('the redshift: a number from 0 up, not \'abc\'.') == 1 and printed.count('the redshift: a number from 0 up, not \'-1\'.') == 1
     assert 'the library of stars: 1 to 5, not 9.' in printed and printed.count('the library of stars: 1 to 5') == 1
     assert "yes or no, not 'x'." in printed and printed.count('Fit dust, warm and cold') == 1
-    assert "1 or 2, not 'x'." in printed and printed.count('The libraries for this fit, 1 or 2 [1]: ') == 2
-    assert sorted(path.name for path in tmp_path.iterdir()) == ['michi2.yaml']  # the last question had no answer: not unpacked
+    assert "1 or 2, not 'x'." in printed and printed.count('The tables of the fit, 1 or 2 [1]: ') == 2
+    assert printed.count('The libraries for this fit, 1 or 2 [1]: ') == 2
+    assert all((tmp_path / name).is_file() for name in [templates.STELLAR[4]] + list(FIVE[1:]))  # the input ended at the last question: that is Enter, the libraries next to the configuration
     assert printed.count('Redshift [0.018126]: ') == 3 and printed.count('Fit an AGN? [Y/n]: ') == 2
 
 
 def test_the_end_of_the_input_is_enter(tmp_path, monkeypatch, capsys):
+    libraries()
     terminal(monkeypatch, 'mygal.txt\n0.05\n')
     path = tmp_path / 'michi2.yaml'
     assert main(['init', '--sed', '-o', str(path)]) == 0
     text = path.read_text()
     assert '  file: mygal.txt' in text and '\n  redshift: 0.05\n' in text and '- {name: agn,' in text and '# name: Arp220' in text
-    assert sorted(path.name for path in tmp_path.iterdir()) == ['michi2.yaml']  # the question of the libraries had no answer: none
+    assert all((tmp_path / name).is_file() for name in FIVE)  # Enter, to the last question too: the libraries next to the configuration
+    assert '\noutputs: {tables: [csv, fits], plots: true, legacy_compat: false, old_tables: false}' in text
 
 
 def test_what_the_command_line_says_is_checked_as_an_answer(tmp_path, capsys):
@@ -242,7 +251,7 @@ def test_one_copy_for_every_working_directory(tmp_path, monkeypatch, capsys, one
                  '--set', 'outputs.old_tables=false']) == 0
     assert 'chi2 = ' in capsys.readouterr().out
     # asked for, and answered 2
-    terminal(monkeypatch, 'mygal.txt\n0.05\n\n\n\n\n\n2\n')
+    terminal(monkeypatch, 'mygal.txt\n0.05\n\n\n\n\n\n\n2\n')
     assert main(['init', '--sed', '-o', str(tmp_path / 'b' / 'asked.yaml')]) == 0
     printed = capsys.readouterr().out
     assert 'or one copy for every working directory, in %s, which the configuration names by its full path (2).' % shared in printed

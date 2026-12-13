@@ -33,7 +33,11 @@ def a_configuration(directory, **more):
     path = Path(directory) / 'michi2.yaml'
     assert cli.main(['init', '--lvg', '-o', str(path), '--force']) == 0
     given, _ = cli._read(path)
+    template_outputs, given['outputs'] = given['outputs'], {}
     given.update(more)
+    # the tables as the tests read them -- IPAC, with those of v05 -- where `more` does not say else (the template has csv, without)
+    given['outputs'] = dict({'tables': ['ascii', 'fits'], 'old_tables': 20000}, **given['outputs'])
+    assert set(given['outputs']) <= set(template_outputs), given['outputs']
     with open(path, 'w') as stream:
         yaml.safe_dump(given, stream, sort_keys=False)
     return config.load(path, 'lvg')
@@ -105,9 +109,15 @@ def test_prior_max_of_a_marginal_fit_is_one_number_or_one_per_component():
 
 
 def test_old_tables_is_true_false_or_the_most_solutions():
-    """20000 by default: over it the chi-square tables of v05 are not written (they have a row a solution)."""
+    """None by default (the parameters table has all that they have); a number: over it the chi-square tables of v05 are not written
+    (they have a row a solution)."""
     given = {'observation': OBSERVATION, 'components': [{'library': 'a.lvg'}]}
-    assert config.validate(given, 'lvg')['outputs']['old_tables'] == 20000
+    assert config.validate(given, 'lvg')['outputs']['old_tables'] is False
+    assert config.validate(given, 'lvg')['outputs']['tables'] == ['csv', 'fits']
+    for value in ('ipac', ['csv', 'txt'], [['fits']]):
+        with pytest.raises(config.ConfigError, match='outputs.tables'):
+            config.validate(dict(given, outputs={'tables': value}), 'lvg')
+    assert config.validate(dict(given, outputs={'tables': ['ascii']}), 'lvg')['outputs']['tables'] == ['ascii']
     for value, had in ((True, True), (False, False), (20000, 20000), (2e4, 20000), (5.0, 5)):
         assert config.validate(dict(given, outputs={'old_tables': value}), 'lvg')['outputs']['old_tables'] == had
     for value in (0, -3, 2.5, 'many'):
@@ -219,7 +229,7 @@ def assert_same_solutions(ours, had, name):
 def test_the_old_tables_of_a_fit_of_v05_are_those_of_the_old_script(tmp_path):
     """The ten tables of the demo, from its fit.out: the same bytes as the frozen tables the old plotting script wrote."""
     the_demo(tmp_path)
-    assert cli.main(['lvg', 'postprocess', str(tmp_path / 'output' / 'fit.out'), '--set', 'lvg.distance_mpc=450e-6']) == 0
+    assert cli.main(['lvg', 'postprocess', str(tmp_path / 'output' / 'fit.out'), '--set', 'lvg.distance_mpc=450e-6', '--set', 'outputs.tables=[ascii,fits]', '--set', 'outputs.old_tables=true']) == 0
     tables = tmp_path / 'output' / 'results_fit' / 'tables'
     assert OLD_TABLES == sorted(path.name for path in tables.glob('best-fit_param_*.txt')) + sorted(path.name for path in tables.glob('chi-square_table_*.txt'))
     for name in OLD_TABLES:
@@ -240,12 +250,12 @@ def test_postprocess_without_a_configuration(tmp_path):
     """No configuration file: the libraries and the observation are those the .info names; the distance is an option."""
     the_demo(tmp_path)
     out = tmp_path / 'elsewhere'
-    assert cli.main(['lvg', 'postprocess', str(tmp_path / 'output' / 'fit.out'), '--distance', '450e-6', '--out', str(out)]) == 0
+    assert cli.main(['lvg', 'postprocess', str(tmp_path / 'output' / 'fit.out'), '--distance', '450e-6', '--out', str(out), '--set', 'outputs.tables=[ascii,fits]', '--set', 'outputs.old_tables=true']) == 0
     assert (out / 'tables' / 'best-fit_param_MH2.txt').read_bytes() == (FROZEN / 'plot' / 'best-fit_param_MH2.txt').read_bytes()
     assert (out / 'tables' / 'channels.txt').is_file() and (out / 'plots' / 'sled.pdf').is_file()
     # without the distance the mass is that of 10 Mpc, and it is said
     out = tmp_path / 'elsewhere2'
-    assert cli.main(['lvg', 'postprocess', str(tmp_path / 'output' / 'fit.out'), '--out', str(out), '--no-plots']) == 0
+    assert cli.main(['lvg', 'postprocess', str(tmp_path / 'output' / 'fit.out'), '--out', str(out), '--no-plots', '--set', 'outputs.tables=[ascii,fits]', '--set', 'outputs.old_tables=true']) == 0
     assert not (out / 'plots').exists()
     resolved = yaml.safe_load((out / 'run.resolved.yaml').read_text())
     assert any('at which the LVG library is normalised' in note for note in resolved['provenance']['notes'])
@@ -355,7 +365,7 @@ def test_the_command_line_fits(tmp_path, capsys):
     assert cli.main(['lvg', 'fit', str(path), '--out', str(tmp_path / 'from-the-command-line'), '--solver', 'enumerate']) == 0
     out = capsys.readouterr().out
     assert 'chi2 = 52.3793' in out and '5576 combinations' in out and 'Tkin' in out
-    assert (tmp_path / 'from-the-command-line' / 'tables' / 'parameters.txt').is_file()
+    assert (tmp_path / 'from-the-command-line' / 'tables' / 'parameters.csv').is_file()
     assert cli.main(['--quiet', 'lvg', 'fit', str(path), '--out', str(tmp_path / 'quiet'), '--no-plots']) == 0
     assert capsys.readouterr().out == '' and not (tmp_path / 'quiet' / 'plots').exists()
 

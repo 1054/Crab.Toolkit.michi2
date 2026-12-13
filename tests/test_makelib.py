@@ -467,10 +467,10 @@ def test_the_command_line(radex, tmp_path, capsys, monkeypatch, core_build):
     assert all('chi2 = %s;' % chi2 in said[form] for form in files)
     assert all('keeps the parameters of the first line' not in said[form] for form in files if form != 'v1.fits')
     assert 'tiny_v1.fits is in version 1 of the FITS or the HDF5 format, which keeps the parameters of the first line of every template only' in said['v1.fits']
-    columns = {form: [word.strip('|') for word in (demo / ('run_' + form) / 'tables' / 'channels.txt').read_text().split('\n')[0].split()] for form in files}
+    columns = {form: (demo / ('run_' + form) / 'tables' / 'channels.csv').read_text().split('\n')[0].split(',') for form in files}  # csv by default
     assert all(all(name in columns[form] for name in ('tau', 'T_ex', 'T_RJ')) for form in files if form != 'v1.fits')  # what the library says of each line
     assert not any(name in columns['v1.fits'] for name in ('tau', 'T_ex', 'T_RJ'))  # which a library of version 1 does not have
-    assert 'C_atom(1-0)' in (demo / 'run_fits' / 'tables' / 'channels.txt').read_text()
+    assert 'C_atom(1-0)' in (demo / 'run_fits' / 'tables' / 'channels.csv').read_text()
     # and the quantities of the fit are the same ones: what is a property of a line (CHANNELPARS, in the record of the library) is not
     # a quantity, in the FITS library as in the ASCII one
     summary = lambda text: [line for line in text[text.index('quantity'):text.index('Done:')] if not line.startswith('Note:')]

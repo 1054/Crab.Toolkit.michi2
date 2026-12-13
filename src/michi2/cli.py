@@ -1,6 +1,7 @@
 """The command line.
 
-    michi2 init (--sed | --lvg) [options]      a configuration to begin with: asked for, or given
+    michi2 init [options]                       a configuration to begin with: asked for, or given (--sed, --lvg)
+    michi2 fit [CONFIG] [options]               a fit of the kind its configuration says (fit_type)
     michi2 sed fit [CONFIG] [options]          a SED fit: tables and plots
     michi2 lvg fit [CONFIG] [options]          a fit of line ladders (SLED)
     michi2 sed|lvg postprocess FIT_OUT [...]   the same, from a fit of michi2 v05
@@ -32,7 +33,7 @@ from pathlib import Path
 from . import __version__
 
 CONFIG_FILE = 'michi2.yaml'
-SOLVERS = ('auto', 'enumerate', 'mcmc', 'nested')
+SOLVERS = ('auto', 'enumerate', 'mcmc', 'nested', 'legacy')
 PLACEHOLDER = '(from the .info of the table)'  # a library, an observation, that `postprocess` takes from the .info
 
 
@@ -49,9 +50,13 @@ def _parser(with_kinds=True):
 
     init = commands.add_parser('init', help='write a configuration to begin with', description='Write a configuration with every key, its default, and what it means. '
                                                     'What it needs is asked for on the terminal, or given here; the libraries it names can be unpacked next to it.')
-    kind = init.add_mutually_exclusive_group(required=True)
+    kind = init.add_mutually_exclusive_group()  # not said, on a terminal: asked for first
     kind.add_argument('--sed', dest='kind', action='store_const', const='SED', help='a SED fit')
     kind.add_argument('--lvg', dest='kind', action='store_const', const='LVG', help='a fit of molecular line ladders')
+    init.add_argument('--tables', metavar='LIST', help='the formats of the tables of the fit, comma-separated: csv, ascii, fits (csv and fits)')
+    init.add_argument('--old-tables', dest='old_tables', action='store_const', const=True,
+                      help='also the tables of michi2 v05 by name, best-fit_param_* and chi-square_table_* (the parameters table has all that they have)')
+    init.add_argument('--no-old-tables', dest='not_old_tables', action='store_true', help='not the tables of michi2 v05 by name (as the template has it)')
     init.add_argument('-o', '--output', metavar='FILE', help='where to write it (default: %s)' % CONFIG_FILE)
     init.add_argument('--force', action='store_true', help='write over a file that is there')
     init.add_argument('--observation', metavar='FILE', help='the file of the observation: the photometry, the lines')
@@ -68,12 +73,10 @@ def _parser(with_kinds=True):
     init.add_argument('--no-deploy', dest='not_deploy', action='store_true',
                       help='no copy next to it: one copy for every working directory, in ~/.michi2/libraries ($MICHI2_LIBRARIES), which the '
                            'configuration names by its full path')
-    init.set_defaults(function=_init, deploy=None, not_deploy=False, agn=None, dust=None, radio=None)
+    init.set_defaults(function=_init, deploy=None, not_deploy=False, old_tables=None, not_old_tables=False, agn=None, dust=None, radio=None)
 
-    for fit_type in ('sed', 'lvg'):
-        outer = commands.add_parser(fit_type, help='a %s fit' % ('SED' if fit_type == 'sed' else 'line ladder (LVG)'))
-        inner = outer.add_subparsers(dest='what', metavar='<what>', required=True)
-        fit = inner.add_parser('fit', help='fit, and write the tables and the plots')
+    def fit_options(fit):
+        """What `fit` takes: under `sed`, under `lvg`, and by itself (`michi2 fit`: the kind is the configuration's)."""
         fit.add_argument('config', nargs='?', default=CONFIG_FILE, metavar='CONFIG', help='the YAML file (default: %(default)s; when there is none, only what --set says)')
         fit.add_argument('--out', metavar='DIR', help='where the run goes (default: run.output_dir of the configuration)')
         fit.add_argument('--threads', type=int, metavar='N', help='how many threads (0: every one)')
@@ -83,6 +86,14 @@ def _parser(with_kinds=True):
         fit.add_argument('--budget', type=float, metavar='SECONDS', help='what the exact enumeration may cost before chains are run instead')
         fit.add_argument('--marginal', action='store_true', help='integrate the coefficients out over a flat prior (coefficients.mode: marginal)')
         fit.add_argument('--no-plots', action='store_true', help='tables only')
+        fit.add_argument('--legacy', action='store_true', help='as michi2 v05 fitted: its search and its fit (solver.type: legacy), the tables in '
+                        'ascii and FITS, with the tables of v05 by name (outputs.tables, outputs.old_tables), and its table fit.out kept')
+
+    for fit_type in ('sed', 'lvg'):
+        outer = commands.add_parser(fit_type, help='a %s fit' % ('SED' if fit_type == 'sed' else 'line ladder (LVG)'))
+        inner = outer.add_subparsers(dest='what', metavar='<what>', required=True)
+        fit = inner.add_parser('fit', help='fit, and write the tables and the plots')
+        fit_options(fit)
         fit.set_defaults(function=_fit, fit_type=fit_type)
 
         post = inner.add_parser('postprocess', help='the tables and the plots from a table of a fit that was made (michi2 v05, or the core)')
@@ -98,6 +109,10 @@ def _parser(with_kinds=True):
         post.add_argument('--no-plots', action='store_true', help='tables only')
         post.set_defaults(function=_postprocess, fit_type=fit_type)
 
+    plain = commands.add_parser('fit', help='a fit of the kind its configuration says (fit_type: sed or lvg)')
+    fit_options(plain)
+    plain.set_defaults(function=_fit, fit_type=None)
+
     batch = commands.add_parser('batch', help='fit many pixels with one configuration (a table, or cubes): parameter maps and error maps')
     batch.add_argument('config', nargs='?', default=CONFIG_FILE, metavar='CONFIG', help='the YAML file, with its batch block (default: %(default)s)')
     batch.add_argument('--out', metavar='DIR', help='where the run goes (default: run.output_dir of the configuration)')
@@ -112,6 +127,8 @@ def _parser(with_kinds=True):
     deploy.add_argument('kind', choices=['SED', 'LVG', 'sed', 'lvg'])
     deploy.add_argument('names', nargs='*', metavar='NAME', help='the files (or the archives), by name; none: the five libraries of a SED fit')
     deploy.add_argument('--into', metavar='DIR', default='.', help='where (default: here)')
+    deploy.add_argument('--config', metavar='FILE', help='the configuration whose libraries are to be unpacked, when no name is given '
+                    '(default: michi2.yaml where they go, when there is one)')
     deploy.set_defaults(function=_deploy)
     info = inner.add_parser('info', help='what a library is: its shape and its parameters')
     info.add_argument('files', nargs='+', metavar='FILE')
@@ -191,20 +208,23 @@ def _init(args, log):
         raise ValueError('%s is there: --force writes over it' % path)
     if args.deploy is not None and args.not_deploy:
         raise ValueError('one of --deploy and --no-deploy: they say the opposite')
+    if args.old_tables is not None and args.not_old_tables:
+        raise ValueError('one of --old-tables and --no-old-tables: they say the opposite')
     # what the command line said; what it did not is asked for on a terminal
     said = {'file': args.observation, 'redshift': args.redshift, 'name': args.name, 'stellar': args.stellar, 'library': args.library,
-            'distance': args.distance}
+            'distance': args.distance, 'tables': args.tables, 'old_tables': False if args.not_old_tables else args.old_tables}
     flags = {'agn': args.agn, 'dust': args.dust, 'radio': args.radio}
     answers = begin.asked(args.kind, said, flags, False if args.not_deploy else args.deploy, ask=begin.terminal(), say=log)
-    text, wanted = begin.configuration(args.kind, answers, Path(args.output or CONFIG_FILE).parent)
+    text, wanted = begin.configuration(answers['kind'], answers, Path(args.output or CONFIG_FILE).parent)
+    text = templates.with_outputs(text, answers['tables'], answers['old_tables'])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
-    log('Wrote %s: the configuration of a %s fit. Edit it, then `michi2 %s fit %s`.' % (path, {'SED': 'SED', 'LVG': 'line ladder'}[args.kind], args.kind.lower(), path))
+    log('Wrote %s: the configuration of a %s fit. Edit it, then `michi2 fit %s`.' % (path, {'SED': 'SED', 'LVG': 'line ladder'}[answers['kind']], path))
     if answers['deploy']:
-        begin.unpack(args.kind, wanted, path.parent, log)
+        begin.unpack(answers['kind'], wanted, path.parent, log)
     elif answers['deploy'] is False:
         from .libraries import shared_directory
-        begin.unpack(args.kind, wanted, shared_directory() / args.kind, log, place='for every working directory, in %s' % shared_directory())
+        begin.unpack(answers['kind'], wanted, shared_directory() / answers['kind'], log, place='for every working directory, in %s' % shared_directory())
     return 0
 
 
@@ -233,8 +253,15 @@ def _fit(args, log):
     from .fit import run_fit
     given, path = _read(args.config)
     if path is None and not args.set:
-        raise ValueError('there is no %s: write one (`michi2 init --sed` or `michi2 init --lvg`), or say everything with --set' % args.config)
+        raise ValueError('there is no %s: write one (`michi2 init`), or say everything with --set' % args.config)
+    if args.legacy and args.solver:
+        raise ValueError('one of --legacy and --solver: --legacy is the search of michi2 v05')
+    if args.fit_type is None and 'fit_type' not in given:
+        raise ValueError('%s does not say fit_type, sed or lvg: `michi2 sed fit` or `michi2 lvg fit` says it' % (path or args.config))
     base = path.parent if path is not None else Path.cwd()
+    if args.legacy:  # as michi2 v05 fitted; --set goes on top of it
+        for key, value in (('solver.type', 'legacy'), ('outputs.tables', ['ascii', 'fits']), ('outputs.old_tables', True)):
+            set_value(given, key, value)
     apply_overrides(given, args.set)
     for key, value in (('run.threads', args.threads), ('solver.type', args.solver), ('solver.budget_seconds', args.budget),
                        ('solver.evidence', True if args.evidence else None), ('coefficients.mode', 'marginal' if args.marginal else None),
@@ -336,7 +363,11 @@ def _summary(fit, log):
 
 def _deploy(args, log):
     from . import libraries
-    written = libraries.deploy(args.kind, args.names, args.into)
+    if not args.names:
+        named = libraries.named_in(args.config or Path(args.into) / 'michi2.yaml', args.kind)
+        if named:
+            log('%s names %d libraries: %s' % (args.config or Path(args.into) / 'michi2.yaml', len(named), ', '.join(named)))
+    written = libraries.deploy(args.kind, args.names, args.into, config=args.config)
     if len(written) > 12:
         log('  ...')
     for path in written[-11:] if len(written) > 12 else written:

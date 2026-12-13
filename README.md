@@ -49,9 +49,11 @@ The `refactor` branch also has the Python package that drives the core:
 
 ```bash
 pip install .                      # builds the core with CMake and puts it in the package
-michi2 init --sed                  # asks for the photometry, the redshift and the libraries, writes
-                                   # michi2.yaml and unpacks the libraries (or takes them on the command line)
-michi2 sed fit michi2.yaml         # the fit, the tables, the plots
+michi2 init                         # asks which kind of fit, the photometry, the redshift, the libraries,
+                                    # the tables; writes michi2.yaml and unpacks the libraries (or takes
+                                    # them on the command line: --sed, --observation, --redshift, ...)
+michi2 fit michi2.yaml              # the fit of the kind the configuration says: tables (csv, FITS), plots
+michi2 fit michi2.yaml --legacy     # the way michi2 v05 fitted: its search, its tables, its fit.out
 ```
 
 `michi2 lvg fit` fits molecular line ladders, `michi2 batch` many pixels (a

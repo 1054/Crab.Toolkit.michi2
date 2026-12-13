@@ -6,6 +6,8 @@ Nothing is asked when the standard input is not a terminal, so that a script get
 configuration names come from the `data/` of a checkout, as `michi2 lib deploy` does, so that the fit runs at once: a copy
 next to the configuration (`--deploy`, or 1 at the question), or once for every working directory, in ~/.michi2/libraries
 (`--no-deploy`, or 2), the configuration naming them by their full path there.
+The kind of fit is the first question when `--sed` and `--lvg` are not said, and the formats of the tables are asked for too:
+csv and FITS, or ascii (IPAC) and FITS with the tables of michi2 v05 by name (`--tables`, `--old-tables` say them).
 """
 
 import sys
@@ -81,42 +83,70 @@ def from_checkout():
     return data_directory() is not None
 
 
+def _kind(said):
+    """SED or LVG, as typed (sed, s, 1; lvg, l, 2; of either case)."""
+    if str(said).strip().lower() in ('sed', 's', '1'):
+        return 'SED'
+    if str(said).strip().lower() in ('lvg', 'l', '2'):
+        return 'LVG'
+    raise ValueError('sed or lvg, not %r' % said)
+
+
+def _formats(said):
+    """The formats of the tables as given: a list, or comma-separated; each of csv, ascii, fits."""
+    found = [name.strip() for name in (said if isinstance(said, (list, tuple)) else str(said).split(','))]
+    if not found or not all(found) or any(name not in ('csv', 'ascii', 'fits') for name in found):
+        raise ValueError('the formats of the tables: csv, ascii, fits, comma-separated, not %r' % said)
+    return found
+
+
 def asked(kind, said, flags, deploy, ask, read=None, say=print):
-    """What `michi2 init` goes by, for a configuration of the kind: a mapping of
-    the file of the observation (`file`), the redshift, the name of the source (`name`), the library of stars (`stellar`),
-    whether the AGN, the dust and the radio are fitted (`agn`, `dust`, `radio`) -- of a line ladder: the library
-    (`library`) and the distance (`distance`) --, and whether to unpack the libraries (`deploy`); None where what the
-    template has is kept. `said` is what the command line gave (the same keys), `flags` what it said of the components,
-    `deploy` what it said of the unpacking. What is not given is asked for when `ask` is: an answer a line, Enter keeps
-    what the template has, the end of the input is Enter. What is given is checked as an answer would be."""
+    """What `michi2 init` goes by: a mapping of the kind of fit (`kind`: 'SED' or 'LVG' -- asked for first when `ask` is true and
+    none was said), the file of the observation (`file`), the redshift, the name of the source (`name`), the library of stars
+    (`stellar`), whether the AGN, the dust and the radio are fitted (`agn`, `dust`, `radio`) -- of a line ladder: the library
+    (`library`) and the distance (`distance`) --, the formats of the tables (`tables`: among csv, ascii, fits) with whether the
+    tables of michi2 v05 are written by name (`old_tables`), and whether to unpack the libraries (`deploy`); None where what the
+    template has is kept. `said` is what the command line gave (the same keys), `flags` what it said of the components, `deploy`
+    what it said of the unpacking. What is not given is asked for when `ask` is: an answer a line, Enter keeps what the template
+    has, the end of the input is Enter. What is given is checked as an answer would be."""
     read = read or _typed
-    answers = {key: said.get(key) for key in ('file', 'redshift', 'name', 'stellar', 'library', 'distance')}
+    answers = {key: said.get(key) for key in ('file', 'redshift', 'name', 'stellar', 'library', 'distance', 'tables', 'old_tables')}
     answers.update({key: flags.get(key) for key in ('agn', 'dust', 'radio')})
     answers['deploy'] = deploy
-    kept = templates.DEFAULTS[kind]
 
     def answer(key, prompt, default=None, checked=None):
-        """One question. Answered on the command line already: checked, and not asked. Else asked when `ask` is, until it
-        is an answer; Enter or the end of the input is `default`."""
-        if answers[key] is not None:
+        """One question. Answered on the command line already (`key` is one of `answers` and it says something): checked, and not
+        asked. Else asked when `ask` is, until it is an answer; Enter or the end of the input is `default`. The answer."""
+        if key is not None and answers[key] is not None:
             if checked is not None:
                 answers[key] = checked(answers[key])
-            return
+            return answers[key]
         if not ask:
-            return
+            return None
         while True:
             typed = read(prompt)
             if typed is None or not typed:
-                answers[key] = default
-                return
-            try:
-                answers[key] = checked(typed) if checked is not None else typed
-                return
-            except ValueError as error:
-                say('  %s.' % error)
+                found = default
+            else:
+                try:
+                    found = checked(typed) if checked is not None else typed
+                except ValueError as error:
+                    say('  %s.' % error)
+                    continue
+            if key is not None:
+                answers[key] = found
+            return found
 
     if ask:
-        say('A %s fit. A question a line; Enter keeps what is in brackets.' % FIT[kind])
+        say('A fit with michi2. A question a line; Enter keeps what is in brackets.')
+    answers['kind'] = kind
+    if kind is None:
+        if not ask:
+            raise ValueError('a SED fit (--sed) or a fit of line ladders (--lvg): on a terminal michi2 init asks which')
+        answers['kind'] = answer('kind', 'A SED fit, or a fit of molecular line ladders? [sed]: ', default='SED', checked=_kind)
+    kind = answers['kind']
+    kept = templates.DEFAULTS[kind]
+
     answer('file', 'The file of the observation [%s]: ' % kept['file'])
     answer('redshift', 'Redshift [%s]: ' % kept['redshift'], checked=_redshift)
     if kind == 'SED':
@@ -132,12 +162,18 @@ def asked(kind, said, flags, deploy, ask, read=None, say=print):
         answer('library', 'The library, a file next to the configuration or one that `michi2 lib deploy LVG` unpacks [%s]: '
                % templates.LVG_LIBRARY)
         answer('distance', 'The distance in Mpc [%s]: ' % kept['distance'], checked=_distance)
+    if answers['tables'] is not None:  # said on the command line: checked; not said: asked for with the tables of v05, below
+        answers['tables'] = _formats(answers['tables'])
+    if answers['tables'] is None and answers['old_tables'] is None and ask:
+        say('The tables of the fit: in csv and in FITS (1), or in ascii (IPAC) and in FITS with the tables of michi2 v05 by name,')
+        say('best-fit_param_* and chi-square_table_* (2).')
+        new = answer(None, 'The tables of the fit, 1 or 2 [1]: ', default=True, checked=_one_copy_or_the_other)
+        answers['tables'], answers['old_tables'] = (['csv', 'fits'], False) if new else (['ascii', 'fits'], True)
     if answers['deploy'] is None and ask and from_checkout():
         say('The libraries are not in the michi2 package. For this fit: a copy of them next to the configuration (1), as michi2 v05 had it,')
         say('or one copy for every working directory, in %s, which the configuration names by its full path (2).' % libraries.shared_directory())
-        answer('deploy', 'The libraries for this fit, 1 or 2 [1]: ', checked=_one_copy_or_the_other)
+        answer('deploy', 'The libraries for this fit, 1 or 2 [1]: ', default=True, checked=_one_copy_or_the_other)  # Enter: 1
     return answers
-
 
 def configuration(kind, answers, directory='.'):
     """(the text of the configuration, the libraries it names that are to be unpacked, by their names) from what `asked`
