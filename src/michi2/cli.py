@@ -63,8 +63,11 @@ def _parser(with_kinds=True):
     init.add_argument('--no-radio', dest='radio', action='store_false', help='a SED fit: no radio continuum')
     init.add_argument('--library', metavar='FILE', help='a fit of line ladders: the library')
     init.add_argument('--distance', metavar='MPC', help='a fit of line ladders: the distance in Mpc')
-    init.add_argument('--deploy', dest='deploy', action='store_const', const=True, help='unpack the libraries the configuration names, next to it')
-    init.add_argument('--no-deploy', dest='not_deploy', action='store_true', help='unpack nothing, and ask nothing of it')
+    init.add_argument('--deploy', dest='deploy', action='store_const', const=True,
+                      help='a copy of the libraries the configuration names, next to it')
+    init.add_argument('--no-deploy', dest='not_deploy', action='store_true',
+                      help='no copy next to it: one copy for every working directory, in ~/.michi2/libraries ($MICHI2_LIBRARIES), which the '
+                           'configuration names by its full path')
     init.set_defaults(function=_init, deploy=None, not_deploy=False, agn=None, dust=None, radio=None)
 
     for fit_type in ('sed', 'lvg'):
@@ -193,12 +196,15 @@ def _init(args, log):
             'distance': args.distance}
     flags = {'agn': args.agn, 'dust': args.dust, 'radio': args.radio}
     answers = begin.asked(args.kind, said, flags, False if args.not_deploy else args.deploy, ask=begin.terminal(), say=log)
-    text, wanted = begin.configuration(args.kind, answers)
+    text, wanted = begin.configuration(args.kind, answers, Path(args.output or CONFIG_FILE).parent)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     log('Wrote %s: the configuration of a %s fit. Edit it, then `michi2 %s fit %s`.' % (path, {'SED': 'SED', 'LVG': 'line ladder'}[args.kind], args.kind.lower(), path))
     if answers['deploy']:
         begin.unpack(args.kind, wanted, path.parent, log)
+    elif answers['deploy'] is False:
+        from .libraries import shared_directory
+        begin.unpack(args.kind, wanted, shared_directory() / args.kind, log, place='for every working directory, in %s' % shared_directory())
     return 0
 
 

@@ -2,6 +2,8 @@
 its keys explained -- as it is (`SED`, `LVG`), or with what was given or
 asked for in place of what it has (`sed`, `lvg`)."""
 
+from pathlib import Path
+
 SED = """# A fit of a spectral energy distribution with michi2 (written by `michi2 init --sed`).
 # Every path is relative to this file. `michi2 sed fit <this file>` runs it.
 
@@ -142,18 +144,27 @@ def stellar_library(said):
     return said
 
 
-def sed_components(stellar=None, agn=None, dust=None, radio=None):
+def read_from(where, library, local=()):
+    """How a configuration names a library: as given; a file of one directory alone -- not one that is next to the
+    configuration (`local`) -- by its full path in `where`, a directory where one copy of the libraries is for every
+    working directory."""
+    return str(Path(where) / library) if where is not None and library not in local and Path(library).name == library else library
+
+
+def sed_components(stellar=None, agn=None, dust=None, radio=None, where=None, local=()):
     """The components of a SED fit: (how a configuration names it, the file of its library, a note). What is None is as in
-    `SED`; a component said not to be fitted is left out."""
-    return ([('stellar', stellar_library(stellar), '')] + ([('agn', AGN, '')] if agn is None or agn else [])
-            + ([('warm_dust', WARM, 'warm: .HiExCom in the name (or role: warm)'), ('cold_dust', COLD, 'cold: .LoExCom in the name (or role: cold)')]
-               if dust is None or dust else [])
-            + ([('radio', RADIO, '')] if radio is None or radio else []))
+    `SED`; a component said not to be fitted is left out. `where` and `local`: `read_from`."""
+    return ([('stellar', read_from(where, stellar_library(stellar), local), '')] + ([('agn', read_from(where, AGN, local), '')] if agn is None or agn else [])
+            + ([('warm_dust', read_from(where, WARM, local), 'warm: .HiExCom in the name (or role: warm)'),
+               ('cold_dust', read_from(where, COLD, local), 'cold: .LoExCom in the name (or role: cold)')] if dust is None or dust else [])
+            + ([('radio', read_from(where, RADIO, local), '')] if radio is None or radio else []))
 
 
-def sed_libraries(**given):
-    """The files of the libraries of a SED fit (`sed_components` says what `given` may be)."""
-    return [library for _, library, _ in sed_components(**given)]
+def sed_libraries(stellar=None, agn=None, dust=None, radio=None):
+    """The files of the libraries of a SED fit, by their names: `stellar_library`, AGN, WARM, COLD, RADIO -- those of the
+    components there are."""
+    return ([stellar_library(stellar)] + ([AGN] if agn is None or agn else []) + ([WARM, COLD] if dust is None or dust else [])
+            + ([RADIO] if radio is None or radio else []))
 
 
 def sed_constraints(dust=None, radio=None):
@@ -183,11 +194,11 @@ def _constraint(rule, note):
     return ("  - '%s'" % rule).ljust(_COLUMN.get(rule, _COLUMN[SHARED])) + '# ' + note
 
 
-def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, radio=None):
+def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, radio=None, where=None, local=()):
     """The configuration of a SED fit (`SED`) with what is given in place of what it has: the photometry `file`, the
     `redshift`, the `name` of the source (written on the figure), the library of stars (`stellar`: `stellar_library`), and
-    whether the AGN, the dust -- warm and cold -- and the radio are fitted; the constraints follow the components. What is
-    None is as in `SED`."""
+    whether the AGN, the dust -- warm and cold -- and the radio are fitted; the constraints follow the components; `where`
+    and `local`: `read_from`. What is None is as in `SED`."""
     lines = SED.split('\n')
     for key, value in (('file', file), ('redshift', redshift)):
         if value is not None:
@@ -196,12 +207,12 @@ def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, 
         at = next(n for n, line in enumerate(lines) if line.startswith('  # name: '))
         comment = lines[at][lines[at].rfind('#'):]
         lines[at] = ('  name: %s' % name).ljust(len(lines[at]) - len(comment)) + comment
-    if any(given is not None for given in (stellar, agn, dust, radio)):
+    if where is not None or any(given is not None for given in (stellar, agn, dust, radio)):
         at = next(n for n, line in enumerate(lines) if line.startswith('components:'))
         end = at + 1
         while lines[end].strip():
             end += 1
-        lines[at + 1:end] = [_component(*component) for component in sed_components(stellar, agn, dust, radio)]
+        lines[at + 1:end] = [_component(*component) for component in sed_components(stellar, agn, dust, radio, where, local)]
         at = next(n for n, line in enumerate(lines) if line.startswith('constraints:'))
         end = at + 1
         while lines[end].strip():

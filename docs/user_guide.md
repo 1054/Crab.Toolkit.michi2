@@ -92,8 +92,23 @@ michi2 init --sed --observation mygal.txt --redshift 0.05 --name MyGal --stellar
 ```
 
 `--stellar` is a number of the list, or the file of a library of one's own;
-the constraints follow the components. The libraries are unpacked from the
-`data/` of a checkout, as `michi2 lib deploy` does (section 8).
+the constraints follow the components.
+
+The libraries are not in the package, and a fit reads them from where they are
+named: next to the configuration, or by their full path. `michi2 init` puts them
+in one of two places, from the `data/` of a checkout (as `michi2 lib deploy`
+does, section 8):
+
+- `--deploy` (1 at the question, the default): a copy next to the configuration,
+  as michi2 v05 had it. Every working directory has its own.
+- `--no-deploy` (2): no copy. One copy for every working directory, in
+  `~/.michi2/libraries` (`$MICHI2_LIBRARIES` names another place), unpacked the
+  first time it is asked for, which the configuration names by its full path.
+
+Libraries that are already next to the configuration are left as they are, and
+a path of one's own is written as given. Without a checkout the libraries
+cannot be unpacked: `--deploy` and `--no-deploy` say so then, and the file is
+still written.
 
 The last command does everything: the points of the table are prepared as the
 SED fitting script of v05 prepared them (section 4), the bands the package
@@ -1218,7 +1233,8 @@ michi2 core ARGS ...                                the core itself (its usage: 
 `--info FILE`, `--out DIR`, `--distance MPC` (a line-ladder fit),
 `--redshift Z` (a SED fit), `--set`, `--no-plots`. Of `batch`: `--out DIR`,
 `--processes N`, `--set`. Of `init`: `--observation FILE`, `--redshift Z`,
-`--deploy` (the libraries unpacked next to the configuration), `--no-deploy`,
+`--deploy` (a copy of the libraries next to the configuration), `--no-deploy` (one copy
+for every working directory, in `~/.michi2/libraries`, named by its full path),
 `-o FILE`, `--force`; of a SED fit also `--name NAME`, `--stellar N|FILE`,
 `--no-agn`, `--no-dust`, `--no-radio`; of a fit of line ladders also
 `--library FILE`, `--distance MPC` (section 2). Of `makelib KIND`: `--preset NAME`, `--recipe

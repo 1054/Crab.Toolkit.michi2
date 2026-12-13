@@ -16,7 +16,7 @@ LIBRARIES = ('lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.MultiAge.EBV.SED', 'lib
              'lib.DL07.2010.03.18.spec.2.0.HiExCom.SED', 'lib.DL07.2010.03.18.spec.2.0.LoExCom.SED', 'lib.RadioPowerlaw.Varied.Slope.SED')
 QUESTIONS = ('The file of the observation [datatable_photometry.txt]: ', 'Redshift [0.018126]: ', 'The name of the source, for the figure [none]: ',
              'Library of stars, its number or the file [1]: ', 'Fit an AGN? [Y/n]: ', 'Fit dust, warm and cold sharing one grid point? [Y/n]: ',
-             'Fit the radio continuum, tied to the infrared with qIR = 2.4? [Y/n]: ', 'Unpack the libraries next to the configuration? [Y/n]: ')
+             'Fit the radio continuum, tied to the infrared with qIR = 2.4? [Y/n]: ', 'The libraries for this fit, 1 or 2 [1]: ')
 
 
 def libraries():
@@ -106,27 +106,28 @@ def test_asked_on_a_terminal(tmp_path, monkeypatch, capsys):
 
 
 def test_only_what_the_command_line_did_not_say_is_asked(tmp_path, monkeypatch, capsys):
-    terminal(monkeypatch, 'mygal.txt\n\n\n\nn\n')
+    terminal(monkeypatch, 'mygal.txt\n\n\n\nn\n\n')  # the last Enter: the question of the libraries had no answer
     path = tmp_path / 'michi2.yaml'
-    assert main(['init', '--sed', '-o', str(path), '--redshift', '0.3', '--no-agn', '--no-deploy']) == 0
+    assert main(['init', '--sed', '-o', str(path), '--redshift', '0.3', '--no-agn']) == 0
     text = path.read_text()
     assert '  file: mygal.txt' in text and '\n  redshift: 0.3\n' in text and '- {name: agn,' not in text and '- {name: radio,' not in text
     printed = capsys.readouterr().out
     assert 'The file of the observation [datatable_photometry.txt]: ' in printed and 'Redshift [' not in printed
-    assert 'Fit an AGN?' not in printed and 'Unpack the libraries' not in printed
+    assert 'Fit an AGN?' not in printed and 'The libraries for this fit, 1 or 2 [1]: ' in printed
     assert sorted(path.name for path in tmp_path.iterdir()) == ['michi2.yaml']
 
 
 def test_a_wrong_answer_is_asked_again(tmp_path, monkeypatch, capsys):
-    terminal(monkeypatch, 'mygal.txt\nabc\n-1\n0.2\n\n9\n5\nx\ny\n\n\n\n')
+    terminal(monkeypatch, 'mygal.txt\nabc\n-1\n0.2\n\n9\n5\nx\ny\n\n\nx\n\n')
     path = tmp_path / 'michi2.yaml'
-    assert main(['init', '--sed', '-o', str(path), '--no-deploy']) == 0
+    assert main(['init', '--sed', '-o', str(path)]) == 0
     text = path.read_text()
     assert '\n  redshift: 0.2\n' in text and '- {name: stellar,    library: %s}' % templates.STELLAR[4] in text and '- {name: agn,' in text
     printed = capsys.readouterr().out
     assert printed.count('the redshift: a number from 0 up, not \'abc\'.') == 1 and printed.count('the redshift: a number from 0 up, not \'-1\'.') == 1
     assert 'the library of stars: 1 to 5, not 9.' in printed and printed.count('the library of stars: 1 to 5') == 1
     assert "yes or no, not 'x'." in printed and printed.count('Fit dust, warm and cold') == 1
+    assert "1 or 2, not 'x'." in printed and printed.count('The libraries for this fit, 1 or 2 [1]: ') == 2
     assert sorted(path.name for path in tmp_path.iterdir()) == ['michi2.yaml']  # the last question had no answer: not unpacked
     assert printed.count('Redshift [0.018126]: ') == 3 and printed.count('Fit an AGN? [Y/n]: ') == 2
 
@@ -137,7 +138,7 @@ def test_the_end_of_the_input_is_enter(tmp_path, monkeypatch, capsys):
     assert main(['init', '--sed', '-o', str(path)]) == 0
     text = path.read_text()
     assert '  file: mygal.txt' in text and '\n  redshift: 0.05\n' in text and '- {name: agn,' in text and '# name: Arp220' in text
-    assert sorted(path.name for path in tmp_path.iterdir()) == ['michi2.yaml']  # the question of the unpacking had no answer: none
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['michi2.yaml']  # the question of the libraries had no answer: none
 
 
 def test_what_the_command_line_says_is_checked_as_an_answer(tmp_path, capsys):
@@ -181,7 +182,7 @@ def test_without_a_checkout_the_libraries_are_not_to_be_unpacked(tmp_path, monke
     assert 'put %s and %s next' % (', '.join(five[:-1]), five[-1]) in printed.err
     terminal(monkeypatch, 'mygal.txt\n0.05\n\n\n\n\n')  # asked for, but not whether to unpack: that could not be done
     assert main(['init', '--sed', '-o', str(tmp_path / 'b.yaml'), '--force']) == 0
-    assert 'Unpack the libraries' not in capsys.readouterr().out
+    assert 'The libraries for this fit' not in capsys.readouterr().out
 
 
 def test_a_fit_of_line_ladders(tmp_path, monkeypatch, capsys):
@@ -200,8 +201,107 @@ def test_a_fit_of_line_ladders(tmp_path, monkeypatch, capsys):
     assert '\n  redshift: 0.1 ' in text and '  distance_mpc: 80' in text and '- {name: cloud, library: %s}' % L.LVG_LIB in text
     printed = capsys.readouterr().out
     questions = ('Redshift [0.0]: ', 'The library, a file next to the configuration',
-                 'The distance in Mpc [4.5e-4]: ')  # whether to unpack was said on the command line: not asked
+                 'The distance in Mpc [4.5e-4]: ')  # where the libraries are to be was said on the command line: not asked
     at = 0
     for question in questions:
         at = printed.find(question, at) + 1
         assert at > 0
+
+
+FIVE = (templates.STELLAR[0], templates.AGN, templates.WARM, templates.COLD, templates.RADIO)
+
+
+@pytest.fixture(autouse=True)
+def one_for_everywhere(monkeypatch, tmp_path):
+    """One copy of the libraries for every working directory is, in a test, under the temporary directory -- never in the
+    home directory of whoever runs the tests."""
+    import michi2.libraries
+    shared = tmp_path / 'elsewhere' / 'libraries'
+    monkeypatch.setattr(michi2.libraries, 'shared_directory', lambda: shared)
+    return shared
+
+
+def test_one_copy_for_every_working_directory(tmp_path, monkeypatch, capsys, one_for_everywhere):
+    libraries()
+    shared = one_for_everywhere
+    for working in ('a', 'b'):
+        (tmp_path / working).mkdir()
+        shutil.copy(PHOTOMETRY, tmp_path / working / 'mygal.txt')
+    said = ['init', '--sed', '--observation', 'mygal.txt', '--redshift', '0.05', '--no-deploy']
+    assert main(said + ['-o', str(tmp_path / 'a' / 'michi2.yaml')]) == 0
+    text = (tmp_path / 'a' / 'michi2.yaml').read_text()
+    assert 'library: %s}' % (shared / 'SED' / FIVE[0]) in text and 'library: %s}' % (shared / 'SED' / templates.AGN) in text
+    assert all((shared / 'SED' / name).is_file() for name in FIVE) and (shared / 'SED' / 'filters').is_dir()
+    assert sorted(path.name for path in (tmp_path / 'a').iterdir()) == ['michi2.yaml', 'mygal.txt']  # no copy here
+    printed = capsys.readouterr().out
+    assert printed.count('Unpacked for every working directory, in %s: %s.' % (shared, ', '.join(FIVE))) == 1
+    assert main(said + ['-o', str(tmp_path / 'b' / 'michi2.yaml')]) == 0
+    assert 'The libraries are for every working directory, in %s already: %s.' % (shared, ', '.join(FIVE)) in capsys.readouterr().out
+    # the fit runs from the second working directory, which has no library of its own
+    assert main(['sed', 'fit', str(tmp_path / 'b' / 'michi2.yaml'), '--out', str(tmp_path / 'b' / 'run'), '--no-plots',
+                 '--set', 'outputs.old_tables=false']) == 0
+    assert 'chi2 = ' in capsys.readouterr().out
+    # asked for, and answered 2
+    terminal(monkeypatch, 'mygal.txt\n0.05\n\n\n\n\n\n2\n')
+    assert main(['init', '--sed', '-o', str(tmp_path / 'b' / 'asked.yaml')]) == 0
+    printed = capsys.readouterr().out
+    assert 'or one copy for every working directory, in %s, which the configuration names by its full path (2).' % shared in printed
+    asked = (tmp_path / 'b' / 'asked.yaml').read_text()
+    assert asked.count(str(shared / 'SED')) == 5 and '- {name: agn,' in asked
+
+
+def test_what_is_next_to_the_configuration_stays_as_it_is(tmp_path, capsys, one_for_everywhere):
+    libraries()
+    shared = one_for_everywhere
+    (tmp_path / 'lib.Mine.SED').write_text('a library of one\'s own, next to the configuration\n')
+    said = ['init', '--sed', '-o', str(tmp_path / 'michi2.yaml'), '--observation', 'mygal.txt', '--no-deploy', '--stellar', 'lib.Mine.SED']
+    assert main(said) == 0
+    text = (tmp_path / 'michi2.yaml').read_text()
+    assert '- {name: stellar,    library: lib.Mine.SED}' in text and 'library: lib.Mine.SED.readme' not in text  # next to the configuration: as it is
+    assert '- {name: agn,        library: %s}' % (shared / 'SED' / templates.AGN) in text and '- {name: radio,      library: %s}' % (shared / 'SED' / templates.RADIO) in text
+    assert not (shared / 'SED' / 'lib.Mine.SED').exists() and all((shared / 'SED' / name).is_file() for name in FIVE[1:])
+    printed = capsys.readouterr().out
+    assert 'Unpacked for every working directory, in %s: %s.' % (shared, ', '.join(FIVE[1:])) in printed and 'Not among the libraries' not in printed
+
+
+def test_one_copy_needs_the_checkout_once(tmp_path, monkeypatch, capsys, one_for_everywhere):
+    libraries()
+    shared = one_for_everywhere
+    shutil.copy(PHOTOMETRY, tmp_path / 'mygal.txt')
+    import michi2.libraries
+    of_the_checkout = michi2.libraries.repository_root
+    monkeypatch.setattr(michi2.libraries, 'repository_root', lambda: None)  # the package installed, no checkout, nothing in the one copy yet
+    said = ['init', '--sed', '-o', str(tmp_path / 'michi2.yaml'), '--observation', 'mygal.txt', '--no-deploy']
+    assert main(said) == 1
+    printed = capsys.readouterr()
+    assert 'put %s and %s for every working directory, in %s yourself' % (', '.join(FIVE[:-1]), FIVE[-1], shared) in printed.err
+    assert '- {name: agn,        library: %s}' % (shared / 'SED' / templates.AGN) in (tmp_path / 'michi2.yaml').read_text()
+    assert not shared.exists()
+    monkeypatch.setattr(michi2.libraries, 'repository_root', of_the_checkout)
+    assert main(said + ['--force', '--stellar', '2']) == 0
+    monkeypatch.setattr(michi2.libraries, 'repository_root', lambda: None)  # the copy is there now: no checkout is needed to use it
+    assert main(said + ['--force', '--stellar', '2']) == 0
+    monkeypatch.setattr(michi2.libraries, 'repository_root', of_the_checkout)  # the core is found through the checkout
+    assert main(['sed', 'fit', str(tmp_path / 'michi2.yaml'), '--out', str(tmp_path / 'run'), '--no-plots', '--set', 'outputs.old_tables=false']) == 0
+    monkeypatch.setattr(michi2.libraries, 'repository_root', lambda: None)
+    assert main(said + ['--force']) == 1  # another library of stars, not in the one copy, and no checkout to take it from
+    assert 'put %s for every working directory, in %s yourself' % (FIVE[0], shared) in capsys.readouterr().err
+
+
+def test_a_line_ladder_from_the_one_copy(tmp_path, capsys, one_for_everywhere):
+    shared = one_for_everywhere
+    shutil.copy(L.LVG_DEMO / 'lines.txt', tmp_path)
+    said = ['init', '--lvg', '-o', str(tmp_path / 'michi2.yaml'), '--observation', 'lines.txt', '--no-deploy']
+    assert main(said) == 0
+    assert '- {name: cloud, library: %s}' % (shared / 'LVG' / L.LVG_LIB) in (tmp_path / 'michi2.yaml').read_text()
+    assert (shared / 'LVG' / L.LVG_LIB).is_file() and not (tmp_path / L.LVG_LIB).exists()
+    assert main(['lvg', 'fit', str(tmp_path / 'michi2.yaml'), '--out', str(tmp_path / 'run'), '--no-plots', '--set', 'outputs.old_tables=false']) == 0
+    assert 'chi2 = 52.3793' in capsys.readouterr().out
+    (tmp_path / 'mine').mkdir()
+    shutil.copy(L.LVG_DEMO / 'lines.txt', tmp_path / 'mine')
+    shutil.copy(shared / 'LVG' / L.LVG_LIB, tmp_path / 'mine' / 'mine.lvg')
+    said = ['init', '--lvg', '-o', str(tmp_path / 'mine' / 'michi2.yaml'), '--observation', 'lines.txt', '--no-deploy']
+    assert main(said + ['--library', 'mine.lvg']) == 0
+    assert '- {name: cloud, library: mine.lvg}' in (tmp_path / 'mine' / 'michi2.yaml').read_text()  # next to the configuration: as it is
+    assert main(said + ['--library', '../mine/mine.lvg', '--force']) == 0
+    assert '- {name: cloud, library: ../mine/mine.lvg}' in (tmp_path / 'mine' / 'michi2.yaml').read_text()  # a path is as given

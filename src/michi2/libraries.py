@@ -2,6 +2,7 @@
 are not installed with the package (they are large), so `michi2 lib deploy`
 unpacks them from the checkout into a working directory."""
 
+import os
 from pathlib import Path
 import shutil
 import zipfile
@@ -25,6 +26,13 @@ def data_directory():
     """The `data/` directory of the checkout, or None when michi2 does not run from one."""
     root = repository_root()
     return root / 'data' if root is not None else None
+
+
+def shared_directory():
+    """Where one copy of the libraries for every working directory is, when `michi2 init` puts it there (the option
+    2 of its question, `--no-deploy`): what $MICHI2_LIBRARIES names, else ~/.michi2/libraries. It need not be there yet."""
+    said = os.environ.get('MICHI2_LIBRARIES')
+    return Path(said).expanduser() if said else Path.home() / '.michi2' / 'libraries'
 
 
 def archives(kind):
