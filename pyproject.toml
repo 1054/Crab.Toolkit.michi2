@@ -11,13 +11,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "michi2"
-version = "1.0.0.dev0"
+version = "6.0.0.dev0"
 description = "Fitting a sum of templates from libraries to an observation: spectral energy distributions and molecular line ladders, with a C++ core"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 dependencies = [
     "numpy>=1.22",
+    "scipy>=1.5",
     "pyyaml>=6.0",
     "astropy>=5.0",
     "matplotlib>=3.5",

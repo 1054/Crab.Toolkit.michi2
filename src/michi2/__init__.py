@@ -9,6 +9,6 @@ reads and writes the formats of a library; `michi2.makelib` makes the
 libraries from recipes (RADEX over a grid for line ladders).
 """
 
-__version__ = '1.0.0.dev0'
+__version__ = '6.0.0.dev0'
 
 __all__ = ['__version__']

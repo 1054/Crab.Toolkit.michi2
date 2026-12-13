@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-TOP_LEVEL = {'.gitignore', '.github', 'CMakeLists.txt', 'NOTES.md', 'README.md', 'README_CHANGE_LOG.md', 'README_TODO.md', 'SETUP.bash',
+TOP_LEVEL = {'.gitignore', '.github', 'CMakeLists.txt', 'LICENSE', 'NOTES.md', 'README.md', 'README_CHANGE_LOG.md', 'README_TODO.md', 'SETUP.bash',
              'SETUP.fish', 'batch', 'bin', 'core', 'data', 'demo', 'docs', 'lib', 'note', 'src', 'test', 'tests', 'pyproject.toml', 'setup.py'}
 
 

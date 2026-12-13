@@ -49,6 +49,23 @@ jobs:
           cat pytest.log
           if [ $status -ne 0 ]; then grep -E '^(FAILED|ERROR) |FAILED:' pytest.log | head -12 | cut -c1-700 | sed 's/^/::error title=Failing test::/'; fi
           exit $status
+      - name: A clean install, and the examples through it
+        # The package installed by pip into an empty environment -- with what it says it needs, and nothing of the
+        # runner's -- fits the two examples outside the checkout: what someone has who pip installs and clones nothing.
+        # The libraries are unpacked by the code of the checkout: `michi2 lib deploy` needs a checkout.
+        run: |
+          python -m venv "$RUNNER_TEMP/michi2-clean"
+          "$RUNNER_TEMP/michi2-clean/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/michi2-clean/bin/python" -m pip install .
+          export PATH="$RUNNER_TEMP/michi2-clean/bin:$PATH"
+          work="$RUNNER_TEMP/michi2-work"
+          mkdir -p "$work/lvg" "$work/sed"
+          python -m zipfile -e demo/LVG_fitting_michi2/lvg_demo/lib_z_0.000_with_CO_and_C_atom_dV_5_vary_XCICO.lvg.zip "$work/lvg"
+          cp demo/LVG_fitting_michi2/lvg_demo/lines.txt "$work/lvg/"
+          ( cd "$work/lvg" && michi2 init --lvg && michi2 lvg fit michi2.yaml )
+          PYTHONPATH="$GITHUB_WORKSPACE/src" python -m michi2.cli lib deploy SED --into "$work/sed"
+          cp demo/SED_fitting_michi2/Arp220/datatable_photometry.txt "$work/sed/"
+          ( cd "$work/sed" && michi2 init --sed && michi2 sed fit michi2.yaml )
       - name: Slow tests
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |

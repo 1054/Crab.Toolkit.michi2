@@ -42,8 +42,10 @@ pip install .            # or: pip install -e .   to work on the package itself
 michi2 --version
 ```
 
-Python 3.10 or later, with `numpy`, `pyyaml`, `astropy` and `matplotlib` (put
-on by `pip`); `h5py` for HDF5 libraries (`pip install ".[hdf5]"`).
+Python 3.10 or later, with `numpy`, `scipy`, `pyyaml`, `astropy` and
+`matplotlib` (put on by `pip`; scipy is needed by astropy's cosmology too, for
+the luminosity distance of a SED fit); `h5py` for HDF5 libraries (`pip install
+".[hdf5]"`).
 
 The core is looked for where the environment variable `MICHI2_CORE` says, then
 in the `build/` directory of a checkout, then next to the Python modules (the

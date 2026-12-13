@@ -538,3 +538,13 @@ If you use michi2, please cite:
   doi = {10.3847/1538-4357/abd801}
 }
 ```
+
+## Licence
+
+michi2 is under the MIT licence ([`LICENSE`](LICENSE)). The models and data
+it is made of -- RADEX and the molecular data of LAMDA, BC03, FSPS, the dust
+of Draine & Li, the AGN of Mullaney et al. and of Siebenmorgen et al., the
+starburst of HFLS-3 -- are not michi2's and keep their own terms: where each
+comes from and what to cite is in
+[`data/third_party/README.md`](data/third_party/README.md) and
+[`docs/models.md`](docs/models.md).
