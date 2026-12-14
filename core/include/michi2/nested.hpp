@@ -5,6 +5,7 @@
 #pragma once
 
 #include "michi2/model.hpp"
+#include "michi2/progress.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -60,6 +61,8 @@ struct Nested {
     Integration coefficients;  // what was done about the coefficients of the combinations that were fitted
 };
 
-Nested run_nested(const Model& model, const NestedOptions& options, size_t threads = 1);
+/// `progress`, when given, is told of every level that goes -- the evidence so far and what the live points could still add
+/// to it --, a line now and then; nothing of the result depends on it.
+Nested run_nested(const Model& model, const NestedOptions& options, size_t threads = 1, Progress* progress = nullptr);
 
 }  // namespace michi2

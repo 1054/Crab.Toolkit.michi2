@@ -463,7 +463,7 @@ def test_the_command_line(radex, tmp_path, capsys, monkeypatch, core_build):
         assert main(['lvg', 'fit', str(demo / 'michi2.yaml'), '--out', str(demo / ('run_' + form)), '--set', 'components.0.library=%s' % path,
                      '--set', 'outputs.old_tables=false', '--set', 'outputs.plots=false']) == 0
         said[form] = capsys.readouterr().out
-    chi2 = re.search(r'^chi2 = (\S+);', said['lvg'], re.M).group(1)
+    chi2 = re.search(r'chi2 = (\S+);', said['lvg']).group(1)  # in its line of the result
     assert all('chi2 = %s;' % chi2 in said[form] for form in files)
     assert all('keeps the parameters of the first line' not in said[form] for form in files if form != 'v1.fits')
     assert 'tiny_v1.fits is in version 1 of the FITS or the HDF5 format, which keeps the parameters of the first line of every template only' in said['v1.fits']
@@ -473,8 +473,10 @@ def test_the_command_line(radex, tmp_path, capsys, monkeypatch, core_build):
     assert 'C_atom(1-0)' in (demo / 'run_fits' / 'tables' / 'channels.csv').read_text()
     # and the quantities of the fit are the same ones: what is a property of a line (CHANNELPARS, in the record of the library) is not
     # a quantity, in the FITS library as in the ASCII one
-    summary = lambda text: [line for line in text[text.index('quantity'):text.index('Done:')] if not line.startswith('Note:')]
-    assert all(summary(said[form]) == summary(said['lvg']) for form in files) and len(summary(said['lvg'])) > 4
+    def summary(text):  # the table of the result, up to what comes after it: the notes (their own section now) or what was written
+        start = text.index('quantity')
+        return text[start:min(k for k in (text.find('Notes', start), text.find('Output', start), text.index('Done:')) if k >= 0)].splitlines()
+    assert all(summary(said[form]) == summary(said['lvg']) for form in files) and len(summary(said['lvg'])) >= 2  # the title of the table and the evidence
     assert all(line.split()[0] not in ('tau', 'T_ex', 'T_RJ', 'J_upper') for line in summary(said['lvg']) if line.strip())
     assert '# CHANNELPARS = ID_{species}, J_{upper}, J_{lower}, tau, T_{ex}, T_{RJ}' in (out / 'tiny.lvg').read_text().split('\n')  # said in the record
     # what is wrong is said in a line

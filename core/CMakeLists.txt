@@ -91,7 +91,7 @@ install(TARGETS michi2-core RUNTIME DESTINATION bin)
 
 # ---------------------------------------------------------------- the tests
 if(MICHI2_BUILD_TESTS)
-    foreach(test IN ITEMS test_library test_fits test_hdf5 test_channels test_linear test_limits test_constraint test_search test_turns test_model test_random test_enumerate test_diagnostics test_mcmc test_nested test_gaussian test_marginal)
+    foreach(test IN ITEMS test_library test_fits test_hdf5 test_channels test_linear test_limits test_constraint test_search test_turns test_model test_random test_enumerate test_diagnostics test_mcmc test_nested test_gaussian test_marginal test_progress)
         add_executable(${test} tests/${test}.cpp)
         target_link_libraries(${test} PRIVATE michi2_core)
         if(MICHI2_HAVE_FITS)

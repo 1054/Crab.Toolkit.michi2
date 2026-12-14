@@ -5,7 +5,7 @@
 //                   --states FILE [--out FILE] [--matrix FILE]
 //   michi2-core legacy --obs FILE --lib FILE [--lib FILE ...] [--redshift Z]
 //                      [--filter FILE] [--constraint EXPR ...] [--sampling S]
-//                      [--seed N] [--walkers W] [--threads N] --out FILE
+//                      [--seed N] [--walkers W] [--threads N] [--progress S] --out FILE
 //
 // eval evaluates template combinations: for every row of the states file (one
 // 0-based template index per library) it prints the indices, the chi-square
@@ -17,7 +17,7 @@
 // legacy is the search of michi2 v05 and its fit, writing the table v05 wrote
 // (--out) and the .info file next to it.
 //
-//   michi2-core run --spec run.json [--threads N] [--out DIR]
+//   michi2-core run --spec run.json [--threads N] [--out DIR] [--progress S]
 //
 // run fits by a run specification (JSON) with the solvers -- the exact
 // enumeration, Markov chain Monte Carlo, nested sampling -- and writes what it
@@ -37,6 +37,7 @@
 #include "michi2/michi2.hpp"
 #include "michi2/model.hpp"
 #include "michi2/turns.hpp"
+#include "michi2/progress.hpp"
 
 #include "run.hpp"
 
@@ -92,7 +93,7 @@ namespace {
         "\n"
         "  michi2-core legacy --obs FILE --lib FILE [--lib FILE ...] [--redshift Z]\n"
         "                      [--filter FILE] [--constraint EXPR ...] [--sampling S]\n"
-        "                      [--seed N] [--walkers W] [--threads N] --out FILE\n"
+        "                      [--seed N] [--walkers W] [--threads N] [--progress S] --out FILE\n"
         "    The search of michi2 v05 and its fit (see eval, --solver lm): as many\n"
         "    trials as -sampling asks for, plus the one v05 always adds, out of all\n"
         "    the template combinations that pass the constraints. Writes the\n"
@@ -101,7 +102,8 @@ namespace {
         "    (0.8 by default). The draws of the search come from a seeded\n"
         "    generator, so that a run can be repeated; v05 never seeded its own.\n"
         "    In a constraint expression the variable z is 1/(1+redshift), as in\n"
-        "    v05.\n"
+        "    v05. --progress S: how far the search is, a line on stderr at most every\n"
+        "    so many seconds (michi2 fit reads them); 0, the default, says nothing.\n"
         "    --walkers: the search is made by this many walkers of their own, each\n"
         "        with its draws derived from the seed, taking turns (0, 1, ..., 0,\n"
         "        1, ...) on the pool so that no combination is taken twice; the rows\n"
@@ -394,6 +396,9 @@ int legacy(const std::vector<std::string>& args) {
     const uint32_t seed = uint32_t(std::stoul(one(options, "--seed", "1")));
     const size_t walkers = size_t(std::stoul(one(options, "--walkers", "1"))), threads = size_t(std::stoul(one(options, "--threads", "1")));
     if (walkers == 0 || threads == 0) usage("--walkers and --threads need a number from 1 up");
+    const double every = number(one(options, "--progress", "0"), "--progress");
+    if (!(every >= 0.0)) usage("--progress needs a number of seconds from 0 up");
+    Progress progress("legacy", every);  // said on stderr as the trials are written; nothing else depends on it
     const size_t n = model.nlib();
     // the constraints as the pool is built: on this thread
     const std::unique_ptr<ConstraintSet> pool_constraints = model.has_constraints() ? std::make_unique<ConstraintSet>(model.own_constraints()) : nullptr;
@@ -419,6 +424,10 @@ int legacy(const std::vector<std::string>& args) {
     app::write_legacy_header(out, model.libraries());
     const auto write = [&](const Trial& trial) {
         app::write_legacy_row(out, model.libraries(), trial.id, trial.indices, trial.solution.a, trial.solution.chi2);
+        if (progress.on()) {  // a trial is written: how far, and the best of them
+            progress.step(double(trials));
+            progress.offer(trial.solution.chi2, trial.indices);
+        }
     };
 
     // Every thread that fits has a constraint set of its own.

@@ -9,7 +9,7 @@ SED = """# A fit of a spectral energy distribution with michi2 (written by `mich
 # Every path is relative to this file. `michi2 sed fit <this file>` runs it.
 
 fit_type: sed                          # `michi2 sed fit` runs it; `michi2 lvg fit` refuses it
-run: {name: sed, output_dir: output/sed, seed: 1, threads: 0}   # threads 0: every thread there is
+run: {name: sed, output_dir: output, seed: 1, threads: 0}   # threads 0: every thread there is
 observation:
   file: datatable_photometry.txt        # the wavelength in um, the flux in mJy, its error, the band, the reference
   redshift: 0.018126
@@ -80,7 +80,7 @@ LVG = """# A fit of molecular line ladders with large-velocity-gradient librarie
 # Every path is relative to this file. `michi2 lvg fit <this file>` runs it.
 
 fit_type: lvg                          # `michi2 lvg fit` runs it; `michi2 sed fit` refuses it
-run: {name: lvg, output_dir: output/lvg, seed: 1, threads: 0}   # threads 0: every thread there is
+run: {name: lvg, output_dir: output, seed: 1, threads: 0}   # threads 0: every thread there is
 observation:
   file: lines.txt                       # the code of every line, its flux and its error
   redshift: 0.0                         # enters M_H2 and A_eff only: the library is for this redshift

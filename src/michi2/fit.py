@@ -26,6 +26,7 @@ import hashlib
 import os
 import platform
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -101,9 +102,11 @@ def provenance(files, core=None, extra=None):
     return info
 
 
-def _fit_once(config, adapter, base, core, directory, log, want):
+def _fit_once(config, adapter, base, core, directory, log, want, say=None):
     """One call of the core with everything written around it. `want` says
-    whether the tables and the plots are written."""
+    whether the tables and the plots are written. What is done is said in lines
+    through `log`, or -- `say`, a report.Terminal -- in sections: the mode, the
+    data and the libraries before the core runs, the time and the best solution after."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     preparation = adapter.prepare(config, directory / 'input', base)
@@ -111,11 +114,27 @@ def _fit_once(config, adapter, base, core, directory, log, want):
     spec['run']['output_dir'] = str(directory.resolve() / 'core')
     write_spec(spec, directory / 'run.json')
     core = locate(core)
-    log('Running %s on %s ...' % (core.name, directory / 'run.json'))
-    output = run_core(['run', '--spec', str(directory / 'run.json')], cwd=str(directory), core=core)
-    log('  ' + output.strip().splitlines()[-1] if output.strip() else '')
+    if say is not None:
+        from . import report
+        report.input_said(say, config, preparation.context, adapters_base.resolved(config['observation']['file'], base))
+        say.field('Fitting', report.fitting_text(config, preparation.context) + ' ...')
+    else:
+        log('Running %s on %s ...' % (core.name, directory / 'run.json'))
+    started = time.monotonic()
+    # the core says of its progress on stderr, a line at most every half second; said on the terminal while it runs
+    output = run_core(['run', '--spec', str(directory / 'run.json')] + (['--progress', '0.5'] if say is not None else []),
+                      cwd=str(directory), core=core, watch=report.watcher(say) if say is not None else None)
+    seconds = time.monotonic() - started
+    if say is not None:
+        from . import report
+        say.progress_end()
+    if say is None:
+        log('  ' + output.strip().splitlines()[-1] if output.strip() else '')
     run = CoreRun(directory / 'core')
     fit = adapter.interpret(run, preparation)
+    if say is not None:
+        from . import report
+        say.under('%s; %s' % (report.duration(seconds), report.best_text(fit)), 'bold')
     files = {}
     read = [preparation.context.observation.get('file')] + [str(component.library) for component in preparation.context.components]
     # the configuration as it was used -- the constraints as the core reads them, the prior of the coefficients --, and where it all came from
@@ -124,12 +143,13 @@ def _fit_once(config, adapter, base, core, directory, log, want):
         tables.say_left_out(fit, config)  # among the notes, which are written before the tables are
     dump(preparation.context.config, directory / 'run.resolved.yaml', provenance=provenance([path for path in read if path], core, {'notes': fit.context.notes}))
     if want:
-        files = write_outputs(fit, directory, config, run, log)
+        files = write_outputs(fit, directory, config, run, log, say)
     return FitOutcome(fit, directory, run, files)
 
 
-def write_outputs(fit, directory, config, run=None, log=print):
-    """The tables and the plots of a fit into its directory."""
+def write_outputs(fit, directory, config, run=None, log=print, say=None):
+    """The tables and the plots of a fit into its directory; what was written is said in lines through `log` (with `say` it is said
+    once, by the caller, with where)."""
     from . import tables
     directory = Path(directory)
     formats = config['outputs']['tables']
@@ -141,33 +161,37 @@ def write_outputs(fit, directory, config, run=None, log=print):
     if config['fit_type'] == 'sed' and fit.best >= 0:
         files['tables']['best_fit_sed'] = [tables.write_best_spectrum(fit, directory / 'tables')]
     count = sum(len(paths) for paths in files['tables'].values()) + len(files['old_tables'])
-    log('  %d tables written to %s' % (count, directory / 'tables'))
+    if say is None:
+        log('  %d tables written to %s' % (count, directory / 'tables'))
     if config['outputs']['plots']:
         adapter = get_adapter(config['fit_type'])
         files['plots'] = adapter.plot(fit, directory / 'plots', config, (config['outputs']['plot_format'],))
-        log('  %d plots written to %s' % (len(files['plots']), directory / 'plots'))
+        if say is None:
+            log('  %d plots written to %s' % (len(files['plots']), directory / 'plots'))
     return files
 
 
-def run_fit(config, base='.', core=None, log=print, solver=None):
+def run_fit(config, base='.', core=None, log=print, solver=None, say=None):
     """Fit by a configuration (as `michi2.config.validate` gives it). The
     paths in it are taken relative to `base`; `solver` overrides the solver
-    of the configuration. Returns a FitOutcome."""
+    of the configuration. Returns a FitOutcome. What is done is said in lines
+    through `log`, or in sections through `say` (a report.Terminal)."""
     config = copy.deepcopy(config)
     adapter = get_adapter(config['fit_type'])
     if solver is not None:
         config['solver']['type'] = solver
     directory = _resolved(config['run']['output_dir'] or ('run_' + config['run']['name']), base)
     if config['solver']['type'] == 'legacy':
-        return _fit_legacy(config, adapter, base, core, directory, log)
+        return _fit_legacy(config, adapter, base, core, directory, log, say)
     coefficients = config['coefficients']
     if coefficients['mode'] == 'marginal' and coefficients['prior_max'] == 'auto':
         # the prior of the coefficients: so many times the best coefficients of the profile
-        log('The coefficients are to be integrated out with prior_max auto: fitting the profile first.')
+        if say is None:
+            log('The coefficients are to be integrated out with prior_max auto: fitting the profile first.')
         first = copy.deepcopy(config)
         first['coefficients'] = dict(coefficients, mode='profile')
         first['run'] = dict(config['run'], output_dir=str(directory / 'profile'))
-        outcome = _fit_once(first, adapter, base, core, directory / 'profile', log, False)
+        outcome = _fit_once(first, adapter, base, core, directory / 'profile', log, False, say)
         best = outcome.fit.best
         if best < 0:
             raise RuntimeError('the profile fit found nothing: the prior of the coefficients cannot be set')
@@ -177,12 +201,16 @@ def run_fit(config, base='.', core=None, log=print, solver=None):
         if largest:
             config['coefficients_auto']['from_the_largest_coefficient'] = largest
             for name, value in largest.items():
-                log('  The coefficient of %s is 0 in the best solution of the profile fit: its prior goes to %g, ten times its largest '
-                    'coefficient over the solutions of that fit.' % (name, PRIOR_MAX_TIMES * value))
-    return _fit_once(config, adapter, base, core, directory, log, True)
+                said = 'The coefficient of %s is 0 in the best solution of the profile fit: its prior goes to %g, ten times its largest ' \
+                      'coefficient over the solutions of that fit.' % (name, PRIOR_MAX_TIMES * value)
+                if say is None:
+                    log('  ' + said)
+                else:
+                    say.under(said, 'dim')
+    return _fit_once(config, adapter, base, core, directory, log, True, say)
 
 
-def _fit_legacy(config, adapter, base, core, directory, log):
+def _fit_legacy(config, adapter, base, core, directory, log, say=None):
     """A fit by the search of michi2 v05 and its Levenberg-Marquardt fit (`michi2-core legacy`): what is prepared for a run of the
     core is given to that instead, the table michi2 v05 wrote and its .info stay in the directory, and the table is read back as
     `postprocess` reads one. The coefficients are at the values of that fit, as michi2 v05 had them."""
@@ -208,12 +236,27 @@ def _fit_legacy(config, adapter, base, core, directory, log):
     command += ['--out', str(table), '--sampling', str(legacy['sampling']), '--seed', str(run['seed']),
                 '--walkers', str(legacy['walkers'] or threads), '--threads', str(threads)]
     core = locate(core)
-    log('Running %s legacy (the search of michi2 v05) on the observation, the libraries and the constraints in %s ...'
-        % (core.name, directory / 'input'))
-    output = run_core(command, cwd=str(directory), core=core)
-    log('  ' + output.strip().splitlines()[-1] if output.strip() else '')
+    if say is not None:
+        from . import report
+        report.input_said(say, config, preparation.context, adapters_base.resolved(config['observation']['file'], base))
+        say.field('Fitting', report.fitting_text(config, preparation.context, threads, legacy=True) + ' ...')
+    else:
+        log('Running %s legacy (the search of michi2 v05) on the observation, the libraries and the constraints in %s ...'
+            % (core.name, directory / 'input'))
+    started = time.monotonic()
+    output = run_core(command + (['--progress', '0.5'] if say is not None else []), cwd=str(directory), core=core,
+                      watch=report.watcher(say) if say is not None else None)
+    seconds = time.monotonic() - started
+    if say is not None:
+        from . import report
+        say.progress_end()
+    else:
+        log('  ' + output.strip().splitlines()[-1] if output.strip() else '')
     fit = adapter.interpret_legacy(table, copy.deepcopy(config), str(table) + '.info', base)
-    files = write_outputs(fit, directory, config, None, log)
+    if say is not None:
+        from . import report
+        say.under('%s; %s' % (report.duration(seconds), report.best_text(fit)), 'bold')
+    files = write_outputs(fit, directory, config, None, log, say)
     read = [str(component.library) for component in fit.context.components] + [preparation.context.observation.get('file')]
     dump(config, directory / 'run.resolved.yaml', provenance=provenance([path for path in read if path], core,
                                                             {'solver': 'legacy: the search of michi2 v05', 'notes': fit.context.notes}))

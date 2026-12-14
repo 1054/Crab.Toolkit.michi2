@@ -571,9 +571,10 @@ def test_prior_max_auto():
 
 @needs_libraries
 def test_the_tables_of_v05_when_the_fit_has_many_solutions(sed_dir):
-    """`outputs.old_tables` is 20000 by default: the chi-square tables of v05 -- a row a solution -- are written while the fit has
-    at most so many solutions, and left out over it, which is said once among the notes and so in run.resolved.yaml; the best-fit
-    tables are written all the same. true writes them all the same; false neither."""
+    """`outputs.old_tables` is false by default; as a number, the chi-square tables of v05 -- a row a solution -- are written while the
+    fit has at most so many solutions, and left out over it, which is said once among the notes and so in run.resolved.yaml -- said so
+    that one who never used v05 understands it: which files, why, what is written, how to have them --; the best-fit tables are
+    written all the same. true writes them all the same; false neither."""
     assert tables.chi2_tables_written(20000, 20000) and not tables.chi2_tables_written(20001, 20000)
     assert tables.chi2_tables_written(427680, True) and not tables.chi2_tables_written(601, False)
 
@@ -587,13 +588,16 @@ def test_the_tables_of_v05_when_the_fit_has_many_solutions(sed_dir):
     assert len(outcome.fit.solutions) == 18 and outcome.fit.solutions.complete and len(varying) == 13
     old = sorted(path.name for path in outcome.files['old_tables'])
     assert old == sorted(name + '_' + quantity + '.txt' for quantity in varying for name in ('best-fit_param', 'chi-square_table'))
-    assert not any('left out' in note for note in outcome.fit.context.notes)
+    assert not any(tables.LEFT_OUT_START in note for note in outcome.fit.context.notes)
     outcome = fitted(10, few)
     assert sorted(path.name for path in outcome.files['old_tables']) == sorted('best-fit_param_%s.txt' % quantity for quantity in varying)
-    said = [note for note in read_yaml(outcome.directory / 'run.resolved.yaml')['provenance']['notes'] if note.startswith('The chi-square tables of v05 are left out')]
-    assert said == ['The chi-square tables of v05 are left out: 18 solutions is more than outputs.old_tables = 10. The best-fit_param tables '
-                    'are written; outputs.old_tables: true writes the others too.']
+    said = [note for note in read_yaml(outcome.directory / 'run.resolved.yaml')['provenance']['notes'] if note.startswith(tables.LEFT_OUT_START)]
+    assert said == ['chi-square_table_*.txt are not written: the fit has 18 solutions, more than outputs.old_tables = 10 (they are tables '
+                    'of michi2 v05, with a row a solution). best-fit_param_*.txt are written, and the parameters table has what both would '
+                    'have said. outputs.old_tables: true writes the chi-square tables too.']
     assert outcome.fit.context.notes.count(said[0]) == 1
+    for word in ('chi-square_table_*.txt', 'best-fit_param_*.txt', 'outputs.old_tables', 'michi2 v05'):  # what one who never used v05 needs
+        assert word in said[0]
     outcome = fitted(True, few)
     assert len(outcome.files['old_tables']) == 2 * len(varying)
     outcome = fitted(20000, ())  # every combination

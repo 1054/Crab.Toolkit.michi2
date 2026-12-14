@@ -320,7 +320,7 @@ unsigned long long stretches(const Model& model, unsigned long long total) {
 }
 
 Enumeration enumerate(const Model& model, size_t threads, size_t samples, uint64_t seed, size_t minima, unsigned long long keep_limit,
-                       bool keep_states, double floor) {
+                       bool keep_states, double floor, Progress* progress) {
     if (threads == 0) threads = 1;
     const unsigned long long total = model.count();
     // With the coefficients integrated out and no floor given: the bounds of every combination first, and the floor 60 below
@@ -383,6 +383,11 @@ Enumeration enumerate(const Model& model, size_t threads, size_t samples, uint64
                                 ++part.failed;
                                 break;
                         }
+                    }
+                    if (progress) {  // between two stretches: how far, and the best of the stretch (the profile's chi2; with the
+                        // coefficients integrated out the chi2 of a state is not one, and nothing is offered)
+                        progress->step(double(total), double(start(s + 1) - start(s)));
+                        if (part.has_best && !model.marginal()) progress->offer(part.best.chi2, part.best.indices);
                     }
                 }
                 seen[i] = evaluator.integration();

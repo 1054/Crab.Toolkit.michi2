@@ -1,9 +1,11 @@
 """What was asked for on the trial of 2026-12-14: `lib deploy` takes the libraries a configuration names; `michi2 init` need not be
 told --sed or --lvg (on a terminal it asks first); the tables of a fit are csv and FITS by default, with those of michi2 v05 by name as
 an option; the best-fit SED is a table too; `michi2 fit` is of the kind its configuration says; and `--legacy` is the search of michi2
-v05, with its tables."""
+v05, with its tables. The trial went on (2026-12-15): `--output` is `--out`; a configuration runs into `output`; what was not written
+is not said on the terminal."""
 
 import io
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +16,7 @@ from astropy.table import Table
 
 import legacy_commands as L
 import test_package_batch
-from michi2 import begin, libraries, templates
+from michi2 import begin, libraries, tables, templates
 from michi2.batch import fit_pixels
 from michi2.cli import main
 from test_package_sed import AS_V05, a_configuration, read_yaml
@@ -246,6 +248,40 @@ def test_michi2_fit_takes_its_kind_from_the_configuration(tmp_path, lvg_dir, cap
     assert 'there is no michi2.yaml: write one (`michi2 init`)' in capsys.readouterr().err
 
 
+def test_the_output_directory_by_its_two_names_and_relative_to_where_one_is(tmp_path, lvg_dir, capsys, monkeypatch):
+    """`--output` is `--out` under another name: the run goes to that directory, made when it is not there (its parents too); a
+    relative path is from the working directory, not from the configuration's (asked for on the trial, 2026-12-15)."""
+    path = tmp_path / 'lvg' / 'michi2.yaml'
+    assert main(['init', '--lvg', '-o', str(path), '--observation', 'lines.txt']) == 0
+    assert 'output_dir: output,' in path.read_text()  # the directory a configuration names: `output`, next to it
+    where = tmp_path / 'somewhere' / 'else'
+    where.mkdir(parents=True)
+    monkeypatch.chdir(where)
+    for name in ('--output', '--out'):
+        assert main(['fit', str(path), name, 'fits/first/run', '--solver', 'enumerate', '--no-plots']) == 0
+        run = where / 'fits' / 'first' / 'run'
+        assert capsys.readouterr().out.rstrip().endswith('Done: %s' % run)  # said absolute
+        assert (run / 'tables' / 'parameters.csv').is_file()
+        shutil.rmtree(where / 'fits')  # the other name makes it again
+    assert not (tmp_path / 'lvg' / 'output').exists()  # the directory itself, not a parent that a run_<name> goes in
+
+
+def test_what_was_not_written_is_not_said_on_the_terminal(tmp_path, lvg_dir, capsys):
+    """outputs.old_tables a number under the number of solutions: the chi-square tables of v05 are not written, and the terminal
+    does not say so -- what was not written makes one ask why (the trial, 2026-12-15) --; run.resolved.yaml says it, with the
+    other notes."""
+    path = tmp_path / 'lvg' / 'michi2.yaml'
+    assert main(['init', '--lvg', '-o', str(path), '--observation', 'lines.txt']) == 0
+    assert main(['fit', str(path), '--set', 'outputs.old_tables=10', '--solver', 'enumerate', '--no-plots']) == 0
+    out = capsys.readouterr().out
+    assert '5576 combinations' in out and 'chi-square_table' not in out and 'not written' not in out
+    written = sorted(file.name for file in (tmp_path / 'lvg' / 'output' / 'tables').iterdir())
+    assert 'best-fit_param_Tkin.txt' in written and not any(name.startswith('chi-square_table') for name in written)
+    said = [note for note in read_yaml(tmp_path / 'lvg' / 'output' / 'run.resolved.yaml')['provenance']['notes']
+            if note.startswith('chi-square_table_*.txt are not written')]
+    assert said == [tables.LEFT_OUT % (5576, 10)]
+
+
 # ---------------------------------------------------------------------------
 # --legacy: the search of michi2 v05 and its fit
 # ---------------------------------------------------------------------------
@@ -256,7 +292,7 @@ def test_legacy_is_the_way_michi2_v05_fitted(sed_dir, capsys):
     command = ['fit', str(sed_dir / 'michi2.yaml'), '--legacy', '--set', 'solver.legacy.sampling=30']
     assert main(command) == 0
     out = capsys.readouterr().out
-    assert 'legacy (the search of michi2 v05)' in out and 'chi2 = ' in out and '31 solutions' in out
+    assert 'the search of michi2 v05' in out and 'chi2 = ' in out and '31 solutions' in out  # the mode is said first
     run = sed_dir / 'run'
     table = (run / 'fit.out').read_text()
     assert table.startswith('#        i0           chi2') and len(table.splitlines()) == 33  # 30 trials, the one michi2 v05 always adds, two of header
@@ -293,7 +329,7 @@ def test_a_line_ladder_the_way_michi2_v05_fitted(tmp_path, lvg_dir, capsys):
     assert main(['fit', str(path), '--legacy', '--set', 'solver.legacy.sampling=200', '--no-plots']) == 0
     out = capsys.readouterr().out
     assert '201 solutions' in out and 'Tkin' in out
-    run = tmp_path / 'lvg' / 'output' / 'lvg'
+    run = tmp_path / 'lvg' / 'output'  # the directory the configuration names: `output`, next to it
     assert len((run / 'fit.out').read_text().splitlines()) == 203 and (run / 'fit.out.info').is_file()
     assert (run / 'tables' / 'best-fit_param_Tkin.txt').is_file() and (run / 'tables' / 'parameters.txt').is_file()
     assert not list((run / 'tables').glob('*.csv'))

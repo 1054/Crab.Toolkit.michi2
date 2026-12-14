@@ -106,7 +106,7 @@ struct One {
 };
 
 /// One run, with the seed `seed`: a stream of random numbers of its own.
-One run_once(const Model& model, const NestedOptions& options, uint64_t seed, long draws_wanted, Cells& cells) {
+One run_once(const Model& model, const NestedOptions& options, uint64_t seed, long draws_wanted, Cells& cells, Progress* progress) {
     Rng rng(seed, 1u);
     const size_t k = model.searched().size();
     const size_t live = size_t(options.live);
@@ -238,6 +238,8 @@ One run_once(const Model& model, const NestedOptions& options, uint64_t seed, lo
         spent += shrink;
         evidence.add(gone + log_slice);
         const double largest = *std::max_element(logl.begin(), logl.end());
+        // for the progress: the logarithm of the share of the evidence the live points could still add
+        if (progress) progress->nested(one.iterations, evidence.log(), largest - spent - evidence.log(), one.draws);
         if (options.tolerance > 0.0 && largest - spent <= evidence.log() + std::log(options.tolerance)) break;
         if (one.iterations >= static_cast<unsigned long long>(options.max_iterations)) {
             one.stopped = false;
@@ -302,7 +304,7 @@ One run_once(const Model& model, const NestedOptions& options, uint64_t seed, lo
 
 }  // namespace
 
-Nested run_nested(const Model& model, const NestedOptions& options, size_t threads) {
+Nested run_nested(const Model& model, const NestedOptions& options, size_t threads, Progress* progress) {
     if (threads == 0) threads = 1;
     if (options.live < 2) throw Error("nested sampling needs at least two live points");
     if (options.runs < 1) throw Error("nested sampling needs at least one run");
@@ -326,7 +328,7 @@ Nested run_nested(const Model& model, const NestedOptions& options, size_t threa
         pool.emplace_back([&, i] {
             try {
                 for (size_t r = next++; r < runs; r = next++) {
-                    ones[r] = run_once(model, options, options.seed + uint64_t(r), wanted[r], *caches[r]);
+                    ones[r] = run_once(model, options, options.seed + uint64_t(r), wanted[r], *caches[r], progress);
                 }
             } catch (...) {
                 errors[i] = std::current_exception();

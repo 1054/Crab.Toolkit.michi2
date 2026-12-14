@@ -5,6 +5,7 @@
 
 #include "michi2/diagnostics.hpp"
 #include "michi2/model.hpp"
+#include "michi2/progress.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -57,6 +58,8 @@ struct Mcmc {
 /// Every chain is that of its seed and its number, whatever the thread that
 /// ran it and whatever the other chains did: two runs with the same options
 /// give the same chains, to the last bit, with any number of threads.
-Mcmc run_mcmc(const Model& model, const McmcOptions& options, size_t threads);
+/// `progress`, when given, is told how many steps are made and the best state
+/// a chain is at, now and then; nothing of the result depends on it.
+Mcmc run_mcmc(const Model& model, const McmcOptions& options, size_t threads, Progress* progress = nullptr);
 
 }  // namespace michi2

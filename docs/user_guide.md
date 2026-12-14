@@ -160,9 +160,13 @@ AGN_TYPE                    1               0, 2               1, 3
 Anything in the configuration can be changed for one run on the command line,
 as many times as needed: `--set solver.type=mcmc`, `--set lvg.distance_mpc=...`,
 `--set 'constraints=[stellar_INDEX EQ 8]'`, `--set sed.filters=none` (every
-point at its tabulated wavelength, as michi2 v05 fitted). `--out DIR` says
-where the run goes, `--threads N` how many threads the core uses, `--no-plots`
-leaves the plots out.
+point at its tabulated wavelength, as michi2 v05 fitted). `--out DIR` (or
+`--output DIR`) says where the run goes — that directory, made when it is not
+there; a relative path is from the working directory, not from the
+configuration's —, `--threads N` how many threads the core uses, `--no-plots`
+leaves the plots out. What the fit says on the terminal -- its mode, the
+data, the libraries, the progress, the result, what was written -- is in
+section 11.
 
 Two more ways of treating the coefficients are a switch away:
 `--marginal` integrates them out over a flat prior whose upper ends are ten
@@ -286,6 +290,12 @@ row, the mean of their transmissions. The model through a curve is
 a natural cubic spline — the definition of v05, on a standard spline.
 
 ## 5. What a run leaves
+
+The run goes to `run.output_dir` of the configuration — `output`, next to
+the configuration, in one written by `michi2 init`; `run_<name>` when none is
+named. `--out DIR` (or `--output DIR`) names another for one run: a relative
+path is from the working directory, and the directory is made when it is not
+there. In it:
 
 ```
 run.resolved.yaml   the configuration as it was used (the constraints as the core reads
@@ -1281,7 +1291,9 @@ michi2 makelib all [options]                      every preset, made whole: the 
 michi2 core ARGS ...                                the core itself (its usage: michi2 core help)
 ```
 
-`CONFIG` is `michi2.yaml` unless said. The options of `fit`: `--out DIR`,
+`CONFIG` is `michi2.yaml` unless said. The options of `fit`: `--out DIR`
+(also spelled `--output`; the directory of the run, made when it is not
+there, a relative path from the working directory),
 `--threads N`, `--set KEY=VALUE` (as many times as needed),
 `--solver auto|enumerate|mcmc|nested|legacy`, `--evidence`, `--marginal`,
 `--budget SECONDS`, `--no-plots`, `--legacy` (the way michi2 v05 fitted:
@@ -1303,6 +1315,61 @@ the others `--models PATH`. Of `makelib setup`: `--from DIR`, `--download [URL]`
 `--into DIR`, `--force` (section 9). Of `makelib all`:
 `--out DIR`, `--formats LIST`, and for the line ladders `--processes N`,
 `--radex PATH`, `--data-dir PATH`, for the others `--models PATH`. Of
-`michi2` itself: `--core PATH`, `--quiet`.
+`michi2` itself: `--core PATH`, `--quiet`, `--color auto|always|never`,
+`--verbose`. The last two may be written after the command as well as before
+it (`michi2 fit --verbose`).
 What is wrong with what was given is told in one line and the exit code is 1;
 `--debug` shows the traceback instead.
+
+**What a fit says on the terminal.** In sections, in this order: what is
+fitted and how -- the mode, the data, the libraries --, said before the fit
+begins; the progress while the core runs; the result; what was written.
+
+```
+michi2 6.0.0.dev0
+SED fit  Arp220  z = 0.018126
+────────────────────────────────────────────────────────────────
+Mode      every combination fitted exactly; the coefficients at their best values
+Data      datatable_photometry.txt: 88 points fitted
+          • 15 wavelengths measured 2 to 3 times: averaged into one point (22.14, 71.8, 167, 849.27 um, and 11 more)
+          • 72 of a signal-to-noise over 10: the error set to the flux / 10
+          • through the filter curve of their band: 25 of 88 points; the other 63 at their wavelength
+Libraries
+          stellar     lib.FSPS.CSP.tau.1Gyr.Padova.BaSeL.Z0.0190.EBV.SED  (60 templates)
+          ...
+          427 680 combinations of templates, 2 constraints
+Fitting   427 680 combinations on 12 threads ...
+          ────────────░░░░░░░░  58%  248 000 / 427 680   1.6 s   1.2 s left   (combinations)  best so far: chi2 586.61 at 8 0 22 22 2
+          1.9 s; the best chi2 586.61 at templates 8 0 22 22 2
+────────────────────────────────────────────────────────────────
+Result    chi2 = 586.61; 427 680 combinations, every one there is.
+          chi2_r = 7.068: the chi2 over 88 points less 5 components
+          quantity                 best      chi2+1 [-, +]  16 to 84 per cent
+          ...
+────────────────────────────────────────────────────────────────
+Output    output
+          tables/   parameters (csv, fits), templates (csv, fits), samples (fits), channels (csv, fits), ...
+          plots/    sed.pdf, chisq.pdf
+          also      core/, input/, run.json, run.resolved.yaml
+Done: /path/to/output
+```
+
+- The notes of a fit -- what was done with the points, which bands were
+  fitted through their curves -- are the bullets under `Data`, the alike
+  together and a long list folded to its first names; those that only become
+  known with the result (a library of an old format, the weights of a table of
+  v05) are under `Notes`. `--verbose` says every note in full, as it stands in
+  `run.resolved.yaml`. What was not written is not said on the terminal.
+- The progress is the core's: asked for by `michi2 fit`, it writes a line on
+  stderr at most every half second (`michi2-core run --progress 0.5`, and
+  `--progress` of `legacy`), which is read while it runs. On a terminal the
+  line is rewritten in place; in a file or a pipe it is a line at most every
+  ten seconds, and with `--verbose` every line of the core. Of nested
+  sampling there is no end to count towards: its line has the iterations, the
+  evidence so far, and what the live points could still add to it. The search
+  of michi2 v05 says the best solution met so far and the template it takes
+  from each library; what every trial met is in `fit.out`, as v05 wrote it.
+  `michi2 batch` says how many pixels are fitted and what is left.
+- Colours only on a terminal (`--color auto`, the default; `NO_COLOR` says
+  never): the title, the labels, the chi2, the progress line. In a file the
+  words are the same with nothing that paints.

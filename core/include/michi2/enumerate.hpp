@@ -3,6 +3,7 @@
 #pragma once
 
 #include "michi2/logsum.hpp"
+#include "michi2/progress.hpp"
 #include "michi2/model.hpp"
 
 #include <cstdint>
@@ -119,8 +120,11 @@ Bounds bound_weights(const Model& model, size_t threads);
 /// minima and the sample -- when there are not more than `keep_limit` of
 /// them. `seed` is for the one draw of the resampling. With `keep_states`
 /// every fitted combination is kept besides, by its number: an error when
-/// there are more than two millions of combinations.
+/// there are more than two millions of combinations. `progress`, when given,
+/// is told how far the enumeration is, now and then; nothing of the result
+/// depends on it.
 Enumeration enumerate(const Model& model, size_t threads, size_t samples = 0, uint64_t seed = 1u, size_t minima = 50,
-                       unsigned long long keep_limit = 1ull << 27, bool keep_states = false, double floor = NAN);
+                       unsigned long long keep_limit = 1ull << 27, bool keep_states = false, double floor = NAN,
+                       Progress* progress = nullptr);
 
 }  // namespace michi2

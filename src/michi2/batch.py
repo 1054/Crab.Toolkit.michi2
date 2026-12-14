@@ -25,6 +25,7 @@ import copy
 import multiprocessing
 import re
 import shutil
+import time
 from pathlib import Path
 
 import numpy as np
@@ -210,9 +211,10 @@ def fit_one(task):
 # ---------------------------------------------------------------------------
 # The batch
 # ---------------------------------------------------------------------------
-def fit_pixels(config, base='.', directory=None, core=None, log=print, processes=None, limit=None):
+def fit_pixels(config, base='.', directory=None, core=None, log=print, processes=None, limit=None, say=None):
     """Fit every pixel of `batch` with one configuration. Returns (the table of the pixels, the
-    Pixels -- every pixel, fitted or not --, and the directory)."""
+    Pixels -- every pixel, fitted or not --, and the directory). With `say` (a report.Terminal) the
+    notes of the points are said before the fitting and the progress while it goes on."""
     config = copy.deepcopy(config)
     adapter = get_adapter(config['fit_type'])
     directory = Path(directory or config['run']['output_dir'] or ('run_' + config['run']['name']))
@@ -235,8 +237,15 @@ def fit_pixels(config, base='.', directory=None, core=None, log=print, processes
     first.mkdir(parents=True, exist_ok=True)
     components = adapter.components(config, base)
     path, extra, _ = adapter.points(config, pixels.tables[kept[0]], first, base, components, notes)
-    for note in notes:  # what is done with the points of a pixel, told once for all of them
-        log('Note: ' + note)
+    if say is None:  # what is done with the points of a pixel, told once for all of them
+        for note in notes:
+            log('Note: ' + note)
+    else:
+        from . import report
+        say.field('Mode', report.mode_text(config) + ', %d process%s' % (processes, 'es' if processes > 1 else ''))
+        say.field('Data', 'the points of every pixel, prepared alike')
+        for style, text, standing in report.said_notes(say, notes):
+            say.bullet(text, *style, wrap=not standing[0])
     if config['solver']['type'] == 'legacy':
         raise ValueError('the search of michi2 v05 is for one observation (`michi2 fit --legacy`): batch goes through the other solvers '
                          '(solver.type)')
@@ -256,15 +265,23 @@ def fit_pixels(config, base='.', directory=None, core=None, log=print, processes
              'base': str(base), 'core': locate(core), 'keep': config['batch']['keep']}
     tasks = [(k, pixels.x[k], pixels.y[k], pixels.tables[k]) for k in kept]
     rows = []
+    started = time.monotonic()
     if processes > 1:
         with multiprocessing.get_context('spawn').Pool(processes, _start, (state,)) as pool:
             for row in pool.imap_unordered(fit_one, tasks):
                 rows.append(row)
-                if len(rows) % max(1, len(tasks) // 10) == 0:
+                if say is not None:
+                    say.progress(len(rows), len(tasks), time.monotonic() - started, '%d process%s' % (processes, 'es' if processes > 1 else ''))
+                elif len(rows) % max(1, len(tasks) // 10) == 0:
                     log('  %d of %d pixels' % (len(rows), len(tasks)))
     else:
         _start(state)
-        rows = [fit_one(task) for task in tasks]
+        for task in tasks:
+            rows.append(fit_one(task))
+            if say is not None:
+                say.progress(len(rows), len(tasks), time.monotonic() - started, '1 process')
+    if say is not None:
+        say.progress_end('%d pixels in %s.' % (len(rows), report.duration(time.monotonic() - started)))
     rows.sort(key=lambda row: (row['y'], row['x']))
     table = table_of(rows)
     fitted = Pixels([pixels.x[k] for k in kept], [pixels.y[k] for k in kept], [], None if pixels.row is None else [pixels.row[k] for k in kept],

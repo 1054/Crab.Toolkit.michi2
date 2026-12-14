@@ -102,8 +102,10 @@ def chi2_tables_written(count, old_tables):
     return old_tables is True or (old_tables is not False and count <= int(old_tables))
 
 
-LEFT_OUT = ('The chi-square tables of v05 are left out: %d solutions is more than outputs.old_tables = %d. The best-fit_param tables '
-            'are written; outputs.old_tables: true writes the others too.')
+LEFT_OUT_START = 'chi-square_table_*.txt are not written'
+LEFT_OUT = (LEFT_OUT_START + ': the fit has %d solutions, more than outputs.old_tables = %d (they are tables of michi2 v05, with a '
+            'row a solution). best-fit_param_*.txt are written, and the parameters table has what both would have said. '
+            'outputs.old_tables: true writes the chi-square tables too.')
 
 
 def say_left_out(fit, config):
@@ -111,7 +113,7 @@ def say_left_out(fit, config):
     old = config['outputs']['old_tables']
     if old is False or chi2_tables_written(len(fit.solutions), old):
         return
-    if not any(note.startswith('The chi-square tables of v05 are left out') for note in fit.context.notes):
+    if not any(note.startswith(LEFT_OUT_START) for note in fit.context.notes):
         fit.context.notes.append(LEFT_OUT % (len(fit.solutions), int(old)))
 
 

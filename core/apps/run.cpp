@@ -38,13 +38,15 @@ double seconds_between(Clock::time_point from, Clock::time_point to) { return st
     if (!message.empty()) std::cerr << "michi2-core: " << message << '\n';
     std::cerr <<
         "Usage:\n"
-        "  michi2-core run --spec FILE [--threads N] [--out DIR]\n"
+        "  michi2-core run --spec FILE [--threads N] [--out DIR] [--progress SECONDS]\n"
         "    Fit by a run specification (JSON): the observation, the libraries,\n"
         "    the constraints, the solver. What is found is written into the\n"
         "    directory of the run: spec.json, bestfit.json, posterior.json,\n"
         "    samples.json and samples.bin, evidence.json, diagnostics.json, and\n"
         "    the table of michi2 v05 when asked for.\n"
-        "    --threads and --out are those of the specification, overdone.\n";
+        "    --threads and --out are those of the specification, overdone.\n"
+        "    --progress SECONDS: how far the solver is, a line on stderr at most every\n"
+        "    so many seconds (michi2 fit reads them); 0, the default, says nothing.\n";
     std::exit(2);
 }
 
@@ -372,9 +374,9 @@ unsigned long long number_of(const Model& model, const State& state) {
     return model.encode(searched);
 }
 
-Result solve_enumerate(const Model& model, const Spec& spec, size_t threads, double floor = NAN) {
+Result solve_enumerate(const Model& model, const Spec& spec, size_t threads, double floor = NAN, Progress* progress = nullptr) {
     const Enumeration found = enumerate(model, threads, size_t(spec.enumerate.samples), spec.seed, size_t(spec.enumerate.minima), 1ull << 27,
-                                        spec.enumerate.keep_states, floor);
+                                        spec.enumerate.keep_states, floor, progress);
     if (found.fitted == 0 || !std::isfinite(found.log_sum)) {  // (with the coefficients integrated out, every combination can be worth nothing)
         throw Error("no combination of the templates is allowed by the constraints, or none is worth anything: nothing to fit");
     }
@@ -435,10 +437,10 @@ json convergence_of(const Convergence& found) {
     };
 }
 
-Result solve_mcmc(const Model& model, const Spec& spec, size_t threads) {
+Result solve_mcmc(const Model& model, const Spec& spec, size_t threads, Progress* progress = nullptr) {
     McmcOptions options = spec.mcmc;
     options.seed = spec.seed;
-    const Mcmc found = run_mcmc(model, options, threads);
+    const Mcmc found = run_mcmc(model, options, threads, progress);
     Result out;
     out.solver = "mcmc";
     out.marginal = model.marginal();
@@ -504,10 +506,10 @@ Result solve_mcmc(const Model& model, const Spec& spec, size_t threads) {
     return out;
 }
 
-Result solve_nested(const Model& model, const Spec& spec, size_t threads) {
+Result solve_nested(const Model& model, const Spec& spec, size_t threads, Progress* progress = nullptr) {
     NestedOptions options = spec.nested;
     options.seed = spec.seed;
-    const Nested found = run_nested(model, options, threads);
+    const Nested found = run_nested(model, options, threads, progress);
     if (!std::isfinite(found.log_z)) {  // (with the coefficients integrated out, every combination can be worth nothing)
         throw Error("no combination of the templates is allowed by the constraints, or none is worth anything: nothing to sample");
     }
@@ -857,6 +859,7 @@ json spec_of(const Spec& spec, const std::filesystem::path& out, size_t threads)
 int run_command(const std::vector<std::string>& args) {
     std::string spec_file, out_given;
     long threads_given = -1;
+    double progress_given = 0.0;
     for (size_t i = 0; i < args.size(); ++i) {
         const std::string& arg = args[i];
         if (i + 1 >= args.size()) usage("missing value after " + arg);
@@ -864,6 +867,14 @@ int run_command(const std::vector<std::string>& args) {
             spec_file = args[++i];
         } else if (arg == "--out") {
             out_given = args[++i];
+        } else if (arg == "--progress") {
+            try {
+                size_t used = 0;
+                progress_given = std::stod(args[++i], &used);
+                if (used != args[i].size() || !(progress_given >= 0.0)) throw std::invalid_argument("");
+            } catch (const std::exception&) {
+                usage("--progress needs a number of seconds from 0 up");
+            }
         } else if (arg == "--threads") {
             threads_given = 0;
             try {
@@ -976,12 +987,13 @@ int run_command(const std::vector<std::string>& args) {
     const Clock::time_point chosen_at = Clock::now();
 
     Result result;
+    michi2::Progress progress(type, progress_given);  // said on stderr while the solver runs; nothing else depends on it
     if (type == "enumerate") {
-        result = solve_enumerate(model, spec, threads, floor);
+        result = solve_enumerate(model, spec, threads, floor, &progress);
     } else if (type == "mcmc") {
-        result = solve_mcmc(model, spec, threads);
+        result = solve_mcmc(model, spec, threads, &progress);
     } else {
-        result = solve_nested(model, spec, threads);
+        result = solve_nested(model, spec, threads, &progress);
     }
     const Clock::time_point solved_at = Clock::now();
 

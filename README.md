@@ -56,7 +56,9 @@ with their uncertainties, the templates, the samples, the channels, and
 `best_fit_sed.csv`, the best model as a spectrum) and the plots (the SED; the
 chi2 distribution of every pair of quantities; a corner plot when at least 20
 solutions carry the posterior, as after `--solver mcmc` or `nested`), and
-prints the parameters on the screen.
+says on the screen what it is doing: the mode, the data, the libraries, the
+progress while the core runs, the result, and what was written — with colours
+on a terminal (`--color`), and every note in full with `--verbose`.
 
 The way michi2 v05 fitted is a switch away: `michi2 fit michi2.yaml --legacy`
 is its search and its fit, its tables, and `fit.out` as it wrote it.

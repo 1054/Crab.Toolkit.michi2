@@ -12,7 +12,7 @@ namespace michi2 {
 namespace {
 
 /// One chain, from its start to its end. Throws on what the model refuses.
-void run_chain(const Model& model, const McmcOptions& options, size_t chain, Chain& out) {
+void run_chain(const Model& model, const McmcOptions& options, size_t chain, Chain& out, Progress* progress) {
     const Evaluator evaluator(model, true);  // what it had exactly it keeps: a chain comes back
     Rng rng(options.seed, static_cast<uint64_t>(chain));
     const std::vector<size_t>& widths = model.widths();
@@ -48,6 +48,18 @@ void run_chain(const Model& model, const McmcOptions& options, size_t chain, Cha
     std::vector<long> proposed(count, 0), accepted(count, 0), windows(count, 0);
     long moved = 0;
     const long after = options.draws * options.thin;
+    // For the progress: every so many steps, and then the state the chain is at when it is the lowest met at a report (the
+    // profile's chi2: with the coefficients integrated out the chi2 of a state is not one, and nothing is offered).
+    constexpr long REPORT_EVERY = 256;
+    const double every_step = double(options.chains) * double(options.burn_in + after);
+    double lowest = INFINITY;
+    const auto told = [&](long steps) {
+        progress->step(every_step, double(steps));
+        if (!model.marginal() && state.chi2 < lowest) {
+            lowest = state.chi2;
+            progress->offer(state.chi2, state.indices);
+        }
+    };
     for (long number = 0; number < options.burn_in + after; ++number) {
         const bool burning = number < options.burn_in;
         const size_t d = movable[size_t(rng.below(long(movable.size())))];
@@ -116,7 +128,9 @@ void run_chain(const Model& model, const McmcOptions& options, size_t chain, Cha
             moved += goes ? 1 : 0;
             if ((number - options.burn_in) % options.thin == options.thin - 1) out.states.push_back(state);
         }
+        if (progress && (number + 1) % REPORT_EVERY == 0) told(REPORT_EVERY);
     }
+    if (progress) told((options.burn_in + after) % REPORT_EVERY);
     out.acceptance = double(moved) / double(after);
     out.coefficients += evaluator.integration();
 }
@@ -130,7 +144,7 @@ unsigned long long number_of(const Model& model, const State& state) {
 
 }  // namespace
 
-Mcmc run_mcmc(const Model& model, const McmcOptions& options, size_t threads) {
+Mcmc run_mcmc(const Model& model, const McmcOptions& options, size_t threads, Progress* progress) {
     if (threads == 0) threads = 1;
     if (options.chains == 0) throw Error("at least one chain is needed");
     if (options.burn_in < 0 || options.draws < 1 || options.thin < 1) throw Error("the burn-in cannot be negative, and the draws and the thinning at least 1");
@@ -145,7 +159,7 @@ Mcmc run_mcmc(const Model& model, const McmcOptions& options, size_t threads) {
     for (size_t i = 0; i < threads; ++i) {
         pool.emplace_back([&, i] {
             try {
-                for (size_t chain = next++; chain < options.chains; chain = next++) run_chain(model, options, chain, out.chains[chain]);
+                for (size_t chain = next++; chain < options.chains; chain = next++) run_chain(model, options, chain, out.chains[chain], progress);
             } catch (...) {
                 errors[i] = std::current_exception();
             }

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| 状态 | v1.17（2026-12-14）。v1.0 已由你确认：你同意按本文执行，并对 12 个问题作了答复（第 12 节）。v1.1 更正了三条关于 v05 的事实（第 1.2 节、第 1.3 节、第 7 节第 1、2、10 条），来龙去脉见第 12.3 节。v1.2 记下你随后的三个答复（第 12.4 节）。v1.3 记下 M2 报告之后的答复（第 12.5 节）。v1.4 记下 M3 报告里需要你答复的五条（第 12.6 节）。v1.5 记下你的答复：M3 确认（第 12.6 节）。v1.6 记下 M4 报告里需要你答复的六条（第 12.7 节）。v1.7 记下你对这六条的答复，并更正了第 12.7 节里的三处错误（第 12.7 节末尾）。v1.8 记下 M4 的确认和余下几条的决定（第 12.7 节末尾、第 12.8 节），以及约束读法上的两处更正（第 12.8 节）。v1.9 记下 M5 的计划、第一步的结果和需要你定的六条（第 12.9 节）。v1.10 记下你对这六条的答复和库格式第 2 版的结果（第 12.10 节），并据此加两条需求：D6（每一行自己的参数）和 E6（用户用命令行造自己的库）。v1.11 记下 M5 第二步（SED 库的组装）的结果、你定的两处（双精度；0.63 µm 处用第二个多项式）和一条要你定的事（积分的步长）（第 12.11 节）。v1.12 记下你对第二步的确认和步长取 (a)（第 12.11 节末尾），以及第三步：`make.libs` 里你自己的脚本并进仓库、一级目录按建成的样子更新、第三方模型和 RADEX 的说明（第 12.12 节；第 8 节）。v1.13 记下你随后定的方向——makelib 重新用 Python 实现，旧脚本不拷贝进仓库——和据此做的撤回（第 12.13 节）。v1.14 记下你确认的 makelib 重新开发计划：统一入口、种类与默认范围、代码结构、附加数据、分步与门槛（第 12.14 节）。v1.15 记下七步做完、你对许可与附加数据包的答复，和每一项的出处与条款（第 12.15 节）。v1.16 记下两个包的链接（第 12.16 节），和你定的三件事：M6 先不做、版本号 6.0.0、`LICENSE` 的版权行；正式发布等你试用之后（第 12.17 节）。v1.17 记下收尾时的阶段总结与交接——做完了什么、现状、还剩什么、哪些等你定（第 12.20 节）。 |
-| 仍然待确认 | **这一阶段的开发收尾了：总结与交接在第 12.20 节。** M0–M5 做完并经你确认，makelib 七步做完，M6（Web 前端）你定了先不做；M7 做了第一批（版本号 `6.0.0.dev0`、`LICENSE`）、旧脚本的前向兼容、`michi2 init`、试用中提的六条、README 重写。还开着的都在第 12.20 节"等你定"的一览表里：你的试用和反馈（默认出不出 corner 图、`init` 的菜单、装好的包怎么取库）；发布的形式、何时打 tag、`LICENSE` 的年份；GitHub 的默认分支要不要改成 `refactor`；旧文件归拢的方案——你的流程脚本归档（已定）、别人的版权材料按科学界惯例（已定；其中一本书的一章建议删掉），整体方案和你那个未跟踪的目录还没答，这件事你说交给将来的 Agent，现在什么都没搬；CrabPdBI 原样的几处毛病要不要修；四分子宏里丰度连乘是不是本意；BC03 的两个 from_plang 库（等你给那两个 IDL 存档文件）。 |
+| 状态 | v1.18（2026-12-15）。v1.0 已由你确认：你同意按本文执行，并对 12 个问题作了答复（第 12 节）。v1.1 更正了三条关于 v05 的事实（第 1.2 节、第 1.3 节、第 7 节第 1、2、10 条），来龙去脉见第 12.3 节。v1.2 记下你随后的三个答复（第 12.4 节）。v1.3 记下 M2 报告之后的答复（第 12.5 节）。v1.4 记下 M3 报告里需要你答复的五条（第 12.6 节）。v1.5 记下你的答复：M3 确认（第 12.6 节）。v1.6 记下 M4 报告里需要你答复的六条（第 12.7 节）。v1.7 记下你对这六条的答复，并更正了第 12.7 节里的三处错误（第 12.7 节末尾）。v1.8 记下 M4 的确认和余下几条的决定（第 12.7 节末尾、第 12.8 节），以及约束读法上的两处更正（第 12.8 节）。v1.9 记下 M5 的计划、第一步的结果和需要你定的六条（第 12.9 节）。v1.10 记下你对这六条的答复和库格式第 2 版的结果（第 12.10 节），并据此加两条需求：D6（每一行自己的参数）和 E6（用户用命令行造自己的库）。v1.11 记下 M5 第二步（SED 库的组装）的结果、你定的两处（双精度；0.63 µm 处用第二个多项式）和一条要你定的事（积分的步长）（第 12.11 节）。v1.12 记下你对第二步的确认和步长取 (a)（第 12.11 节末尾），以及第三步：`make.libs` 里你自己的脚本并进仓库、一级目录按建成的样子更新、第三方模型和 RADEX 的说明（第 12.12 节；第 8 节）。v1.13 记下你随后定的方向——makelib 重新用 Python 实现，旧脚本不拷贝进仓库——和据此做的撤回（第 12.13 节）。v1.14 记下你确认的 makelib 重新开发计划：统一入口、种类与默认范围、代码结构、附加数据、分步与门槛（第 12.14 节）。v1.15 记下七步做完、你对许可与附加数据包的答复，和每一项的出处与条款（第 12.15 节）。v1.16 记下两个包的链接（第 12.16 节），和你定的三件事：M6 先不做、版本号 6.0.0、`LICENSE` 的版权行；正式发布等你试用之后（第 12.17 节）。v1.17 记下收尾时的阶段总结与交接——做完了什么、现状、还剩什么、哪些等你定（第 12.20 节）。v1.18 记下试用反馈的第一条：一条看不懂的提示改了措辞，顺带查出滤光片曲线对 A³COSMOS 格式的表没用上（第 12.21 节，等你定）。v1.18 也记下终端输出的重新设计和核心报进度（第 12.23 节）。 |
+| 仍然待确认 | **这一阶段的开发收尾了：总结与交接在第 12.20 节。** M0–M5 做完并经你确认，makelib 七步做完，M6（Web 前端）你定了先不做；M7 做了第一批（版本号 `6.0.0.dev0`、`LICENSE`）、旧脚本的前向兼容、`michi2 init`、试用中提的六条、README 重写。还开着的都在第 12.20 节"等你定"的一览表里：你的试用和反馈（默认出不出 corner 图、`init` 的菜单、装好的包怎么取库）；发布的形式、何时打 tag、`LICENSE` 的年份；GitHub 的默认分支要不要改成 `refactor`；旧文件归拢的方案——你的流程脚本归档（已定）、别人的版权材料按科学界惯例（已定；其中一本书的一章建议删掉），整体方案和你那个未跟踪的目录还没答，这件事你说交给将来的 Agent，现在什么都没搬；CrabPdBI 原样的几处毛病要不要修；四分子宏里丰度连乘是不是本意；BC03 的两个 from_plang 库（等你给那两个 IDL 存档文件）。**2026-12-15 试用反馈的第一条**：提示的措辞已改；滤光片曲线对 A³COSMOS 格式的测光表（你的科学表就是）没用上——三件的改法等你点头（第 12.21 节）。试用反馈的第二批也做了：`--output` 是 `--out` 的另一个写法、默认目录是 `output`、终端不再说没写什么（第 12.22 节）。**终端输出的重新设计做完了（第 12.23 节）：分节、颜色、核心报进度并边跑边显示、提示归组；其中四处是我替你定的，用过之后要改就说。** |
 | 进度 | M0 已完成。M1（新核心的地基）完成，并已由你确认（2026-12-10）。M2（新库格式）完成，并已由你确认（2026-12-10）：ASCII、FITS、HDF5 三种格式的读写、转换与校验，核心和 Python 都能做、互相读得懂；仓库里全部 35 个现有的 ASCII 库走一遍 ascii → fits → h5 → ascii，数值逐位不变；新格式下算出的 χ² 与 ASCII 的一致；体积和读取时间的报告在 `design.md` 第 6 节。规范的全文在 `docs/library_format.md`。M3（求解器）完成，并已由你确认（2026-12-11）：精确枚举、MCMC、嵌套采样、按代价自动选择、`michi2-core run`、系数的边缘化；剖面与边缘化的对照报告在 `marginal_report.md`。M4（Python 包与命令行）完成，并已由你确认（2026-12-12）：`pip install` 带着编译好的核心；YAML 配置与 `michi2 init`；SED 和 SLED 各一条命令；v05 的两种表在 legacy 输出上与旧脚本逐字节相同；每个物理量有独立公式的测试；逐像素批量的第一版；用户指南在 `docs/user_guide.md`。2026-12-12 按你的答复改了两个默认值（滤光片曲线默认用，L_AGN 用每个模板自己的 Lbol），修掉随之暴露的四个问题；同一天把 SED 图按旧绘图脚本的画法重做，v05 的两种表改成解不超过 2 万个时才写，更正了约束读法上的两处问题（第 12.8 节）。包测试 59 个全过（原 42 个），全量 104 个。M5（造库并入）第一步完成（2026-12-12）：`michi2 makelib lvg`——RADEX 的 Python 驱动（并行、重试、每一次运行的记录）、配方（YAML）、CO 和 C I 的两个配方、每个库的库头写着它是怎么做的；与现有的库对照的结果在第 12.9 节。包测试 80 个，全量 125 个。同一天按你的答复把库格式升到第 2 版（D6）：FITS 和 HDF5 的库带着每一行自己的参数，LVG 的库在三种格式里完全等价——同一个演示用哪种文件拟合，写出的表逐字节相同；没有这种参数的库文件不变（第 12.10 节）。包测试仍是 80 个，全量 127 个。M5 第二步（SED 库的组装）完成（2026-12-12）：`michi2 makelib sed`——读 BC03、FSPS、Draine & Li 和 Mullaney 的输出，加 Calzetti 的消光，六类配方，包里 13 个配方，库头的记录；v05 发出去的 15 个 SED 库都重新做了对照（第 12.11 节）。造库的测试多 30 个（13 个要有模型），全量 157 个。M5 第三步完成（2026-12-12）：`make.libs` 里你自己的脚本和笔记（142 个文本文件）并进顶层的 `makelib/`，`docs/models.md` 写清第三方模型和 RADEX 从哪取、怎么编，一级目录按建成的样子记在第 8 节；测试多 4 个，全量 161 个。同一天稍后按你的意思撤回了并进来的脚本（顶层 `makelib/` 拿掉，`make.libs` 原样不动；`docs/models.md`、一级目录的记录和它的 1 个测试保留）；全量 158 个。makelib 的重新开发计划你已确认（第 12.14 节），按它的七步走：第 1 步（附加数据与 `setup`）和第 2 步（统一入口：种类、预设、`--set`、向导）已完成，你 2026-12-12 确认。第 3–7 步此后做完（第 12.14 节末尾的进度条目，全量 309 个测试）。M7 开始（2026-12-13，第 12.17 节）。试用之前你提的两件事（2026-12-13，第 12.18 节）和试用中提的六条（2026-12-14，第 12.19 节，`ce8ed4a`）都做完。2026-12-14 文档收尾：`README.md` 重写成现状，v05 的手册原文搬到 `docs/v05.md`，阶段总结与交接写在第 12.20 节（全量 340 个测试，CI 的跑法 314 个，CTest 17 个）。 |
 | 适用范围 | `Crab.Toolkit.michi2` 仓库（并入 `Crab.Toolkit.michi2.make.libs` 之后的新版本），以及取代现役 `michi2_v05` 的 C++ 新核心 |
 | 旧状态 | `master` 停在 `3d25eb7`（包含两个 LVG 脚本的修复），tag `v0.5-legacy` 指向它，已推送。此后的开发都在 `refactor` 分支。 |
@@ -974,7 +974,7 @@ M6（Web 前端）你定了先不做（第 12.17 节）。
   cd build && ctest                                                                          # C++ 核心
   ```
 
-  跑之前不设 `MICHI2_RADEX`、`MICHI2_RADEX_DATA`、`MICHI2_SED_MODELS` 这三个环境变量（设了，测试就去别处找 RADEX 和模型）。2026-12-14 的数目：全量 340 个通过，CI 的跑法 314 个，CTest 17 个；CI 在 ubuntu-latest 和 macos-latest 上都是绿的。
+  跑之前不设 `MICHI2_RADEX`、`MICHI2_RADEX_DATA`、`MICHI2_SED_MODELS` 这三个环境变量（设了，测试就去别处找 RADEX 和模型）。2026-12-15 的数目：全量 352 个通过，CI 的跑法 326 个，CTest 18 个；CI 在 ubuntu-latest 和 macos-latest 上都是绿的。
 - **推进的规矩**（这几个月一直是这么做的，接手请照旧）：
   1. 小步走，先写会失败的测试，再实现到它通过。
   2. 每一步最后一次改动之后：**先暂存，再跑全量**（读 git 索引的测试看不见没暂存的文件；跑的时候不要再动仓库里的文件），提交，推送，等 CI 绿了再报告。
@@ -1073,6 +1073,8 @@ M6（Web 前端）你定了先不做（第 12.17 节）。
 | k | 四分子宏里丰度连乘 | 照旧宏原样实现 | 是不是本意，你确认 |
 | l | BC03 的两个 from_plang 库 | 没做 | 等你给那两个 IDL 存档文件 |
 | m | wrapper 的一处怪处 | `-lib-dust DL07` 对应的是 2010 版的文件 | 原样保留，不改 |
+| n | 滤光片曲线对 A³COSMOS 格式的表没用上（第 12.21 节） | 包把第 4 列当波段名（这种表第 4 列是单位），而且不认带前缀后缀的波段名、没有 JWST 的曲线；这种表的点全部是 delta 函数，与 v05 的做法相同 | 三件一起改：波段列按表头找；已知的名字是波段名里的一段也算对上；列进 JWST 的曲线。会改变这种表的结果，你点头再动 |
+| o | 终端输出的重新设计（你 2026-12-15 提的） | 做完了（第 12.23 节）：五节、颜色只在终端上、核心 `--progress` 并边跑边显示、提示归组 | 其中四处是我替你定的——进度条单行刷新、进度行带最好的解、提示归组、颜色只上标题和关键处——要改就说 |
 
 #### 接手的人容易踩的坑（都真的踩过）
 
@@ -1088,6 +1090,112 @@ M6（Web 前端）你定了先不做（第 12.17 节）。
 - 嵌套采样遇到离散的格点必须整层去掉；剪枝的门限要相对精确的权重。
 - 打好的包要用 `--download` 真解一遍核对（`make.libs` 里 Linux 的 `radex_LVG` 没有执行位）。
 - 画图时 NaN 用黑色（`set_bad`）。
+
+### 12.21 试用反馈（一）：一条看不懂的提示；顺带查出的滤光片一列（2026-12-15，v1.18）
+
+你试用时说（原话）："我跑这个 `michi2 fit --solver mcmc` 的时候，终端输出 `Note: The chi-square tables of v05 are left out` 这个提示是不是有些多余？这是没有输出 v05 旧版 chi-square table 的意思吧？别人不了解旧版的看到了就会有些疑问这是什么"
+
+**是的**：它的意思是 v05 那套名字的 `chi-square_table_*.txt` 没写（`best-fit_param_*.txt` 写了）。它只在一个情形下出现：配置里 `outputs.old_tables` 是一个数字，而这次拟合的解数比它多。你那份 `michi2.yaml` 是 2026-12-14 00:45 由 `michi2 init` 写的，当时的模板默认是 `old_tables: 20000`；`--solver mcmc` 那次有 40000 个解，所以触发了。12 月 14 日之后写的配置默认是 `false`，不出这条提示。那份配置里的 `tables: [ascii, fits]` 也是当时的默认（现在是 `[csv, fits]`）——重新 `michi2 init`，或者把 `outputs:` 那一行改成 `outputs: {tables: [csv, fits], plots: true, legacy_compat: false, old_tables: false}`，就都跟现在一样了。
+
+**改了措辞**（`tables.py` 的 `LEFT_OUT`）。同一次运行的那几个数，现在是这样说的：
+
+    Note: chi-square_table_*.txt are not written: the fit has 40000 solutions, more than outputs.old_tables = 20000 (they are tables of michi2 v05, with a row a solution). best-fit_param_*.txt are written, and the parameters table has what both would have said. outputs.old_tables: true writes the chi-square tables too.
+
+没写的是哪个文件、为什么、写了什么代替、怎么改，都在这句里，不需要先知道 v05。测试 `tests/test_package_sed.py::test_the_tables_of_v05_when_the_fit_has_many_solutions` 跟着改（它的说明里"默认是 20000"早就过时了），并查这四个要点都在提示里。
+
+**顺带查出一件事，等你定（"等你定"表里的 n）。** 你那次运行的记录（`run.resolved.yaml`）里还有两条："0 of 16 points fitted through the filter curve of their band (sed.filters: auto); the others as delta functions at their wavelength." 和 "Fitted at the tabulated wavelength, as a delta function: the band mjy, whose names are not in the list of the curves."。也就是说 16 个点全部是按表里的波长当 delta 函数拟合的。原因有两个，都在我们这一边（2026-12-15 用你的表核过）：
+
+1. **找错了列。** 包把测光表的第 4 列当波段名（`adapters/sed.py` 的 `filter_list`、`channels_of`）。你的表是 A³COSMOS 的格式——`Wave Flux FluxErr FluxUnit FilterName`，ID_628146 的 demo 也是——第 4 列是 `FluxUnit`，波段名在第 5 列，于是每个点的"波段"都成了 mjy。
+2. **名字对不上。** 包认识的波段名是 84 个通用的写法（`irac_ch1`、`herschel_pacs_160`、`sdss_g`……，在 `src/michi2/adapters/sed_filters.yaml`）。你表里的写法带着望远镜的前缀和文献的后缀（`Spitzer_IRAC_ch1_Ashby2018`、`Herschel_SPIRE_350_Jin2018`），整名没有一个对得上。把已知的名字当作波段名里用下划线隔开的一段来找，IRAC 两个和 Herschel 两个能对上；JWST 四个、SCUBA2、AzTEC、ALMA 四个、NOEMA、VLA 对不上。JWST 的曲线检出里是有的（`data/deploy_SED/filters/JWST/*.formatted.txt` 是 µm 的），只是没列进那张表（那张表的说明里写着 JWST 的曲线是 Å 的，所以没用——指的是 `.dat` 那一套）。
+
+所以你 12 月 14 日那次拟合的做法和 v05 一样（v05 从来都是在表里的波长上拟合），结果与旧流程可比；但和 2026-12-12 定的"滤光片曲线默认用"不符——那条是在 Arp220 的表上定的，它的第 4 列就是波段名（`phot_band`），所以当时没暴露。
+
+**我的建议**（三件一起做；会改变这种表的拟合结果，所以先问你）：
+
+- ① 波段列按表头找：名字里有 filter 或 band 的那一列（`FilterName`、`phot_band`）；没有这样的表头时照旧取第 4 列；第 4 列的值看着像单位的（mJy、µJy、Jy）当作没有波段。
+- ② 已知的波段名出现在波段名里、前后是下划线（或者是开头、结尾）时也算对上，取最长的那个：`Herschel_SPIRE_350_Jin2018` → `herschel_spire_350`，`Spitzer_IRAC_ch1_Ashby2018` → `irac_ch1`。对不上的照旧是 delta 函数，提示里照旧把名字列出来。
+- ③ 把检出里有的 JWST 曲线（NIRCam、MIRI 的 `*.formatted.txt`）列进那张表，名字写成 `nircam_f115w` 这样的，靠 ② 也认得 `JWST_NIRCam_F115W`。
+
+做了之后，你这张表拟合的 16 个点里会有 8 个走曲线（JWST 四个、IRAC 两个、Herschel 两个），其余 8 个（SCUBA2 850、AzTEC 1 mm、ALMA 四个、NOEMA 3 mm、VLA 3 GHz）照旧是 delta 函数。你要是更想先和 v05 逐步一致，可以只做 ①，或者在配置里写 `sed.filters: none`。
+
+### 12.22 试用反馈（二）：`--output`、默认的 `output`、不再说没写什么（2026-12-15，v1.18）
+
+试用中你提的三条（原话）：
+
+1. "michi2 fit 可以加一个 `--output` 参数指定输出路径不？如果指定路径不是绝对路径，就是相对当前路径的相对路径，创建目的文件夹然后再输出到目的文件夹里"
+2. "默认的 output 目录是叫 `output/sed` 吗？直接就叫“output”就好。"
+3. "“Note: chi-square_table_*.txt are not written” 这个的确不要显示了，别人也会想为什么这个没有被输出，我们就显示输出了什么就行。"
+
+都做了（测试 `tests/test_fit_command.py`，新加两个）：
+
+- **`--output` 是 `--out` 的另一个写法**（`fit`、`sed fit`、`lvg fit`、`batch`、`sed|lvg postprocess`）。`--out` 原本就是你要的行为，手工从一个空目录里跑过一遍：相对路径按当前工作目录算（和配置文件在哪无关），目的文件夹连同缺的上级目录一起建，运行直接写进这个文件夹（`tables/`、`plots/`、`core/`、`run.resolved.yaml`），不再套一层 `run_<name>`。帮助文字把这些写清了。和配置里的 `run.output_dir` 的区别：YAML 里写相对路径是相对配置文件所在的目录，命令行上是相对当前目录。
+- **默认的目录是 `output`**：模板原先写的是 `output/sed` 和 `output/lvg`，现在两种都写 `output`（配置旁边）。已有的配置不受影响——你那份要改，把 `run:` 那一行里的 `output/sed` 换成 `output`。
+- **那条提示不在终端上出现**：`outputs.old_tables` 是数字而解数超过它时，`chi-square_table_*` 照旧不写，但终端上不再说，只留在这份运行的记录里（`run.resolved.yaml` 的 notes）。其余的提示暂时照旧——你说它们啰嗦、说不清，要换成有格式的输出，这是接下来要一起设计的（连同颜色、拟合模式、进度）。
+- 你问的“`best-fit_param_*.txt` 是不是 `parameters.fits` 里都有”：是，五个数（`legacy_median/best/sigma/L68/H68`）每个量都有，所以默认（`old_tables: false`）不写它们；你那次运行里有 16 个，是因为那份旧配置的 `old_tables: 20000`。这一条代码不用动。
+
+### 12.23 终端输出的重新设计；核心报进度（2026-12-15，v1.18）
+
+你要的（原话）："输出，命令行输出能彩色或者更好看、更有逻辑吗？然后 "Note: chi-square_table_*.txt are not written" 这个的确不要显示了，别人也会想为什么这个没有被输出，我们就显示输出了什么就行。拟合的模式要显示出来，拟合的过程如果时间长要逐步输出，Note 有些太啰嗦或者说不清楚的，换成更格式化、有逻辑的输出结果。" 和 "好，设计优化终端输出，同时结合 C++ 核心程序，输出阶段性 progress。比如我之前的 michi2_v05，就会在采样时输出每个参数采到哪个位置，对吧？"
+
+（`michi2_v05` 确实是那样：终端上一行百分比和当前的 `LIB [i/N]`，`fit.out` 里边采样边写，每行一个 trial 的 χ²、各库采到的模板序号和系数、那个模板的参数值。2026-12-15 在演示数据上重跑核过。）
+
+**做了。** 一次拟合在终端上分五节，按这个次序：
+
+```
+michi2 6.0.0.dev0
+SED fit  Arp220  z = 0.018126
+────────────────────────────────────────────────────────────────
+Mode      every combination fitted exactly when that costs less than 60 s, Markov chains otherwise;
+          the coefficients at their best values
+Data      datatable_photometry.txt: 88 points fitted
+          • 15 wavelengths measured 2 to 3 times: averaged into one point (22.14, 71.8, 167, 849.27
+             um, and 11 more)
+          • 72 of a signal-to-noise over 10: the error set to the flux / 10
+          • through the filter curve of their band: 25 of 88 points; the other 63 at their
+             wavelength
+          • no curve for 63 bands: 1.1ghz(ata), 1.1mm(sma), 1.25mm, 1.2ghz(ata), 1.3mm(nrao), ...
+             58 more
+Libraries
+          stellar     lib.FSPS.CSP.tau.1Gyr.Padova.BaSeL.Z0.0190.EBV.SED  (60 templates)
+          ...
+          427 680 combinations of templates, 2 constraints
+Fitting   427 680 combinations on 12 threads ...
+          ────────────░░░░░░░░  58%  248 000 / 427 680   1.6 s   1.2 s left   (combinations)  best so far: chi2 586.61 at 8 0 22 22 2
+          1.9 s; the best chi2 586.61 at templates 8 0 22 22 2
+────────────────────────────────────────────────────────────────
+Result    chi2 = 586.61; 427 680 combinations, every one there is.
+          chi2_r = 7.068: the chi2 over 88 points less 5 components
+          quantity                 best      chi2+1 [-, +]  16 to 84 per cent
+          ...（这张表不变）
+────────────────────────────────────────────────────────────────
+Output    output
+          tables/   parameters (csv, fits), templates (csv, fits), samples (fits), channels (csv,
+          fits), minima (csv, fits), best_fit_sed.csv
+          plots/    sed.pdf, chisq.pdf
+          also      core/, input/, run.json, run.resolved.yaml
+Done: /path/to/output
+```
+
+- **C++ 核心报进度。** `michi2-core run` 和 `michi2-core legacy` 多了 `--progress S`：求解器每隔至多 S 秒在 stderr 上写一行 `michi2-core progress …`。汇报器是 `core/include/michi2/progress.hpp`（线程安全），接在穷举（每一段组合之后）、链（每 256 步）、嵌套采样（每掉一层）、legacy 搜索（每写一行）上。它只看不动：不消耗随机数，不改任何求解的路径，结果与不报进度时逐位相同；S = 0（默认）什么都不写。系数被积掉时 χ² 不是剖面的，这时不说"最好的解"。
+- **Python 边跑边读。** `michi2 fit` 调核心时带 `--progress 0.5`；`core._run.run(watch=…)` 用 Popen 把核心的 stdout 写进一个临时文件、stderr 一行一行读；`report.watcher` 把每一行画成进度。画进度出错不会让拟合失败（那只是给人看的）。
+- **进度行长这样**：进度条、百分比、`已做 / 一共`、求解器自己的时钟、还剩多少（满一秒之后才估）、单位、目前最好的解（χ² 和它在各库里的模板序号）。终端上同一行刷新；写进文件或管道时每 10 秒至多一行；`--verbose` 时核心的每一行都打。嵌套采样没有可数的终点，它的行给迭代数、目前的证据、活动点还能给证据加上多少；legacy 搜索给目前最好的 trial 和它在各库里的模板序号（相当于 v05 的 `LIB [i/N]`，只是给的是最好的而不是正在采的；每个 trial 采到什么在 `fit.out` 里）。批量拟合给已拟合的像素数和剩余时间。
+- **提示归组、在拟合前显示。** 原先 20 行 "Note:"（一行一个波长……）是 `Data` 下面的几个要点：同类的并成一条，长串折叠成"共几个 + 前几个名字"；拟合之后才知道的（旧格式的库、v05 表的权重）放在结果后面的 `Notes` 下。`--verbose` 时每条照 `run.resolved.yaml` 里的原文打印。不认识的提示原文照打、不折行。
+- **颜色只在终端上出**：标题、小节名、χ²、进度行；`--color auto|always|never`（`NO_COLOR` 也算），写在命令前后都行。文件和管道里文字相同、没有颜色。`--verbose` 同样可以写在命令后面。
+- **只说写了什么**：输出清单按文件夹列（`tables/`、`plots/`、其余）；没写的不说（第 12.22 节）。
+- 结果那一行和那张表的内容不变（`chi2 = …; N combinations, every one there is.`），多了一行 `chi2_r`（χ² 除以点数减成分数，v05 画图脚本里的那个定义）。
+
+**四处是我替你定的**（问过，你当时没点选；用过之后要改就说）：
+
+| 事 | 定的 |
+|---|---|
+| 进度怎么显示 | 终端上单行刷新的进度条；文件里每 10 秒至多一行 |
+| 采样的细节 | 进度行带目前最好的解，不逐 trial 打印（`--verbose` 也只是每条进度一行） |
+| 提示 | 归组、缩短、拟合前显示；`--verbose` 全文 |
+| 颜色的范围 | 标题、小节名、χ²、进度行；表格不上色 |
+
+**不依赖第三方库**：排版和颜色在 `src/michi2/report.py`，自己写的。
+
+**测试**：`tests/test_report.py`（10 个：提示归组、长串折叠、数字和时长、颜色的开关、进度行在终端上刷新和在文件里成行、折行不看颜色码、一次拟合的完整输出、核心的进度行怎么读、`core.run` 的 `watch`、`--verbose` 下拟合的输出里有核心的进度）；C++ 的 `core/tests/test_progress.cpp`（CTest 从 17 个到 18 个）；旧测试里按旧版式写死的 4 处断言改成新版式（`test_fit_command.py` 1 处、`test_makelib.py` 3 处）。不带 `say` 的调用（库的直接调用）输出与以前相同。
 
 ## 附录 A：18 项答复与本文的对应
 

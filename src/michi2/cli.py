@@ -45,6 +45,9 @@ def _parser(with_kinds=True):
     parser.add_argument('--version', action='version', version='michi2 ' + __version__)
     parser.add_argument('--core', metavar='PATH', help='the michi2-core executable, when it is not found by itself')
     parser.add_argument('--quiet', '-q', action='store_true', help='print errors only')
+    parser.add_argument('--color', choices=('auto', 'always', 'never'), default='auto',
+                        help='colours on the terminal: when the output is one (auto; NO_COLOR says never), always, or never')
+    parser.add_argument('--verbose', action='store_true', help='every note in full, as it stands in run.resolved.yaml, and every progress report a line')
     parser.add_argument('--debug', action='store_true', help=argparse.SUPPRESS)  # a traceback for every error
     commands = parser.add_subparsers(dest='command', metavar='<command>', required=True)
 
@@ -75,10 +78,19 @@ def _parser(with_kinds=True):
                            'configuration names by its full path')
     init.set_defaults(function=_init, deploy=None, not_deploy=False, old_tables=None, not_old_tables=False, agn=None, dust=None, radio=None)
 
+    def say_options(parser):
+        """--color and --verbose after the command too (they are options of michi2 itself, and one writes them last); what is not
+        said there leaves what was said before the command."""
+        parser.add_argument('--color', choices=('auto', 'always', 'never'), default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+        parser.add_argument('--verbose', action='store_true', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+
     def fit_options(fit):
         """What `fit` takes: under `sed`, under `lvg`, and by itself (`michi2 fit`: the kind is the configuration's)."""
+        say_options(fit)
         fit.add_argument('config', nargs='?', default=CONFIG_FILE, metavar='CONFIG', help='the YAML file (default: %(default)s; when there is none, only what --set says)')
-        fit.add_argument('--out', metavar='DIR', help='where the run goes (default: run.output_dir of the configuration)')
+        fit.add_argument('--out', '--output', dest='out', metavar='DIR',
+                         help='where the run goes: that directory, made when it is not there; a relative path is from the working directory '
+                              '(default: run.output_dir of the configuration)')
         fit.add_argument('--threads', type=int, metavar='N', help='how many threads (0: every one)')
         fit.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='any key of the configuration, as many times as needed: --set solver.type=mcmc')
         fit.add_argument('--solver', choices=SOLVERS, help='how the combinations of templates are looked at (default: auto)')
@@ -100,13 +112,16 @@ def _parser(with_kinds=True):
         post.add_argument('fit_out', metavar='FIT_OUT', help='the table of the fit (fit.out of michi2 v05, with its .info next to it)')
         post.add_argument('--config', metavar='YAML', help='a configuration: the components by name, and the rest')
         post.add_argument('--info', metavar='FILE', help='the .info of the table (default: FIT_OUT.info)')
-        post.add_argument('--out', metavar='DIR', help='where the tables go (default: results_<name> next to the table)')
+        post.add_argument('--out', '--output', dest='out', metavar='DIR',
+                         help='where the tables go, that directory being made; a relative path is from the working directory '
+                              '(default: results_<name> next to the table)')
         post.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='any key of the configuration, as many times as needed')
         if fit_type == 'lvg':
             post.add_argument('--distance', type=float, metavar='MPC', help='the luminosity distance, for M_H2 and A_eff (lvg.distance_mpc)')
         else:
             post.add_argument('--redshift', type=float, metavar='Z', help='the redshift (observation.redshift)')
         post.add_argument('--no-plots', action='store_true', help='tables only')
+        say_options(post)
         post.set_defaults(function=_postprocess, fit_type=fit_type)
 
     plain = commands.add_parser('fit', help='a fit of the kind its configuration says (fit_type: sed or lvg)')
@@ -115,10 +130,13 @@ def _parser(with_kinds=True):
 
     batch = commands.add_parser('batch', help='fit many pixels with one configuration (a table, or cubes): parameter maps and error maps')
     batch.add_argument('config', nargs='?', default=CONFIG_FILE, metavar='CONFIG', help='the YAML file, with its batch block (default: %(default)s)')
-    batch.add_argument('--out', metavar='DIR', help='where the run goes (default: run.output_dir of the configuration)')
+    batch.add_argument('--out', '--output', dest='out', metavar='DIR',
+                       help='where the run goes: that directory, made when it is not there; a relative path is from the working directory '
+                            '(default: run.output_dir of the configuration)')
     batch.add_argument('--processes', type=int, metavar='N', help='how many pixels are fitted at a time')
     batch.add_argument('--limit', type=int, metavar='N', help=argparse.SUPPRESS)  # the first N pixels only: to try a configuration
     batch.add_argument('--set', action='append', default=[], metavar='KEY=VALUE', help='any key of the configuration, as many times as needed')
+    say_options(batch)
     batch.set_defaults(function=_batch)
 
     lib = commands.add_parser('lib', help='the libraries')
@@ -271,8 +289,12 @@ def _fit(args, log):
     config = validate(given, args.fit_type)
     if args.out is not None:
         config['run']['output_dir'] = str(Path(args.out).resolve())
-    outcome = run_fit(config, base=str(base), core=args.core, log=log)
-    _summary(outcome.fit, log)
+    from . import report
+    say = report.Terminal(color=getattr(args, 'color', 'auto'), verbose=getattr(args, 'verbose', False), silent=args.quiet)
+    say.title(__version__, config['fit_type'], config['observation'].get('name'), config['observation'].get('redshift'))
+    outcome = run_fit(config, base=str(base), core=args.core, log=log, say=say)
+    report.result_said(say, outcome.fit)
+    report.written_said(say, outcome.directory, outcome.files)
     log('Done: %s' % outcome.directory)
     return 0
 
@@ -300,8 +322,13 @@ def _postprocess(args, log):
             if Path(candidate).is_file():
                 info = str(candidate)
                 break
-    outcome = postprocess_legacy(args.fit_type, args.fit_out, config, base=str(path.parent if path is not None else Path.cwd()), info_path=info, directory=args.out, log=log)
-    _summary(outcome.fit, log)
+    from . import report
+    say = report.Terminal(color=getattr(args, 'color', 'auto'), verbose=getattr(args, 'verbose', False), silent=args.quiet)
+    say.title(__version__, args.fit_type, report.short(args.fit_out))
+    outcome = postprocess_legacy(args.fit_type, args.fit_out, config, base=str(path.parent if path is not None else Path.cwd()), info_path=info,
+                                 directory=args.out, log=log)
+    report.result_said(say, outcome.fit, notes=True)
+    report.written_said(say, outcome.directory, outcome.files)
     log('Done: %s' % outcome.directory)
     return 0
 
@@ -320,7 +347,11 @@ def _batch(args, log):
     config = validate(given, None)  # the file says whether it is a sed fit or a lvg fit
     if args.out is not None:
         config['run']['output_dir'] = str(Path(args.out).resolve())
-    table, _, directory = fit_pixels(config, base=str(path.parent), core=args.core, log=log, limit=args.limit)
+    from . import report
+    say = report.Terminal(color=getattr(args, 'color', 'auto'), verbose=getattr(args, 'verbose', False), silent=args.quiet)
+    say.title(__version__, config['fit_type'])
+    say.rule()
+    table, _, directory = fit_pixels(config, base=str(path.parent), core=args.core, log=log, limit=args.limit, say=say)
     if len(table):
         log('Over the %d pixels fitted, the middle value (and the 16 to 84 per cent range over the pixels) of:' % int(np.isfinite(table['chi2']).sum()))
         for name in table.colnames:
@@ -339,7 +370,7 @@ def _summary(fit, log):
     interval (chi2 + 1 around the best value, and the 16 to 84 per cent under
     the posterior), the evidence."""
     import numpy as np
-    from . import postprocess
+    from . import postprocess, tables
     solutions = fit.solutions
     if not len(solutions):
         log('No solution was fitted.')
@@ -347,6 +378,8 @@ def _summary(fit, log):
     rows = 'combinations, every one there is' if solutions.complete else 'draws' if solutions.equal_weights else 'solutions'
     log('chi2 = %.6g; %d %s%s.' % (fit.best_chi2, len(solutions), rows, ' from the fit of michi2 v05' if solutions.source == 'legacy' else ''))
     for note in fit.context.notes:
+        if note.startswith(tables.LEFT_OUT_START):
+            continue  # not on the terminal (what was not written makes one ask why): it is in run.resolved.yaml, with the other notes
         log('Note: ' + note)
     weights = None if solutions.weight is None or not np.isfinite(solutions.weight).any() else solutions.weight
     log('%-16s %12s %18s %18s' % ('quantity', 'best', 'chi2+1 [-, +]', '16 to 84 per cent'))
@@ -395,8 +428,8 @@ def _command_of(argv):
     for word in argv:
         if skip:
             skip = False
-        elif word == '--core':
-            skip = True
+        elif word in ('--core', '--color'):
+            skip = True  # what --core and --color take is not the command
         elif not word.startswith('-'):
             return word
     return None

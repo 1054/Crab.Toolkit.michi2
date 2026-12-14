@@ -161,7 +161,7 @@ M3 的实现与上面的文字有五处不同，都是在离散格点上校准�
 ### 3.8 核心的接口
 
 ```
-michi2-core run     --spec run.json [--threads N]
+michi2-core run     --spec run.json [--threads N] [--out DIR] [--progress S]
 michi2-core info    --lib PATH          打印库的结构和元数据
 michi2-core lib convert --in FILE --out FILE [--precision float64|float32]
 michi2-core lib check --lib PATH        读一遍，报告 NaN、重复的通道、不跟网格的参数、与数据不符的头
@@ -169,6 +169,8 @@ michi2-core selftest                    不读任何文件的内部检查
 ```
 
 `info` 和 `lib` 已经有了（M2）；`run` 到 M3（已做）；`selftest` 到 M4。库在任何命令里都可以是 ASCII、FITS 或 HDF5：按文件开头的字节判断。
+
+`--progress S`（2026-12-15，试用反馈）：给了 S（秒）时，求解器每隔至多 S 秒在 stderr 上写一行 `michi2-core progress …`——做了多少、一共多少、目前最好的解在每个库里的模板序号；嵌套采样给迭代数、证据和还能加上多少。汇报器是 `core/include/michi2/progress.hpp`（线程安全，一个原子计数、一个原子保存最好的 χ²、一把锁管输出），接在穷举（每一段组合之后）、链（每 256 步）、嵌套（每掉一层）、legacy 搜索（每写一行一个 trial）上。S = 0（默认）什么都不写。它只看不动：每行从当时跑到那一步的那个线程发出，不消耗随机数，结果与不报进度时逐位相同（`core/tests/test_progress.cpp`，连同各个求解器的回归测试）。`michi2 fit` 调核心时带 `--progress 0.5`，`core._run.run(watch=…)` 边跑边读 stderr（stdout 进一个临时文件，跑完再读），`report.watcher` 把行画成进度条。
 
 **运行规格**（JSON，`michifmt` 为 `"MICHI2-RUN"`，`version` 为 1）。M3 的版本只接收一个观测（A10 的一组观测由 Python 层循环调用）。未知的键一律拒绝；相对路径按当前目录解析。
 

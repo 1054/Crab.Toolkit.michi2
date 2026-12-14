@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -10,11 +11,19 @@ class CoreError(RuntimeError):
     """michi2-core refused or failed; its output is in the message."""
 
 
-def run(args, cwd=None, timeout=None, core=None):
+PROGRESS = 'michi2-core progress '  # how a line of the core about its progress begins (--progress; core/include/michi2/progress.hpp)
+
+
+def run(args, cwd=None, timeout=None, core=None, watch=None):
     """Run michi2-core with `args` (texts and paths); its output. CoreError
-    when it failed."""
+    when it failed. With `watch`: what the core says on stderr is read while
+    it runs, a line at a time, and every line is given to `watch` -- it says
+    of its progress there, when asked --; what stdout has is returned, with
+    the lines of stderr that are not of the progress after it."""
     from ._find import locate
     command = [str(locate(core))] + [str(arg) for arg in args]
+    if watch is not None:
+        return _watched(command, cwd, watch)
     try:
         done = subprocess.run(command, cwd=None if cwd is None else str(cwd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, timeout=timeout)
@@ -25,6 +34,38 @@ def run(args, cwd=None, timeout=None, core=None):
         error.code = done.returncode  # what the command line gives back
         raise error from None
     return done.stdout
+
+
+def _watched(command, cwd, watch):
+    """`run` with a `watch`: the core's stdout goes to a file of its own (read once it is over), its stderr is read line by line
+    while it runs."""
+    with tempfile.TemporaryFile('w+', encoding='utf-8', errors='replace') as out:
+        try:
+            process = subprocess.Popen(command, cwd=None if cwd is None else str(cwd), stdout=out, stderr=subprocess.PIPE, text=True,
+                                       errors='replace')
+        except OSError as error:
+            raise CoreError('cannot run %s: %s' % (command[0], error)) from None
+        rest = []
+        for line in process.stderr:
+            line = line.rstrip('\n')
+            if line.startswith(PROGRESS):
+                try:
+                    watch(line)
+                except Exception:  # what is said of the progress is not needed for the fit: a fault in saying it fails no fit
+                    pass
+            else:
+                rest.append(line)
+        process.stderr.close()
+        code = process.wait()
+        out.seek(0)
+        output = out.read()
+    if rest:
+        output = output.rstrip('\n') + '\n' + '\n'.join(rest)
+    if code != 0:
+        error = CoreError('michi2-core failed (exit %d):\n  %s\n%s' % (code, ' '.join(command), output.rstrip()))
+        error.code = code  # what the command line gives back
+        raise error from None
+    return output
 
 
 def write_json(value, path):
