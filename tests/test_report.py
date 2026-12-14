@@ -157,7 +157,8 @@ def test_what_a_fit_says_in_its_sections(tmp_path, lvg_dir, capsys):
     assert lines[0] == 'michi2 ' + __import__('michi2').__version__ and lines[1] == 'line-ladder fit  z = 0'
     at = {line.split()[0]: k for k, line in enumerate(lines)}
     assert 'every combination fitted exactly; the coefficients at their best values' in lines[at['Mode']]
-    said = ' '.join(lines[at['Data']:at['Libraries']])  # (the path is cut into lines when it is long: where the test runs decides)
+    said = ' '.join(line.strip() for line in lines[at['Data']:at['Libraries']])  # (the path is cut into lines, and where depends on
+    # how long it is: the runner of ubuntu has a shorter temporary path than the one of macOS)
     assert 'lines.txt' in said and '4 lines fitted' in said
     assert 'lib_z_0.000_with_CO_and_C_atom_dV_5_vary_XCICO.lvg  (5576 templates)' in lines[at['Libraries'] + 1]
     assert lines[at['Libraries'] + 2].strip() == '5576 combinations of templates'
@@ -166,7 +167,7 @@ def test_what_a_fit_says_in_its_sections(tmp_path, lvg_dir, capsys):
     assert lines[at['Result']] == 'Result    chi2 = 52.3793; 5576 combinations, every one there is.'
     assert lines[at['Result'] + 1] == '          chi2_r = 17.46: the chi2 over 4 points less 1 component'  # 52.3793 over 4 - 1
     assert lines[at['Output']].startswith('Output    ') and lines[-1].startswith('Done: ')
-    said = ' '.join(lines[at['Output']:])  # (a long list is cut into lines)
+    said = ' '.join(line.strip() for line in lines[at['Output']:])  # (a long list is cut into lines)
     assert 'parameters (csv, fits)' in said and 'run.resolved.yaml' in said
     assert not any(line.startswith('Note:') for line in lines)
     capsys.readouterr()
