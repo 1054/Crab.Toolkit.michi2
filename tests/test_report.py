@@ -157,7 +157,8 @@ def test_what_a_fit_says_in_its_sections(tmp_path, lvg_dir, capsys):
     assert lines[0] == 'michi2 ' + __import__('michi2').__version__ and lines[1] == 'line-ladder fit  z = 0'
     at = {line.split()[0]: k for k, line in enumerate(lines)}
     assert 'every combination fitted exactly; the coefficients at their best values' in lines[at['Mode']]
-    assert 'lines.txt' in lines[at['Data']] and '4 lines fitted' in ' '.join(lines[at['Data']:at['Data'] + 2])  # a long path wraps
+    said = ' '.join(lines[at['Data']:at['Libraries']])  # (the path is cut into lines when it is long: where the test runs decides)
+    assert 'lines.txt' in said and '4 lines fitted' in said
     assert 'lib_z_0.000_with_CO_and_C_atom_dV_5_vary_XCICO.lvg  (5576 templates)' in lines[at['Libraries'] + 1]
     assert lines[at['Libraries'] + 2].strip() == '5576 combinations of templates'
     assert lines[at['Fitting']].endswith('5576 combinations on %d thread%s ...' % (__import__('os').cpu_count(), 's' if __import__('os').cpu_count() != 1 else ''))
@@ -222,4 +223,4 @@ def test_a_fit_shows_the_progress_of_the_core(tmp_path, lvg_dir, capsys):
     between = lines[first + 1:last]
     assert any('/ 5576' in line and '(combinations)' in line for line in between)  # the core says at least once
     assert all(report.visible(line).startswith(' ' * 10) for line in between)
-    assert between[-1].strip().startswith('0.') and 'the best chi2 52.3793 at templates 3620' in between[-1]
+    assert 'the best chi2 52.3793 at templates 3620' in between[-1]  # (how long it took is not for the test to say)

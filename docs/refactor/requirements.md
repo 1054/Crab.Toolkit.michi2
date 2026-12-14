@@ -1196,7 +1196,7 @@ Done: /path/to/output
 
 **不依赖第三方库**：排版和颜色在 `src/michi2/report.py`，自己写的。
 
-**测试**：`tests/test_report.py`（10 个：提示归组、长串折叠、数字和时长、颜色的开关、进度行在终端上刷新和在文件里成行、折行不看颜色码、一次拟合的完整输出、核心的进度行怎么读、`core.run` 的 `watch`、`--verbose` 下拟合的输出里有核心的进度）；C++ 的 `core/tests/test_progress.cpp`（CTest 从 17 个到 18 个）；旧测试里按旧版式写死的 4 处断言改成新版式（`test_fit_command.py` 1 处、`test_makelib.py` 3 处）。不带 `say` 的调用（库的直接调用）输出与以前相同。第一次推送（`b7ddd07`）在 ubuntu 上红了一次：新测试用了 `strlen` 没包含 `<cstring>`，clang 能编、GCC 不能；补上之后 GCC 和 clang 下 CTest 都是 18 个（第 12.20 节"踩过的坑"里加了一条）。
+**测试**：`tests/test_report.py`（10 个：提示归组、长串折叠、数字和时长、颜色的开关、进度行在终端上刷新和在文件里成行、折行不看颜色码、一次拟合的完整输出、核心的进度行怎么读、`core.run` 的 `watch`、`--verbose` 下拟合的输出里有核心的进度）；C++ 的 `core/tests/test_progress.cpp`（CTest 从 17 个到 18 个）；旧测试里按旧版式写死的 4 处断言改成新版式（`test_fit_command.py` 1 处、`test_makelib.py` 3 处）。不带 `say` 的调用（库的直接调用）输出与以前相同。第一次推送（`b7ddd07`）在 ubuntu 上红了一次：新测试用了 `strlen` 没包含 `<cstring>`，clang 能编、GCC 不能；补上之后 GCC 和 clang 下 CTest 都是 18 个（第 12.20 节"踩过的坑"里加了一条）。`dc1e38f` 在 ubuntu 上又红了一次：`test_report.py` 里一个断言以为路径折成了两行，ubuntu 的临时路径短、折得不一样——改成把 `Data` 那几行连起来看、不看折在哪（本机用长、短两种临时路径各跑了一遍）。
 
 ## 附录 A：18 项答复与本文的对应
 
