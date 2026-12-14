@@ -981,7 +981,7 @@ M6（Web 前端）你定了先不做（第 12.17 节）。
   3. 按文件名暂存，不用 `git add -A`；用户的未跟踪目录（下面"未跟踪的文件"）不提交、不挪、不删，也不要 `git stash -u`。
   4. **科学公式的任何改动都先报告并给出验算，用户同意才改。**
   5. 工作量大的先给计划，等确认；取舍列出来请用户定。
-  6. LVG 演示数据不能写出它的源是谁（第 8 节）。提交之前扫三个词：那个源的名字，和跟它在一起的两个人名。三个词从 `~/Temp/20261130_*_LVG_*` 这个目录的名字里取（第一段和后两段），用 shell 变量，**只数个数、不打印上下文**——其中的一个会出现在普通的英文单词里，打印上下文就把它带出来了。扫四处：工作区的改动、没跟踪的文件（`demo/` 下的除外）、暂存的新行、提交消息。
+  6. LVG 演示数据不能写出它的源是谁（第 8 节）。提交之前扫三个词：那个源的名字，和跟它在一起的两个人名。三个词从 `~/Temp/20261130_*_LVG_*` 这个目录的名字里取（最后一个下划线后面是一处；日期后面按下划线的第一、第二段是另外两个），用 shell 变量，**只数个数、不打印上下文**——其中的一个会出现在普通的英文单词里，打印上下文就把它带出来了。扫四处：工作区的改动、没跟踪的文件（`demo/` 下的除外）、暂存的新行、提交消息。
   7. 只在里程碑过了门槛时提交；等 CI 的轮询要低频、有限次（接口配额每小时 60 次）。
 - **不许动的东西。** `~/Cloud/Github/Crab.Toolkit.michi2.make.libs`（不是 git 仓库）只读：不挪、不改，从里面拷贝出来可以。旧脚本（SuperMongo、IDL）不拷贝进仓库。架构定了：通用的 C++ 核心、Python 命令行和适配层、FITS 和 HDF5 的库、MIT 许可；SED 的库一律双精度；λ = 0.63 µm 处用 Calzetti 律的第二个多项式；`calc_ltir` 的积分步长照旧库。不要自己去启动 Docker Desktop。
 - **环境。** `python` 是 `~/.venv/base`（包没有装在里面：用 `PYTHONPATH=src`，或者直接跑 pytest）。试用环境是 `~/.venv/michi2`（检出里 `pip install -e`，改了代码立刻生效），命令 `~/.venv/michi2/bin/michi2`。试用就是 `michi2 init` 然后 `michi2 fit michi2.yaml`（在一个空的目录里）。`michi2 lib deploy` 和 `michi2 init` 的解包都只在检出里能用——库是检出 `data/` 里的 zip 包，不在装的包里。
@@ -1026,13 +1026,13 @@ M6（Web 前端）你定了先不做（第 12.17 节）。
 - `bin/michi2_make_galaxy_SED_test/`（69 个，5.3 MB）
 - 备份：`lib/idl/pdchi2_v01_Backup_20160717.pro`、`lib/python/crabplot/CrabPlot_backup_20181004a.py`、`CrabPlot_backup_20190104a.py`、`bin/bin_magphys/magphys_highz/_backup_fit_sed_highz_20180723_17h57m_different_parameters.f`、`data/deploy_SED/run_fitting_5_components_backup_2018*.sh`（两个）
 
-**不要按名字的规律删。** `data/lib_SED/ZZ.OBSOLETE.*.zip`（四个）和 `data/lib_SED/backup/`（两个）是库，不是脚本，其中 `backup/FSPS.Padova…` 有两个文件引用它。`bin/bin_linux_glibc_2_14/` 也不整个是过时的：`lumdist`、`michi2_read_lib_SED`、`michi2_compute_delta_chisq_1sigma` 这三个包装在 glibc 2.15 以下的 Linux 上要的就是这个目录里的文件。
+**不要按名字的规律删。** `data/lib_SED/ZZ.OBSOLETE.*.zip`（四个）和 `data/lib_SED/backup/`（两个）是库，不是脚本，其中 `backup/FSPS.Padova…` 有两个文件引用它。`bin/bin_linux_glibc_2_14/` 也不整个是过时的：`lumdist`、`michi2_read_lib_SED`、`michi2_compute_delta_chisq_1sigma` 这三个包装在 glibc 2.14 及以下的 Linux 上要的就是这个目录里的文件。
 
 **D. 别人的东西**（都在 B 的目录里，跟着 B 走）：
 
 | 东西 | 在哪里 | 谁的 | 惯例上 |
 |---|---|---|---|
-| 一篇论文 | `note/Leja, Conroy, 2017 - SED fitting AGN - 1709.04469.pdf`（3.5 MB） | Leja & Conroy，arXiv | 论文是引用，不是再分发；arXiv 的 PDF 通常允许这样放。留着并引用可以，搬走时顺手删掉也可以 |
+| 一篇论文 | `note/Leja, Conroy, 2017 - SED fitting AGN - 1709.04469.pdf`（3.5 MB） | Leja & Conroy，arXiv | 论文是引用，不是再分发；能不能这样放取决于作者给 arXiv 的那一种许可，我没有核对。按惯例不留，要提就引用 |
 | 一本书的一章 | `note/press1992chap15p6.pdf`（131 KB） | Press 等，*Numerical Recipes*（剑桥大学出版社） | **不符合惯例**：出版社不允许再分发书页，联系作者也没用。**建议从仓库里删掉** |
 | magphys 的 Fortran 程序 | `bin/bin_magphys/magphys_highz/fit_sed_highz.f`、`get_infrared_colors_highz.f`、`get_optic_colors_highz.f`、`make_zgrid.f`，以及 `original/` 和 `optimized_for_mac/` 里的副本 | E. da Cunha 和 S. Charlot（2015 年的高红移版），你改过的地方标着 "dzliu modified" | magphys 供科学研究使用，要求引用 da Cunha, Charlot & Elbaz (2008)；文件头保留着作者的署名。惯例上可以留着并引用；要严格的话给 da Cunha 写信 |
 | magphys 的 IDL 画图脚本 | 同一目录的 `plot_sed.pro`、`plot_sed_highz_photoz.pro`、`convert_sed.pro`，`bin/bin_magphys/magphys_lowz/plot_sed.pro` | da Cunha 的，"largely modified by dzliu" | 同上 |
@@ -1060,7 +1060,7 @@ M6（Web 前端）你定了先不做（第 12.17 节）。
 
 | | 事 | 现在的样子 | 我的建议 |
 |---|---|---|---|
-| a | 默认的运行要不要出 corner 图 | 后验分布在 20 个以上的解上才画；默认的精确枚举通常不出，`--solver mcmc` 或 `nested` 才出 | 等你试用后定 |
+| a | 默认的运行要不要出 corner 图 | 至少 20 个解分摊着后验才画；默认的精确枚举通常不出，`--solver mcmc` 或 `nested` 才出 | 等你试用后定 |
 | b | `michi2 init` 的菜单要不要扩 | 恒星库五个、尘埃是 2010 版的暖、冷一对、qIR 固定 2.4；Siebenmorgen 的 AGN、FIR 40–122 那一版要在 YAML 里自己改 | 等你用过再说；要扩的话先给计划 |
 | c | 装好的包（没有检出）怎么取库 | 库包挂在 `cosmos.ac.cn`，没有命令去取；`lib deploy`、`init` 的解包都只在检出里能用 | 加一条命令（比如 `michi2 lib fetch`）：下载已公布的库包、核对校验和、解开 |
 | d | 发布的形式、何时打 tag | 没发布，没 tag，版本 `6.0.0.dev0` | 等你；发布时版本改成 6.0.0 |
