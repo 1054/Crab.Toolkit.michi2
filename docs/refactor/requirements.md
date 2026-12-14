@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| 状态 | v1.16（2026-12-13）。v1.0 已由你确认：你同意按本文执行，并对 12 个问题作了答复（第 12 节）。v1.1 更正了三条关于 v05 的事实（第 1.2 节、第 1.3 节、第 7 节第 1、2、10 条），来龙去脉见第 12.3 节。v1.2 记下你随后的三个答复（第 12.4 节）。v1.3 记下 M2 报告之后的答复（第 12.5 节）。v1.4 记下 M3 报告里需要你答复的五条（第 12.6 节）。v1.5 记下你的答复：M3 确认（第 12.6 节）。v1.6 记下 M4 报告里需要你答复的六条（第 12.7 节）。v1.7 记下你对这六条的答复，并更正了第 12.7 节里的三处错误（第 12.7 节末尾）。v1.8 记下 M4 的确认和余下几条的决定（第 12.7 节末尾、第 12.8 节），以及约束读法上的两处更正（第 12.8 节）。v1.9 记下 M5 的计划、第一步的结果和需要你定的六条（第 12.9 节）。v1.10 记下你对这六条的答复和库格式第 2 版的结果（第 12.10 节），并据此加两条需求：D6（每一行自己的参数）和 E6（用户用命令行造自己的库）。v1.11 记下 M5 第二步（SED 库的组装）的结果、你定的两处（双精度；0.63 µm 处用第二个多项式）和一条要你定的事（积分的步长）（第 12.11 节）。v1.12 记下你对第二步的确认和步长取 (a)（第 12.11 节末尾），以及第三步：`make.libs` 里你自己的脚本并进仓库、一级目录按建成的样子更新、第三方模型和 RADEX 的说明（第 12.12 节；第 8 节）。v1.13 记下你随后定的方向——makelib 重新用 Python 实现，旧脚本不拷贝进仓库——和据此做的撤回（第 12.13 节）。v1.14 记下你确认的 makelib 重新开发计划：统一入口、种类与默认范围、代码结构、附加数据、分步与门槛（第 12.14 节）。v1.15 记下七步做完、你对许可与附加数据包的答复，和每一项的出处与条款（第 12.15 节）。v1.16 记下两个包的链接（第 12.16 节），和你定的三件事：M6 先不做、版本号 6.0.0、`LICENSE` 的版权行；正式发布等你试用之后（第 12.17 节）。 |
-| 仍然待确认 | makelib 重新开发的七步**都已做完**（第 12.14、12.15 节）：第 1–2 步你确认过（2026-12-12），之后你说"其他按你的规划和建议做"（2026-12-13）。**M6（Web 前端）你 2026-12-13 定了先不做**，挪到【后续】；**M7（收尾）开始**，第一批已做：版本号 `6.0.0.dev0`、`LICENSE`（MIT，Daizhong Liu, Nanjing；第 12.17 节）。正式发布等你上手试用、我们讨论过之后再定。**你试用前提的两件事已做（第 12.18 节）**：旧脚本 `michi2-run-SED-fitting-v5` 由新的 michi2 拟合；`michi2 init` 能在终端上问、能在命令行上直接给、能把库解包到配置旁边。**试用中提的六条也已做（第 12.19 节）**：`lib deploy` 按配置、`init` 先问类型、表格默认 csv、`best_fit_sed.csv`、`michi2 fit`、`fit --legacy`。还开着：CrabPdBI 原样的几处毛病要不要修；四分子宏里丰度连乘是不是本意；BC03 的两个 from_plang 库（等你给那两个 IDL 存档文件）；`demo/` 里你那个未跟踪的目录在搬迁时怎么处理；发布的形式。两个包（数据、预跑的库）2026-12-13 已由你上传到 `cosmos.ac.cn/michi2/`，链接和校验和写进了文档（第 12.16 节）。M5 第二步（SED 库的组装）已确认，积分的步长取 (a)；第三步并进来的旧脚本已按你的意思撤回。v05 的两种表取 (b)，批量留在 Python 层，SED 图的三处取舍照我做的（都在第 12.7 节末尾）。光学、近红外那 12 个点过曲线后 χ² 反而变大的现象没有改动，留作用真实数据检验的第一件事。 |
-| 进度 | M0 已完成。M1（新核心的地基）完成，并已由你确认（2026-12-10）。M2（新库格式）完成，并已由你确认（2026-12-10）：ASCII、FITS、HDF5 三种格式的读写、转换与校验，核心和 Python 都能做、互相读得懂；仓库里全部 35 个现有的 ASCII 库走一遍 ascii → fits → h5 → ascii，数值逐位不变；新格式下算出的 χ² 与 ASCII 的一致；体积和读取时间的报告在 `design.md` 第 6 节。规范的全文在 `docs/library_format.md`。M3（求解器）完成，并已由你确认（2026-12-11）：精确枚举、MCMC、嵌套采样、按代价自动选择、`michi2-core run`、系数的边缘化；剖面与边缘化的对照报告在 `marginal_report.md`。M4（Python 包与命令行）完成，并已由你确认（2026-12-12）：`pip install` 带着编译好的核心；YAML 配置与 `michi2 init`；SED 和 SLED 各一条命令；v05 的两种表在 legacy 输出上与旧脚本逐字节相同；每个物理量有独立公式的测试；逐像素批量的第一版；用户指南在 `docs/user_guide.md`。2026-12-12 按你的答复改了两个默认值（滤光片曲线默认用，L_AGN 用每个模板自己的 Lbol），修掉随之暴露的四个问题；同一天把 SED 图按旧绘图脚本的画法重做，v05 的两种表改成解不超过 2 万个时才写，更正了约束读法上的两处问题（第 12.8 节）。包测试 59 个全过（原 42 个），全量 104 个。M5（造库并入）第一步完成（2026-12-12）：`michi2 makelib lvg`——RADEX 的 Python 驱动（并行、重试、每一次运行的记录）、配方（YAML）、CO 和 C I 的两个配方、每个库的库头写着它是怎么做的；与现有的库对照的结果在第 12.9 节。包测试 80 个，全量 125 个。同一天按你的答复把库格式升到第 2 版（D6）：FITS 和 HDF5 的库带着每一行自己的参数，LVG 的库在三种格式里完全等价——同一个演示用哪种文件拟合，写出的表逐字节相同；没有这种参数的库文件不变（第 12.10 节）。包测试仍是 80 个，全量 127 个。M5 第二步（SED 库的组装）完成（2026-12-12）：`michi2 makelib sed`——读 BC03、FSPS、Draine & Li 和 Mullaney 的输出，加 Calzetti 的消光，六类配方，包里 13 个配方，库头的记录；v05 发出去的 15 个 SED 库都重新做了对照（第 12.11 节）。造库的测试多 30 个（13 个要有模型），全量 157 个。M5 第三步完成（2026-12-12）：`make.libs` 里你自己的脚本和笔记（142 个文本文件）并进顶层的 `makelib/`，`docs/models.md` 写清第三方模型和 RADEX 从哪取、怎么编，一级目录按建成的样子记在第 8 节；测试多 4 个，全量 161 个。同一天稍后按你的意思撤回了并进来的脚本（顶层 `makelib/` 拿掉，`make.libs` 原样不动；`docs/models.md`、一级目录的记录和它的 1 个测试保留）；全量 158 个。makelib 的重新开发计划你已确认（第 12.14 节），按它的七步走：第 1 步（附加数据与 `setup`）和第 2 步（统一入口：种类、预设、`--set`、向导）已完成，你 2026-12-12 确认。第 3–7 步此后做完（第 12.14 节末尾的进度条目，全量 309 个测试）。M7 开始（2026-12-13，第 12.17 节）。 |
+| 状态 | v1.17（2026-12-14）。v1.0 已由你确认：你同意按本文执行，并对 12 个问题作了答复（第 12 节）。v1.1 更正了三条关于 v05 的事实（第 1.2 节、第 1.3 节、第 7 节第 1、2、10 条），来龙去脉见第 12.3 节。v1.2 记下你随后的三个答复（第 12.4 节）。v1.3 记下 M2 报告之后的答复（第 12.5 节）。v1.4 记下 M3 报告里需要你答复的五条（第 12.6 节）。v1.5 记下你的答复：M3 确认（第 12.6 节）。v1.6 记下 M4 报告里需要你答复的六条（第 12.7 节）。v1.7 记下你对这六条的答复，并更正了第 12.7 节里的三处错误（第 12.7 节末尾）。v1.8 记下 M4 的确认和余下几条的决定（第 12.7 节末尾、第 12.8 节），以及约束读法上的两处更正（第 12.8 节）。v1.9 记下 M5 的计划、第一步的结果和需要你定的六条（第 12.9 节）。v1.10 记下你对这六条的答复和库格式第 2 版的结果（第 12.10 节），并据此加两条需求：D6（每一行自己的参数）和 E6（用户用命令行造自己的库）。v1.11 记下 M5 第二步（SED 库的组装）的结果、你定的两处（双精度；0.63 µm 处用第二个多项式）和一条要你定的事（积分的步长）（第 12.11 节）。v1.12 记下你对第二步的确认和步长取 (a)（第 12.11 节末尾），以及第三步：`make.libs` 里你自己的脚本并进仓库、一级目录按建成的样子更新、第三方模型和 RADEX 的说明（第 12.12 节；第 8 节）。v1.13 记下你随后定的方向——makelib 重新用 Python 实现，旧脚本不拷贝进仓库——和据此做的撤回（第 12.13 节）。v1.14 记下你确认的 makelib 重新开发计划：统一入口、种类与默认范围、代码结构、附加数据、分步与门槛（第 12.14 节）。v1.15 记下七步做完、你对许可与附加数据包的答复，和每一项的出处与条款（第 12.15 节）。v1.16 记下两个包的链接（第 12.16 节），和你定的三件事：M6 先不做、版本号 6.0.0、`LICENSE` 的版权行；正式发布等你试用之后（第 12.17 节）。v1.17 记下收尾时的阶段总结与交接——做完了什么、现状、还剩什么、哪些等你定（第 12.20 节）。 |
+| 仍然待确认 | **这一阶段的开发收尾了：总结与交接在第 12.20 节。** M0–M5 做完并经你确认，makelib 七步做完，M6（Web 前端）你定了先不做；M7 做了第一批（版本号 `6.0.0.dev0`、`LICENSE`）、旧脚本的前向兼容、`michi2 init`、试用中提的六条、README 重写。还开着的都在第 12.20 节"等你定"的一览表里：你的试用和反馈（默认出不出 corner 图、`init` 的菜单、装好的包怎么取库）；发布的形式、何时打 tag、`LICENSE` 的年份；GitHub 的默认分支要不要改成 `refactor`；旧文件归拢的方案——你的流程脚本归档（已定）、别人的版权材料按科学界惯例（已定；其中一本书的一章建议删掉），整体方案和你那个未跟踪的目录还没答，这件事你说交给将来的 Agent，现在什么都没搬；CrabPdBI 原样的几处毛病要不要修；四分子宏里丰度连乘是不是本意；BC03 的两个 from_plang 库（等你给那两个 IDL 存档文件）。 |
+| 进度 | M0 已完成。M1（新核心的地基）完成，并已由你确认（2026-12-10）。M2（新库格式）完成，并已由你确认（2026-12-10）：ASCII、FITS、HDF5 三种格式的读写、转换与校验，核心和 Python 都能做、互相读得懂；仓库里全部 35 个现有的 ASCII 库走一遍 ascii → fits → h5 → ascii，数值逐位不变；新格式下算出的 χ² 与 ASCII 的一致；体积和读取时间的报告在 `design.md` 第 6 节。规范的全文在 `docs/library_format.md`。M3（求解器）完成，并已由你确认（2026-12-11）：精确枚举、MCMC、嵌套采样、按代价自动选择、`michi2-core run`、系数的边缘化；剖面与边缘化的对照报告在 `marginal_report.md`。M4（Python 包与命令行）完成，并已由你确认（2026-12-12）：`pip install` 带着编译好的核心；YAML 配置与 `michi2 init`；SED 和 SLED 各一条命令；v05 的两种表在 legacy 输出上与旧脚本逐字节相同；每个物理量有独立公式的测试；逐像素批量的第一版；用户指南在 `docs/user_guide.md`。2026-12-12 按你的答复改了两个默认值（滤光片曲线默认用，L_AGN 用每个模板自己的 Lbol），修掉随之暴露的四个问题；同一天把 SED 图按旧绘图脚本的画法重做，v05 的两种表改成解不超过 2 万个时才写，更正了约束读法上的两处问题（第 12.8 节）。包测试 59 个全过（原 42 个），全量 104 个。M5（造库并入）第一步完成（2026-12-12）：`michi2 makelib lvg`——RADEX 的 Python 驱动（并行、重试、每一次运行的记录）、配方（YAML）、CO 和 C I 的两个配方、每个库的库头写着它是怎么做的；与现有的库对照的结果在第 12.9 节。包测试 80 个，全量 125 个。同一天按你的答复把库格式升到第 2 版（D6）：FITS 和 HDF5 的库带着每一行自己的参数，LVG 的库在三种格式里完全等价——同一个演示用哪种文件拟合，写出的表逐字节相同；没有这种参数的库文件不变（第 12.10 节）。包测试仍是 80 个，全量 127 个。M5 第二步（SED 库的组装）完成（2026-12-12）：`michi2 makelib sed`——读 BC03、FSPS、Draine & Li 和 Mullaney 的输出，加 Calzetti 的消光，六类配方，包里 13 个配方，库头的记录；v05 发出去的 15 个 SED 库都重新做了对照（第 12.11 节）。造库的测试多 30 个（13 个要有模型），全量 157 个。M5 第三步完成（2026-12-12）：`make.libs` 里你自己的脚本和笔记（142 个文本文件）并进顶层的 `makelib/`，`docs/models.md` 写清第三方模型和 RADEX 从哪取、怎么编，一级目录按建成的样子记在第 8 节；测试多 4 个，全量 161 个。同一天稍后按你的意思撤回了并进来的脚本（顶层 `makelib/` 拿掉，`make.libs` 原样不动；`docs/models.md`、一级目录的记录和它的 1 个测试保留）；全量 158 个。makelib 的重新开发计划你已确认（第 12.14 节），按它的七步走：第 1 步（附加数据与 `setup`）和第 2 步（统一入口：种类、预设、`--set`、向导）已完成，你 2026-12-12 确认。第 3–7 步此后做完（第 12.14 节末尾的进度条目，全量 309 个测试）。M7 开始（2026-12-13，第 12.17 节）。试用之前你提的两件事（2026-12-13，第 12.18 节）和试用中提的六条（2026-12-14，第 12.19 节，`ce8ed4a`）都做完。2026-12-14 文档收尾：`README.md` 重写成现状，v05 的手册原文搬到 `docs/v05.md`，阶段总结与交接写在第 12.20 节（全量 340 个测试，CI 的跑法 314 个，CTest 17 个）。 |
 | 适用范围 | `Crab.Toolkit.michi2` 仓库（并入 `Crab.Toolkit.michi2.make.libs` 之后的新版本），以及取代现役 `michi2_v05` 的 C++ 新核心 |
 | 旧状态 | `master` 停在 `3d25eb7`（包含两个 LVG 脚本的修复），tag `v0.5-legacy` 指向它，已推送。此后的开发都在 `refactor` 分支。 |
 
@@ -938,6 +938,156 @@ LICENSE 版权写我: Daizhong Liu. 可以加个地点 Nanjing.
 - **`michi2 fit --legacy`**：求解走新核心的 `michi2 core legacy`——就是 v05 的搜索加 LM 拟合（Python 这一层新接了一条路：照常准备观测、库和约束，交给核心的 legacy 命令，再把它的表当 v05 的表读回来，同 `postprocess`）。`solver.legacy.sampling` 默认 10000（v05 的默认），`solver.legacy.walkers` 默认 1（等于 v05 的单线程，哪台机器上结果都一样；0 表示与线程数相同）。表格写成 ascii（IPAC）加 FITS，并写 `best-fit_param_*` 和 `chi-square_table_*`；v05 的 `fit.out` 和 `.info` 留在运行目录里。`--set` 可以叠在 `--legacy` 上面；`--legacy` 不能与 `--solver`、`--marginal` 同用，批量拟合也不走它。Arp220 的配置上试过：30 次采样 5 秒，同样的设置两次运行 `fit.out` 逐字节相同，walker 数不同则表不同；LVG 演示取采样数不少于模板数时每个模板都走到，最佳 χ² 是 52.3793，与 v05 的一致。
 
 测试：新文件 `tests/test_fit_command.py`（12 个）；因为默认值变了，旧测试里读表格的地方改成显式说明要 IPAC 和旧表（三个搭配置的辅助函数里统一处理），`postprocess` 的几个测试加 `--set outputs.old_tables=true`。
+
+### 12.20 阶段总结与交接（2026-12-14，v1.17）
+
+收尾之前你说（原话）："非常好，那我们做个阶段性总结吧。你把文档梳理梳理。首先，看看 README 文档能不能更新一下，这样子 GitHub 仓库直接访问的那个 README 文档也能是最新现状。然后也要说我们保持了前向兼容性，就之前调用 SED 拟合（`bin/michi2-run-SED-fitting-v5` 和 `bin/michi2_plot_SED_fitting_results_for_michi2_v05.py` 以及 `bin/michi2_v05`）都能兼容，LVG 的就不管它了。之后再看看我们的开发文档，哪些是已完成的，哪些是你认为还要继续改进的。比如说包括我上手使用，然后再反馈，这样将来的 Agent 能顺利接手优化任务。最后，我自己的流程脚本就归档吧，别人的版权材料具体是什么，符合科学界惯例的应该就行，不是严格要求一定要有版权。如果真的要有的话，我会去联系原作者，未追踪的文件有哪些？你可以告诉我，或者写在待办事项里面，将来我让另一个 Agent 来做。我感觉你这边的工作已经做得非常多，也非常好了，可以收尾。"
+
+这一节是给接手的人看的——你自己，或将来的 Agent：做完了什么，现状是什么，还剩什么，哪些等你定。来龙去脉在前面各节，这里只做汇总。
+
+#### 做完了的
+
+| 部分 | 做成了什么 | 确认 |
+|---|---|---|
+| M0 冻结与基线 | `master` 停在 `3d25eb7`，tag `v0.5-legacy`；测试骨架和 CI；LVG 演示数据脱敏；v05 的参考输出冻结在 `tests/baseline/` | 2026-12-10 |
+| M1 核心的地基 | CMake；读 ASCII 库；匹配规则；约束；数值稳定的线性求解；legacy 求解器（就是 v05 的搜索加 LM 拟合） | 你确认，2026-12-10 |
+| M2 库格式 | ASCII、FITS、HDF5 的读写、转换和校验，核心和 Python 互通；第 2 版带每一行自己的参数 | 你确认，2026-12-10 |
+| M3 求解器 | 精确枚举、MCMC、嵌套采样、按代价自动选择、证据、系数的边缘化 | 你确认，2026-12-11 |
+| M4 Python 包 | `pip install` 带着编好的核心；YAML 配置；`sed fit`、`lvg fit`、`batch`、`postprocess`；每个物理量有独立公式的测试；用户指南 | 你确认，2026-12-12 |
+| M5 造库 | `michi2 makelib`：13 个种类、36 个预设（做成 39 个库）；RADEX 的 Python 驱动；附加数据包和做好的库包挂在 `cosmos.ac.cn/michi2/` | 七步做完，2026-12-13（第 12.14、12.15 节） |
+| M7 第一批 | `LICENSE`（MIT，Daizhong Liu, Nanjing）；版本 `6.0.0.dev0`；scipy 写进依赖；CI 加一步"空环境装包并跑示例" | `bfec685` |
+| 前向兼容 | `michi2-run-SED-fitting-v5` 由新包拟合；`michi2 init` 会问、会解包 | `9f73db3`、`94aad5b`（第 12.18 节） |
+| 试用中的六条 | `lib deploy` 按配置；`init` 先问类型；表格默认 csv；`best_fit_sed.csv`；`michi2 fit`；`fit --legacy` | `ce8ed4a`（第 12.19 节） |
+| 文档收尾 | `README.md` 重写成现状（新包、安装、上手、与 v05 的兼容、造库、文档索引）；v05 的手册原文搬到 `docs/v05.md`；本节 | 2026-12-14 |
+
+M6（Web 前端）你定了先不做（第 12.17 节）。
+
+#### 现状：接手的人先看这些
+
+- **分支和版本。** 开发都在 `refactor`；`master` 是 v05。版本 `6.0.0.dev0`，没有打 tag，没有发布。GitHub 的默认分支还是 `master`，所以仓库首页显示的仍是旧 README（v05 的那份）：要让它显示新的，把默认分支改成 `refactor`，或者发布时把 `refactor` 并进 `master`。这个设置我没有动，等你（下面的表里）。
+- **测试。** 在检出的根目录下，三种跑法都要绿：
+
+  ```bash
+  python -m pytest -p no:cacheprovider -q --tb=short --show-capture=no                      # 全量（带真的 RADEX 和第三方模型时）
+  MICHI2_NO_TEX=1 MICHI2_REQUIRE_FORMATS=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+      python -m pytest -m "not slow"                                                          # 照 CI 的跑法
+  cd build && ctest                                                                          # C++ 核心
+  ```
+
+  跑之前不设 `MICHI2_RADEX`、`MICHI2_RADEX_DATA`、`MICHI2_SED_MODELS` 这三个环境变量（设了，测试就去别处找 RADEX 和模型）。2026-12-14 的数目：全量 340 个通过，CI 的跑法 314 个，CTest 17 个；CI 在 ubuntu-latest 和 macos-latest 上都是绿的。
+- **推进的规矩**（这几个月一直是这么做的，接手请照旧）：
+  1. 小步走，先写会失败的测试，再实现到它通过。
+  2. 每一步最后一次改动之后：**先暂存，再跑全量**（读 git 索引的测试看不见没暂存的文件；跑的时候不要再动仓库里的文件），提交，推送，等 CI 绿了再报告。
+  3. 按文件名暂存，不用 `git add -A`；用户的未跟踪目录（下面"未跟踪的文件"）不提交、不挪、不删，也不要 `git stash -u`。
+  4. **科学公式的任何改动都先报告并给出验算，用户同意才改。**
+  5. 工作量大的先给计划，等确认；取舍列出来请用户定。
+  6. LVG 演示数据不能写出它的源是谁（第 8 节）。提交之前扫三个词：那个源的名字，和跟它在一起的两个人名。三个词从 `~/Temp/20261130_*_LVG_*` 这个目录的名字里取（第一段和后两段），用 shell 变量，**只数个数、不打印上下文**——其中的一个会出现在普通的英文单词里，打印上下文就把它带出来了。扫四处：工作区的改动、没跟踪的文件（`demo/` 下的除外）、暂存的新行、提交消息。
+  7. 只在里程碑过了门槛时提交；等 CI 的轮询要低频、有限次（接口配额每小时 60 次）。
+- **不许动的东西。** `~/Cloud/Github/Crab.Toolkit.michi2.make.libs`（不是 git 仓库）只读：不挪、不改，从里面拷贝出来可以。旧脚本（SuperMongo、IDL）不拷贝进仓库。架构定了：通用的 C++ 核心、Python 命令行和适配层、FITS 和 HDF5 的库、MIT 许可；SED 的库一律双精度；λ = 0.63 µm 处用 Calzetti 律的第二个多项式；`calc_ltir` 的积分步长照旧库。不要自己去启动 Docker Desktop。
+- **环境。** `python` 是 `~/.venv/base`（包没有装在里面：用 `PYTHONPATH=src`，或者直接跑 pytest）。试用环境是 `~/.venv/michi2`（检出里 `pip install -e`，改了代码立刻生效），命令 `~/.venv/michi2/bin/michi2`。试用就是 `michi2 init` 然后 `michi2 fit michi2.yaml`（在一个空的目录里）。`michi2 lib deploy` 和 `michi2 init` 的解包都只在检出里能用——库是检出 `data/` 里的 zip 包，不在装的包里。
+- **发布的东西。** 附加数据包 `https://cosmos.ac.cn/michi2/michi2-third-party-2026-12-13.tar.gz`（`michi2 makelib setup --download` 取，校验和核对），做好的库包 `https://cosmos.ac.cn/michi2/michi2-libraries-2026-12-13.tar.gz`（手工解开，没有命令）。校验和写在 `docs/models.md` 第 10 节和 `src/michi2/makelib/_third_party.py` 的 `PUBLISHED`、`PUBLISHED_SHA256` 里。规矩：包不原地替换——重打就换日期、换名字，链接、校验和、`PUBLISHED` 和文档一起改。
+
+#### 还要做的，按先后
+
+**1. 你上手试用，再反馈。** 这一步排在最前：下面几个默认值都等它。试用时已经提的六条都做了（第 12.19 节）；试用中发现、还没定的在下面"等你定"的表里。
+
+**2. 旧文件归拢。** 你说这件事交给将来的 Agent。方案是我提的（下面第 2.1 节），四个问题你答了两个；没答的两个（整体方案、你那个未跟踪的目录）请将来再问一次，问清楚了再动。**现在什么都没搬。**
+
+**3. 发布之前。** 版本号改成 6.0.0（`pyproject.toml` 和 `src/michi2/__init__.py`，有一条测试把两者对上）；写 `CHANGELOG.md`；照着用户指南从头走一遍（约 1300 行，我自己写的，没有请人按它操作过）；定下装好的包怎么取库（下面表里的 c）；发布的形式和打 tag 等你；`src/michi2/core/_find.py` 的报错提示里写着 "pip install michi2"，发布之前它还不成立。
+
+**4. 可以以后再做。** CrabPdBI 原样融进来的几处毛病（要不要修等你）；四分子宏里丰度连乘是不是本意（等你）；BC03 的两个 from_plang 库（等你给那两个 IDL 存档文件）；SED 的 corner 图在后验很集中时 19×19 个小格太小（左上角标签的位置没有核实）；Web 前端（设计第 5 节的方案留着）。
+
+##### 2.1 旧文件的分类（我的方案；第三列是你的答复）
+
+| 类 | 内容 | 状态 |
+|---|---|---|
+| A 还在用的旧流程 | 见下 | 搬进 `legacy/`，保持能用。整体方案你没答 |
+| B 你自己的流程脚本 | 见下 | **归档**（你 2026-12-14 定的） |
+| C 被取代的版本 | 见下 | 我建议删掉。你没答 |
+| D 别人的东西 | 见下 | **符合科学界惯例就行**（你 2026-12-14 定的）；真要有许可，你去联系作者 |
+| E 未跟踪和被忽略的文件 | 见下 | 清单在下面；怎么处理你没答 |
+
+**A. 还在用的旧流程**——wrapper、两个画图脚本、demo 或测试按名字调用的（2026-12-14 用 grep 核过）：
+
+- `bin/michi2-run-SED-fitting-v5`、`bin/bin_setup.bash`、`bin/michi2-deploy-files`、`bin/bin_portable.sh`
+- `bin/michi2_filter_flux.py`，和 wrapper 点名调用的六个变体：`michi2_filter_flux_2sigma_fit_infrared_upper_limits.py`、`…_2sigma_no_radio_fit_infrared_upper_limits.py`、`…_2sigma_no_stellar_fit_infrared_upper_limits.py`、`…_2sigma_no_stellar_no_radio_fit_infrared_upper_limits.py`、`…_2sigma_no_dust_no_radio.py`、`…_2sigma_no_dust_no_radio_no_AGN.py`
+- `bin/michi2_plot_SED_fitting_results_for_michi2_v05.py`、`bin/michi2_read_lib_SEDs.py`、`bin/michi2_read_lib_SED`；`bin/michi2_plot_LVG_fitting_results.py`、`bin/michi2_read_lib_LVGs.py`；`bin/lumdist`、`bin/michi2_compute_delta_chisq_1sigma`（按 glibc 的版本选目录的包装）和它们在 `bin/bin_mac/`、`bin/bin_linux_glibc_2_14/` 里的二进制
+- `bin/michi2_v05`、`bin/bin_mac/michi2_v05_mac`、`bin/bin_linux_glibc_2_22/michi2_v05_linux_x86_64`——LVG 的旧流程直接跑它，回归测试也拿它当基线（`tests/baseline/`），所以先别删
+- `lib/python.readme.txt`、`lib/python/crabbin/`、`crabplot/`、`crabtable/`。两个画图脚本从自己所在的位置往上两级找 `lib/python/`，所以 `bin/` 和 `lib/` 要一起搬，保持并列
+- `SETUP.bash`、`SETUP.fish`
+
+**B. 你自己的流程脚本**（归档）：`bin/bin_aida/`（9 个）、`bin/bin_isaac/`（4）、`bin/bin_pipeline/`（17）、`bin/bin_topcat/`（1）、`batch/`（11）、`test/`（1）、`lib/idl/`；`bin/bin_magphys/` 里你自己的 `*_go*` 驱动脚本、`catalog_flux_go_fits.py`、`m_Filters*`（magphys 本身在 D）；`bin/compare_with_magphys_best_fit_sed/`；`bin/michi2-extract-flux`、`-v2`、`michi2_extract_flux_from_data_table.py` 及其 `_v2`、`_v3`、`…TODO_20181112.py`、`michi2_make_galaxy_SED.py`、`michi2_calc_lumdist.py`、`michi2_compute_infrared_signal_to_noise_ratio.py`、`michi2_convert_column_table_to_row_table.py`、`michi2_subtract_spectral_line_flux_contribution.py`、`michi2-command-line-arguments`、`michi2-plot-fitting-results`、`michi2-plot-results-of-fitting-5-components`、`bin_setup_by_dzliu.sh`；wrapper 没点名的其余 `michi2_filter_flux_*.py` 变体（它们是你自己的版本，不像是该删的）；`NOTES.md`（2026-08 文档那一轮记的五个毛病，都已在 `master` 上修好）。
+
+**C. 被取代的版本**（我建议删，等你）：
+
+- `bin/obsolete_20180111/`（13 个，3.8 MB，含 v03、v04 的二进制）、`bin/obsolete_20180206/`（9）、`bin/obsolete_20190108/`（22）
+- v04 和多出来的一份 v05：`bin/michi2_v04`、`bin/bin_mac/michi2_v04_mac`、`bin/bin_linux_glibc_2_14/michi2_v04_linux_x86_64` 及其 `_backup_gcc_up_to_4_8_5`、`bin/bin_mac/michi2_v05_mac_20181004`、`bin/michi2_plot_SED_fitting_results_for_michi2_v04.py`
+- 旧的画图脚本：`bin/michi2_plot_SED_fitting_results_obsolete.py`（和 `.readme.txt`），跟踪着的三个 `bin/michi2_plot_SED_fitting_results (backup 2018…).py`，`bin/michi2_filter_flux_2sigma_backup_20180214a.py`
+- `bin/michi2_make_galaxy_SED_test/`（69 个，5.3 MB）
+- 备份：`lib/idl/pdchi2_v01_Backup_20160717.pro`、`lib/python/crabplot/CrabPlot_backup_20181004a.py`、`CrabPlot_backup_20190104a.py`、`bin/bin_magphys/magphys_highz/_backup_fit_sed_highz_20180723_17h57m_different_parameters.f`、`data/deploy_SED/run_fitting_5_components_backup_2018*.sh`（两个）
+
+**不要按名字的规律删。** `data/lib_SED/ZZ.OBSOLETE.*.zip`（四个）和 `data/lib_SED/backup/`（两个）是库，不是脚本，其中 `backup/FSPS.Padova…` 有两个文件引用它。`bin/bin_linux_glibc_2_14/` 也不整个是过时的：`lumdist`、`michi2_read_lib_SED`、`michi2_compute_delta_chisq_1sigma` 这三个包装在 glibc 2.15 以下的 Linux 上要的就是这个目录里的文件。
+
+**D. 别人的东西**（都在 B 的目录里，跟着 B 走）：
+
+| 东西 | 在哪里 | 谁的 | 惯例上 |
+|---|---|---|---|
+| 一篇论文 | `note/Leja, Conroy, 2017 - SED fitting AGN - 1709.04469.pdf`（3.5 MB） | Leja & Conroy，arXiv | 论文是引用，不是再分发；arXiv 的 PDF 通常允许这样放。留着并引用可以，搬走时顺手删掉也可以 |
+| 一本书的一章 | `note/press1992chap15p6.pdf`（131 KB） | Press 等，*Numerical Recipes*（剑桥大学出版社） | **不符合惯例**：出版社不允许再分发书页，联系作者也没用。**建议从仓库里删掉** |
+| magphys 的 Fortran 程序 | `bin/bin_magphys/magphys_highz/fit_sed_highz.f`、`get_infrared_colors_highz.f`、`get_optic_colors_highz.f`、`make_zgrid.f`，以及 `original/` 和 `optimized_for_mac/` 里的副本 | E. da Cunha 和 S. Charlot（2015 年的高红移版），你改过的地方标着 "dzliu modified" | magphys 供科学研究使用，要求引用 da Cunha, Charlot & Elbaz (2008)；文件头保留着作者的署名。惯例上可以留着并引用；要严格的话给 da Cunha 写信 |
+| magphys 的 IDL 画图脚本 | 同一目录的 `plot_sed.pro`、`plot_sed_highz_photoz.pro`、`convert_sed.pro`，`bin/bin_magphys/magphys_lowz/plot_sed.pro` | da Cunha 的，"largely modified by dzliu" | 同上 |
+| 滤光片库 | `bin/bin_magphys/updated_magphys_filters_20171226/`、`…_20180318/`（`FILTERBIN.RES`、`filter.dec`、`filters.log`；第二个 1 MB） | 各天文台的滤光片曲线，BC03/magphys 的格式（`filter.dec` 最早是 1993–1999 年的） | 滤光片曲线是公开的数据，惯例上注明出处就可以再分发 |
+
+**E. 未跟踪和被忽略的文件**（2026-12-14 `git status` 的结果）：
+
+- 没跟踪、也没被忽略的，只有一个，是你的：`demo/SED_fitting_michi2/ID_628146/output_plot_example/`（`fit_5.best.pdf`、`fit_5.pdf`）。搬 `demo/` 之前要你定：跟着走，还是你自己先挪走。
+- 被 `.gitignore` 挡住的（git 看得见、不收）：
+  - `bin/` 下三个没跟踪的备份：`michi2_plot_LVG_fitting_results (backup 20221029 17h36m).py`、`… (backup 20221103 15h21m).py`、`… (backup 20261210 00h52m).py`——规则是 `*backup*`。注意这条规则也会悄悄挡住任何名字里带 backup 的新文件
+  - `.DS_Store`（12 处）、`.smhist`（`data/deploy_SED/filters/` 和它下面的 `Subaru/`）、Python 的字节码（`bin/__pycache__/`、`lib/python/**/__pycache__/`、`lib/python/crabplot/CrabPlot.pyc`、`src/michi2/**/__pycache__/`、`tests/**/__pycache__/`）
+  - 构建和工具留下的：`build/`（91 MB）、`src/michi2.egg-info/`、`.pytest_cache/`、`demo/**/run_*/`（demo 的工作目录）
+  - 第三方数据 `data/third_party/{bc03,dl07,dl14,fsps,hfls3,mullaney,radex,siebenmorgen}`（约 770 MB），是 `michi2 makelib setup` 放的，按设计不进 git（只跟踪它的一份 README）
+
+##### 2.2 搬迁会动到的地方（给做这件事的 Agent）
+
+- `bin/michi2-run-SED-fitting-v5` 里回头找包的那条路是 `../src`，搬进 `legacy/bin/` 之后是 `../../src`。
+- 两个画图脚本按自己的位置往上两级找 `lib/python/`（见 A）。
+- `tests/legacy_commands.py`（`BIN = REPO / 'bin'`、`REPO / 'SETUP.bash'`、LVG demo 的路径）；`tests/test_repository_layout.py` 的 `TOP_LEVEL`（一级目录是一张写死的名单，加了 `legacy/` 要改，删掉的目录也要改）；`tests/test_legacy_scripts_compile.py` 的两张名单；读 demo 路径的 `tests/test_demos.py`、`tests/test_init.py`、`tests/test_legacy_wrapper.py`、`tests/test_makelib.py`；`tests/baseline/README.md` 和 `make_baseline.py`；`.github/workflows/ci.yml` 里"空环境装包并跑示例"那一步的 demo 路径。
+- 文档：`README.md` 的"Compatible with michi2 v05"一节、`docs/v05.md`、用户指南第 1、7、8 节。
+- 我原先还提过两件，你都没答，做之前再问：`demo/` 拆成 `examples/` 和 `tests/fixtures/`；LVG 的 demo 改成走 `michi2 core legacy`——**这一件不做**（你 2026-12-14 说 LVG 的不管了，demo 照旧直接跑 `michi2_v05`）。
+- 做的顺序：先问清楚没答的两个问题 → 一个单独的提交只做搬迁（`git mv`，不改内容）→ 改上面列的路径 → 暂存之后跑三种测试 → 再用一个单独的提交做删除。
+
+#### 等你定的（一览）
+
+| | 事 | 现在的样子 | 我的建议 |
+|---|---|---|---|
+| a | 默认的运行要不要出 corner 图 | 后验分布在 20 个以上的解上才画；默认的精确枚举通常不出，`--solver mcmc` 或 `nested` 才出 | 等你试用后定 |
+| b | `michi2 init` 的菜单要不要扩 | 恒星库五个、尘埃是 2010 版的暖、冷一对、qIR 固定 2.4；Siebenmorgen 的 AGN、FIR 40–122 那一版要在 YAML 里自己改 | 等你用过再说；要扩的话先给计划 |
+| c | 装好的包（没有检出）怎么取库 | 库包挂在 `cosmos.ac.cn`，没有命令去取；`lib deploy`、`init` 的解包都只在检出里能用 | 加一条命令（比如 `michi2 lib fetch`）：下载已公布的库包、核对校验和、解开 |
+| d | 发布的形式、何时打 tag | 没发布，没 tag，版本 `6.0.0.dev0` | 等你；发布时版本改成 6.0.0 |
+| e | `LICENSE` 的年份 | 2026 | 发布在明年就写成两个年份的区间 |
+| f | GitHub 的默认分支 | `master`（首页显示的是旧 README） | 改成 `refactor`，或发布时合并；我没动 |
+| g | 旧文件归拢的整体方案 | 第 2.1 节；A 搬进 `legacy/`、B 跟着归档、C 删掉 | 你点头了再动 |
+| h | 你那个未跟踪的目录（E） | 在 `demo/` 里 | 搬 `demo/` 之前你定 |
+| i | `note/press1992chap15p6.pdf` | 在仓库里 | 删掉（D） |
+| j | CrabPdBI 原样的几处毛病 | 没改 | 要修的话先列给你看 |
+| k | 四分子宏里丰度连乘 | 照旧宏原样实现 | 是不是本意，你确认 |
+| l | BC03 的两个 from_plang 库 | 没做 | 等你给那两个 IDL 存档文件 |
+| m | wrapper 的一处怪处 | `-lib-dust DL07` 对应的是 2010 版的文件 | 原样保留，不改 |
+
+#### 接手的人容易踩的坑（都真的踩过）
+
+- 测试里凡是会写到用户 home 下的（`~/.michi2/libraries`），先由 fixture 把它指到临时目录再跑。有一次测试把 95 MB 解进了你的 home（已经删了）。
+- argparse 的 `add_mutually_exclusive_group` 冲突时是 `SystemExit(2)`；这个包的规矩是"一句话说清哪里错、退出码 1"，所以冲突要自己检查。
+- 临时输出目录一律写绝对路径——相对路径曾经把 644 MB 写进了仓库。
+- `.gitignore` 的 `*backup*` 会悄悄挡住带 backup 的文件（见 E）。
+- 测试里依赖平台的地方要把平台钉住（`05dd3c7` 在 ubuntu 上就是挂在这上头）。
+- YAML 把带前导零的整数读成八进制。
+- 库的格式：第一个参数变得最快（`_repeated` 慢、`_tiled` 快）；新库先过 `lib.check`，别凭记忆判快慢。
+- 核函数的常数和乘除顺序要照参照库当初的算法（太阳质量先 kg 再 g，换算因子合成一个）；两处结果有差别，原因要拿数验，不能猜。摘要的基线要两个平台都比得上（算式里不能有相消，比如 `1 − exp(−x)`）。
+- RADEX：线宽的下限是单精度的 1e-3；可执行文件依赖编译机上的 libgfortran；跑完留一个 `radex.log`；SuperMongo 写给 RADEX 的数是十位有效数字。
+- 嵌套采样遇到离散的格点必须整层去掉；剪枝的门限要相对精确的权重。
+- 打好的包要用 `--download` 真解一遍核对（`make.libs` 里 Linux 的 `radex_LVG` 没有执行位）。
+- 画图时 NaN 用黑色（`set_bad`）。
 
 ## 附录 A：18 项答复与本文的对应
 

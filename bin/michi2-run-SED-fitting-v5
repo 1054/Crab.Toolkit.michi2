@@ -23,7 +23,7 @@ if ! type michi2 > /dev/null 2>&1; then
             PYTHONPATH="$michi2_src${PYTHONPATH:+:$PYTHONPATH}" python3 -m michi2.cli "$@"
         }
     else
-        echo "Error! The new michi2 is not found: install the package (pip install Crab.Toolkit.michi2), or run this script from a checkout of it."
+        echo "Error! The new michi2 is not found: install the package (pip install . in a checkout of it), or run this script from a checkout of it with its core built."
         exit 255
     fi
 fi

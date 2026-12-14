@@ -36,11 +36,15 @@ CFITSIO and HDF5 are optional: CMake uses them when they are on the machine
 (FITS and HDF5 libraries), and the package is built without them otherwise.
 
 ```bash
-git clone https://github.com/1054/Crab.Toolkit.michi2
+git clone -b refactor https://github.com/1054/Crab.Toolkit.michi2   # michi2 6 is on refactor; master is michi2 v05
 cd Crab.Toolkit.michi2
 pip install .            # or: pip install -e .   to work on the package itself
 michi2 --version
 ```
+
+The manual of michi2 v05 is in [`v05.md`](v05.md), and what of v05 works with
+this version in the README of the repository ("Compatible with michi2
+v05").
 
 Python 3.10 or later, with `numpy`, `scipy`, `pyyaml`, `astropy` and
 `matplotlib` (put on by `pip`; scipy is needed by astropy's cosmology too, for
