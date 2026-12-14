@@ -1090,6 +1090,7 @@ M6（Web 前端）你定了先不做（第 12.17 节）。
 - 嵌套采样遇到离散的格点必须整层去掉；剪枝的门限要相对精确的权重。
 - 打好的包要用 `--download` 真解一遍核对（`make.libs` 里 Linux 的 `radex_LVG` 没有执行位）。
 - 画图时 NaN 用黑色（`set_bad`）。
+- CI 的 ubuntu 用的是 GCC，这台机器上默认是 clang：改了 C++ 之后，推送前先用 GCC 在仓库外的一个目录里把核心连测试编一遍、跑一遍 ctest——这台机器上有 `/opt/local/bin/g++-mp-15`：`cmake -S . -B <仓库外的目录> -DCMAKE_CXX_COMPILER=/opt/local/bin/g++-mp-15 -DMICHI2_BUILD_TESTS=ON`。2026-12-15 一个新测试少了 `<cstring>`，clang 碰巧能编过、GCC 不能，CI 红了一次（`b7ddd07`）；CI 的日志要登录才能读，是这么复现出来的。
 
 ### 12.21 试用反馈（一）：一条看不懂的提示；顺带查出的滤光片一列（2026-12-15，v1.18）
 
@@ -1195,7 +1196,7 @@ Done: /path/to/output
 
 **不依赖第三方库**：排版和颜色在 `src/michi2/report.py`，自己写的。
 
-**测试**：`tests/test_report.py`（10 个：提示归组、长串折叠、数字和时长、颜色的开关、进度行在终端上刷新和在文件里成行、折行不看颜色码、一次拟合的完整输出、核心的进度行怎么读、`core.run` 的 `watch`、`--verbose` 下拟合的输出里有核心的进度）；C++ 的 `core/tests/test_progress.cpp`（CTest 从 17 个到 18 个）；旧测试里按旧版式写死的 4 处断言改成新版式（`test_fit_command.py` 1 处、`test_makelib.py` 3 处）。不带 `say` 的调用（库的直接调用）输出与以前相同。
+**测试**：`tests/test_report.py`（10 个：提示归组、长串折叠、数字和时长、颜色的开关、进度行在终端上刷新和在文件里成行、折行不看颜色码、一次拟合的完整输出、核心的进度行怎么读、`core.run` 的 `watch`、`--verbose` 下拟合的输出里有核心的进度）；C++ 的 `core/tests/test_progress.cpp`（CTest 从 17 个到 18 个）；旧测试里按旧版式写死的 4 处断言改成新版式（`test_fit_command.py` 1 处、`test_makelib.py` 3 处）。不带 `say` 的调用（库的直接调用）输出与以前相同。第一次推送（`b7ddd07`）在 ubuntu 上红了一次：新测试用了 `strlen` 没包含 `<cstring>`，clang 能编、GCC 不能；补上之后 GCC 和 clang 下 CTest 都是 18 个（第 12.20 节"踩过的坑"里加了一条）。
 
 ## 附录 A：18 项答复与本文的对应
 
