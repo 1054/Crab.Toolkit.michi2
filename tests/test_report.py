@@ -6,8 +6,15 @@ is a line now and then elsewhere."""
 import io
 import time
 
+import pytest
+
+import legacy_commands as L
+import test_package_batch  # noqa: F401 (its fixtures)
 from michi2 import report, tables
 from michi2.cli import main
+from test_package_sed import AS_V05, a_configuration
+
+needs_libraries = pytest.mark.skipif(not L.sed_libs_available(), reason='the libraries of the Arp220 run are not in this checkout')
 
 
 class Tty(io.StringIO):
@@ -225,3 +232,19 @@ def test_a_fit_shows_the_progress_of_the_core(tmp_path, lvg_dir, capsys):
     assert any('/ 5576' in line and '(combinations)' in line for line in between)  # the core says at least once
     assert all(report.visible(line).startswith(' ' * 10) for line in between)
     assert 'the best chi2 52.3793 at templates 3620' in between[-1]  # (how long it took is not for the test to say)
+
+
+@needs_libraries
+def test_the_sections_painted_as_on_a_terminal(sed_dir, capsys):
+    """With the colours on, as on a terminal (--color always): the style of every note reaches the painter as styles. The trial of
+    2026-12-15 stopped at `KeyError: ()` right after the Data line -- a fit on a terminal was the one case no test had made (the
+    others run through a pipe, where nothing is painted)."""
+    a_configuration(sed_dir, sed=AS_V05, run={'output_dir': 'run'}, outputs={'tables': ['csv'], 'old_tables': False, 'plots': False},
+                    solver={'type': 'enumerate'})
+    capsys.readouterr()  # (the configuration written above said so)
+    assert main(['sed', 'fit', str(sed_dir / 'michi2.yaml'), '--color', 'always']) == 0
+    out = capsys.readouterr().out
+    assert '\x1b[1;36m' in out and '\x1b[1m' in out and '\x1b[2m' in out  # the title, the labels, what is dim (the notes of these points)
+    plain = report.visible(out)
+    assert plain.splitlines()[1] == 'SED fit  z = 0.018126' and '88 points fitted' in plain  # (the configuration names no source)
+    assert any(line.startswith('Result    chi2 = ') for line in plain.splitlines()) and any(line.startswith('Output    ') for line in plain.splitlines())

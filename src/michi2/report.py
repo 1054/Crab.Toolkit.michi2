@@ -301,7 +301,7 @@ def input_said(say, config, context, source=None):
     else:
         say.field('Data', where)
     for style, text, standing in said_notes(say, context.notes):
-        say.bullet(text, style, wrap=not standing[0])
+        say.bullet(text, *style, wrap=not standing[0])
     say.said_notes = list(context.notes)
     say.field('Libraries')
     names = [component.name for component in context.components]
@@ -319,7 +319,8 @@ def said_notes(say, notes):
     -- [(its style, its text, (whether it stands as it is))]."""
     if say.verbose:
         return [(('dim',), 'note: ' + note, (True,)) for note in notes]
-    return [(style if style else (('dim',) if standing else ()), text, (standing,)) for style, text, standing in fold(notes)]
+    # (fold gives a style as a word where there is one, and () where there is none: a tuple of styles either way)
+    return [(((style,) if isinstance(style, str) else ()) or (('dim',) if standing else ()), text, (standing,)) for style, text, standing in fold(notes)]
 
 
 def result_said(say, fit, notes=False):
