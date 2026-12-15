@@ -248,3 +248,39 @@ def test_the_sections_painted_as_on_a_terminal(sed_dir, capsys):
     plain = report.visible(out)
     assert plain.splitlines()[1] == 'SED fit  z = 0.018126' and '88 points fitted' in plain  # (the configuration names no source)
     assert any(line.startswith('Result    chi2 = ') for line in plain.splitlines()) and any(line.startswith('Output    ') for line in plain.splitlines())
+
+
+def test_chains_that_did_not_converge_are_said_to_be():
+    """What is wrong with the chains, from the diagnostics of the core, and what to do; nothing when they converged, or when there
+    were no chains (the trial of 2026-12-15: chains ended in different clusters, and the table looked like any other)."""
+    had = {'solver': 'mcmc', 'converged': False, 'split': True, 'rhat_max': 1.01, 'ess_min': 100.0, 'chi2': {'rhat': 1.006, 'ess': 1062.7},
+           'index': [{'component': 'stellar', 'what': {'rhat': 1.0100083, 'ess': 739.3}},
+                     {'component': 'cold_dust', 'what': {'rhat': 1.0171, 'ess': 128.4}},
+                     {'component': 'radio', 'what': {'rhat': 1.00136, 'ess': 2243.5}}]}
+    assert report.chains_text(had, 332640) == (
+        'the chains have not converged: the chains end in different clusters of solutions; the largest R-hat is 1.017, of cold_dust '
+        '(1.01 at most wanted). Make them longer (solver.mcmc.draws) or start more of them (solver.mcmc.chains), or fit every combination '
+        'exactly: --solver enumerate, 332 640 combinations here.')
+    few = {'solver': 'mcmc', 'converged': False, 'split': False, 'rhat_max': 1.01, 'ess_min': 100.0,
+           'index': [{'component': 'cloud', 'what': {'rhat': 1.2, 'ess': 7.9}}]}
+    assert report.chains_text(few) == ('the chains have not converged: the largest R-hat is 1.200, of cloud (1.01 at most wanted); the smallest '
+                                       'effective sample size is 8, of cloud (100 at least wanted). Make them longer (solver.mcmc.draws) or '
+                                       'start more of them (solver.mcmc.chains).')
+    assert report.chains_text({'solver': 'mcmc', 'converged': True}) == '' and report.chains_text({'solver': 'enumerate', 'converged': False}) == ''
+
+
+def test_a_fit_by_chains_says_whether_they_converged(tmp_path, lvg_dir, capsys):
+    """`michi2 fit --solver mcmc`: the chains did not converge -- said in yellow after the fitting, with what to do; converged, nothing
+    is said. (Which it is comes from what the core recorded, not from here: a number may differ by a last bit between platforms.)"""
+    path = tmp_path / 'lvg' / 'michi2.yaml'
+    assert main(['init', '--lvg', '-o', str(path), '--observation', 'lines.txt']) == 0
+    capsys.readouterr()
+    assert main(['fit', str(path), '--solver', 'mcmc', '--no-plots', '--color', 'always', '--set', 'outputs.old_tables=false']) == 0
+    out = capsys.readouterr().out
+    import json
+    converged = json.loads((tmp_path / 'lvg' / 'output' / 'core' / 'diagnostics.json').read_text())['converged']
+    lines = report.visible(out).splitlines()
+    before = ' '.join(line.strip() for line in lines[:next(k for k, line in enumerate(lines) if line.startswith('Result'))])  # (it is cut into lines)
+    assert ('the chains have not converged' in before) == (not converged)
+    assert ('the largest R-hat is' in before) == (not converged) and ('--solver enumerate, 5576 combinations here' in before) == (not converged)
+    assert (('\x1b[33m' in out) == (not converged))  # in yellow

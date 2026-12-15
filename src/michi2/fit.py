@@ -132,9 +132,16 @@ def _fit_once(config, adapter, base, core, directory, log, want, say=None):
         log('  ' + output.strip().splitlines()[-1] if output.strip() else '')
     run = CoreRun(directory / 'core')
     fit = adapter.interpret(run, preparation)
+    from . import report
     if say is not None:
-        from . import report
         say.under('%s; %s' % (report.duration(seconds), report.best_text(fit)), 'bold')
+    # chains that did not converge: said, for what they give is not the posterior (not written anywhere on its own before)
+    warning = report.chains_text(run.diagnostics, adapters_base.combinations(preparation.context.components, preparation.context.constraints))
+    if warning:
+        if say is not None:
+            say.under(warning, 'yellow')
+        else:
+            log('  ' + warning)
     files = {}
     read = [preparation.context.observation.get('file')] + [str(component.library) for component in preparation.context.components]
     # the configuration as it was used -- the constraints as the core reads them, the prior of the coefficients --, and where it all came from

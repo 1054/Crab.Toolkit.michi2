@@ -231,6 +231,24 @@ The file says whether it is a `sed` fit or an `lvg` fit (`fit_type`), so that
 | `lvg` | `distance_mpc`; `helium_factor` (1.36; 1.0 for H2 only) |
 | `batch` | section 6 |
 
+**Chains, or every combination exactly.** `auto` (the default) fits every
+combination of the templates exactly when that costs less than
+`budget_seconds`, and runs Markov chains otherwise. For a few hundred
+thousand combinations the enumeration is a matter of a second or two -- with
+332 640 combinations and four ASCII libraries, 0.8 s of reading the
+libraries and 0.4 s of fitting --, and it leaves nothing out: chains have
+nothing to add there. Chains are for the combinations too many to be counted
+one by one. A chain walks from combination to combination, a step being one
+least-squares fit of the coefficients (about ten microseconds with 16 points
+and 4 components, so 4 chains of 12 000 steps take a tenth of a second; a
+chain has a thread of its own, so 4 chains use 4 threads whatever is said).
+What is slower is the eye, not the fit: whether what the chains say is the
+posterior is another matter, and the fit says so on the terminal when its
+chains did not converge (section 11). The table of such a fit is not the
+posterior: make the chains longer (`solver.mcmc.draws`), start more of them
+(`solver.mcmc.chains`), or fit every combination exactly when that can be
+done (`--solver enumerate`).
+
 **Constraints.** A component is named by its name, a parameter by its name or
 by `PAR<number>`: `warm_dust_INDEX = cold_dust_INDEX` (the warm and the cold
 dust share one grid point), `cold_dust_Umin GE 5`,
@@ -1373,3 +1391,10 @@ Done: /path/to/output
 - Colours only on a terminal (`--color auto`, the default; `NO_COLOR` says
   never): the title, the labels, the chi2, the progress line. In a file the
   words are the same with nothing that paints.
+- Chains that did not converge are said so, in yellow, after the fitting:
+  what is wrong with them -- they end in different clusters of solutions, an
+  R-hat above what is wanted (`solver.mcmc.rhat_max`), an effective sample
+  size below it (`solver.mcmc.ess_min`) -- and what to do (section 4). A fit
+  by chains that converged says nothing of it; what the chains said of
+  themselves is in `core/diagnostics.json` (`converged`, `split`, the R-hat
+  and the effective size of every quantity).

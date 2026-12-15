@@ -275,6 +275,30 @@ def fitting_text(config, context, threads=None, legacy=False):
     return kind + on
 
 
+def chains_text(diagnostics, total=None):
+    """What is wrong with chains that did not converge -- from the diagnostics of the core --, and what to do about it; '' when they
+    converged (or there were no chains). Said on the terminal, for the table of a fit whose chains did not converge is not the
+    posterior (the trial of 2026-12-15: 4 chains of 12 000 steps, ended in different clusters, and not a word of it)."""
+    if diagnostics.get('solver', 'mcmc') != 'mcmc' or diagnostics.get('converged', True):
+        return ''
+    said = []
+    if diagnostics.get('split'):
+        said.append('the chains end in different clusters of solutions')
+    wanted, least = diagnostics.get('rhat_max', 1.01), diagnostics.get('ess_min', 100.0)
+    hats = [(entry['what']['rhat'], entry['component']) for entry in diagnostics.get('index', [])]
+    if 'chi2' in diagnostics:
+        hats.append((diagnostics['chi2']['rhat'], 'chi2'))
+    large = [hat for hat in hats if hat[0] > wanted]
+    if large:
+        said.append('the largest R-hat is %.3f, of %s (%g at most wanted)' % (max(large)[0], max(large)[1], wanted))
+    small = [(entry['what']['ess'], entry['component']) for entry in diagnostics.get('index', []) if entry['what']['ess'] < least]
+    if small:
+        said.append('the smallest effective sample size is %.0f, of %s (%g at least wanted)' % (min(small)[0], min(small)[1], least))
+    text = 'the chains have not converged' + (': ' + '; '.join(said) if said else '') + '.'
+    return text + (' Make them longer (solver.mcmc.draws) or start more of them (solver.mcmc.chains)%s' % (
+        ', or fit every combination exactly: --solver enumerate, %s combinations here.' % thousands(total) if total else '.'))
+
+
 def best_text(fit):
     """The best solution of a fit in a line: its chi2, and the template it takes from each library."""
     if fit.best < 0:
