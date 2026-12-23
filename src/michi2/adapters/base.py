@@ -393,6 +393,19 @@ def pairs_of(config, quantities, primary):
     return [(a, b) for i, b in enumerate(primary) for a in primary[:i] if a in names and b in names]
 
 
+def without_the_same_values(quantities):
+    """The quantities without the ones another has the values of: of components a constraint holds to the same
+    values (the abundance ratios two clouds share, say), the second of them says nothing the first does not,
+    and on the corner and the maps of chi2 they are one column the same. Of the tables they are both, for
+    there a value of every component is one."""
+    kept, values = [], []
+    for quantity in quantities:
+        if not any(np.array_equal(quantity.values, other) for other in values):
+            kept.append(quantity)
+            values.append(quantity.values)
+    return kept
+
+
 def standard_plots(fit, directory, config, formats, main=None, name='fit', delta=1.0, primary=(), as_v05=False):
     """The plots every fit has, written into `directory`: the figure `main` (a function of the fit, or None) as `<name>`, the chi2
     distribution as `chisq` (the pairs of `primary`), a corner plot of the posterior when it is spread over enough solutions for one to
@@ -407,7 +420,7 @@ def standard_plots(fit, directory, config, formats, main=None, name='fit', delta
     if main is not None and fit.channels:
         with plotting.look() if as_v05 else contextlib.nullcontext():
             written += plotting.save(main(fit), directory / name, formats, tight=not as_v05)
-    shown = [quantity for quantity in fit.quantities if quantity.legacy and quantity.varied]
+    shown = without_the_same_values([quantity for quantity in fit.quantities if quantity.legacy and quantity.varied])
     if shown and len(fit.solutions):
         pairs = [(fit.quantity(a), fit.quantity(b)) for a, b in pairs_of(config, shown, primary)]
         figure = plotting.chisq_maps(shown, fit.solutions.chi2, delta, pairs, columns=4,
@@ -682,6 +695,10 @@ def solver_spec(config, components):
         spec['enumerate']['keep_states'] = total <= 2000000
     for name in ('mcmc', 'nested'):
         spec[name] = dict(solver[name])
+    # what the core is not told: the chains that did not converge are made longer in the Python of the fit
+    # (fit.py, solver.mcmc.auto_extend and retries), and the core runs each time as the spec of it says
+    spec['mcmc'].pop('auto_extend', None)
+    spec['mcmc'].pop('retries', None)
     return spec
 
 

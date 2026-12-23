@@ -469,3 +469,15 @@ def test_library_deploy_and_info(tmp_path, capsys):
     assert '5576 templates' in out and 'T_{kin}' in out and 'PAR1' in out
     assert cli.main(['lib', 'deploy', 'LVG', 'no-such-library']) == 1
     assert 'no-such-library' in capsys.readouterr().err
+
+
+def test_the_corner_says_a_shared_abundance_once():
+    """Of components a constraint holds to the same values (the abundance ratios two clouds share), the corner and
+    the maps of chi2 say one of them: the second says nothing the first does not. Of the tables they are both."""
+    import numpy as np
+    from michi2.adapters.base import Quantity, without_the_same_values
+    values = np.array([1.0, 2.0, 2.0])
+    two = [Quantity('X_1', 'X', '', values, 'a', False, {}), Quantity('X_2', 'X', '', values.copy(), 'b', False, {})]
+    assert [one.name for one in without_the_same_values(two)] == ['X_1']
+    different = two + [Quantity('Y_1', 'Y', '', np.array([3.0, 1.0, 1.0]), 'b', False, {})]
+    assert [one.name for one in without_the_same_values(different)] == ['X_1', 'Y_1']
