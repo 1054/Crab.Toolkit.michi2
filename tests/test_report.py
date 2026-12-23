@@ -284,3 +284,32 @@ def test_a_fit_by_chains_says_whether_they_converged(tmp_path, lvg_dir, capsys):
     assert ('the chains have not converged' in before) == (not converged)
     assert ('the largest R-hat is' in before) == (not converged) and ('--solver enumerate, 5576 combinations here' in before) == (not converged)
     assert (('\x1b[33m' in out) == (not converged))  # in yellow
+
+
+def test_a_best_without_samples_is_said_to_be():
+    """The best of an enumeration whose space was too wide to keep the chi2 of: the core found it and wrote it in bestfit.json,
+    yet the samples are empty and the tables come out empty -- said, instead of a bare no solution (the run of the trial of
+    2026-12-23: 305 270 784 combinations of two components, over the 2^27 the enumeration kept, and not a word of it)."""
+    from types import SimpleNamespace
+
+    import numpy as np
+    from michi2.adapters.base import Solutions
+
+    class A_fit_of_no_samples:
+        def __init__(self):
+            self.solutions = Solutions(np.array([]), np.empty((0, 2), dtype=int), np.empty((0, 2)), np.empty((0, 2, 1)))
+
+        @property
+        def best(self):
+            return self.solutions.best
+
+    fit = A_fit_of_no_samples()
+    run = SimpleNamespace(bestfit={'chi2': 13.451908566830069, 'components': [{'index': 1470}, {'index': 29273}]},
+                          samples_head={'count': 0}, diagnostics={'solver': 'enumerate', 'combinations': 305270784})
+    assert report.best_text(fit, run) == ('the best chi2 13.4519 at templates 1470 29273; but no posterior was drawn: the space of '
+                                          '305 270 784 combinations is over what the enumeration keeps the chi2 of (two GiB of them, '
+                                          '536 870 912 at most), so the tables come out empty -- fit a narrower space')
+    little = SimpleNamespace(bestfit={'chi2': 2.0, 'components': [{'index': 0}]}, samples_head={'count': 0}, diagnostics={})
+    assert report.best_text(fit, little) == 'the best chi2 2 at templates 0; but its samples are empty'
+    assert report.best_text(fit) == 'no solution was fitted'
+    assert report.best_text(fit, SimpleNamespace(bestfit={}, samples_head={'count': 0}, diagnostics={})) == 'no solution was fitted'

@@ -134,7 +134,7 @@ def _fit_once(config, adapter, base, core, directory, log, want, say=None):
     fit = adapter.interpret(run, preparation)
     from . import report
     if say is not None:
-        say.under('%s; %s' % (report.duration(seconds), report.best_text(fit)), 'bold')
+        say.under('%s; %s' % (report.duration(seconds), report.best_text(fit, run)), 'bold')
     # chains that did not converge: said, for what they give is not the posterior (not written anywhere on its own before)
     warning = report.chains_text(run.diagnostics, adapters_base.combinations(preparation.context.components, preparation.context.constraints))
     if warning:

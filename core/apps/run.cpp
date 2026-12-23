@@ -32,6 +32,12 @@ namespace {
 using nlohmann::json;
 using Clock = std::chrono::steady_clock;
 
+// The combinations whose chi2 is kept for the drawing of the posterior and the search of the local minima:
+// a float of 4 bytes a combination. Two GiB of them: a space of combinations up to 536 870 912. Over one
+// so wide, no posterior is drawn and the tables of the parameters are empty -- the best fit and the
+// evidence still are written --, for the array of the chi2 alone would take more than the budget.
+constexpr unsigned long long KEPT_FOR_SAMPLES = (2ull * 1024 * 1024 * 1024) / sizeof(float);
+
 double seconds_between(Clock::time_point from, Clock::time_point to) { return std::chrono::duration<double>(to - from).count(); }
 
 [[noreturn]] void usage(const std::string& message = {}) {
@@ -375,7 +381,7 @@ unsigned long long number_of(const Model& model, const State& state) {
 }
 
 Result solve_enumerate(const Model& model, const Spec& spec, size_t threads, double floor = NAN, Progress* progress = nullptr) {
-    const Enumeration found = enumerate(model, threads, size_t(spec.enumerate.samples), spec.seed, size_t(spec.enumerate.minima), 1ull << 27,
+    const Enumeration found = enumerate(model, threads, size_t(spec.enumerate.samples), spec.seed, size_t(spec.enumerate.minima), KEPT_FOR_SAMPLES,
                                         spec.enumerate.keep_states, floor, progress);
     if (found.fitted == 0 || !std::isfinite(found.log_sum)) {  // (with the coefficients integrated out, every combination can be worth nothing)
         throw Error("no combination of the templates is allowed by the constraints, or none is worth anything: nothing to fit");

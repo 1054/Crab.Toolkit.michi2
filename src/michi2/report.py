@@ -10,14 +10,16 @@ The words are the same on a terminal, in a file and in a pipe; only the colours 
 terminal (`--color always` paints anyway, `never` does not). No third-party module is needed.
 """
 
+import math
 import os
 import re
 import shutil
 import sys
 import textwrap
 import time
-import math
 from pathlib import Path
+
+import numpy as np
 
 from .core._run import PROGRESS
 
@@ -299,10 +301,27 @@ def chains_text(diagnostics, total=None):
         ', or fit every combination exactly: --solver enumerate, %s combinations here.' % thousands(total) if total else '.'))
 
 
-def best_text(fit):
-    """The best solution of a fit in a line: its chi2, and the template it takes from each library."""
+def best_text(fit, run=None):
+    """The best solution of a fit in a line: its chi2, and the template it takes from each library. With no solution
+    in the samples, what the core still found of the best is said instead, and why the samples are empty -- of an
+    enumeration over a space too wide to keep the chi2 of, nothing would be said of it otherwise (the best fit is in
+    bestfit.json, yet the tables come out empty and not a word of why)."""
     if fit.best < 0:
-        return 'no solution was fitted'
+        best = (run.bestfit if run is not None else None) or {}
+        chi2 = best.get('chi2')
+        if chi2 is None or not np.isfinite(chi2):
+            return 'no solution was fitted'
+        at = ' '.join(str(int(component.get('index', -1))) for component in best.get('components', []))
+        said = 'the best chi2 %.6g at templates %s' % (chi2, at)
+        drawn = (run.samples_head or {}).get('count', 1) if run is not None else 1
+        if drawn == 0:
+            total = (run.diagnostics or {}).get('combinations') if run is not None else None
+            if total:
+                return '%s; but no posterior was drawn: the space of %s combinations is over what the enumeration keeps ' \
+                       'the chi2 of (two GiB of them, 536 870 912 at most), so the tables come out empty -- fit a narrower space' \
+                       % (said, thousands(total))
+            return '%s; but its samples are empty' % said
+        return said
     at = ' '.join(str(int(index)) for index in fit.solutions.index[fit.best])
     return 'the best chi2 %.6g at templates %s' % (fit.best_chi2, at)
 
