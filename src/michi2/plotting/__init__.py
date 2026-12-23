@@ -318,10 +318,12 @@ def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0,
             ax = axes[i][j]
             x = picked_values[j]
             if i == j:
-                edges, height = weighted_histogram(x, picked_weights, 30, ranges[i] if ranges else None)
-                centres = 0.5 * (edges[1:] + edges[:-1])
-                ax.step(centres, height, where='mid', color='k', lw=0.9)
-                ax.fill_between(centres, height, step='mid', color='k', alpha=0.15, lw=0)
+                low, high = float(np.nanmin(x)), float(np.nanmax(x))
+                pad = 0.08 * (high - low) or 0.5
+                grid = np.linspace(low - pad, high + pad, points)
+                marginal = _smoothed(np.column_stack((x, x)), picked_weights, grid, grid, smooth)[np.arange(points), np.arange(points)]
+                ax.plot(grid, marginal, color='k', lw=0.9)
+                ax.fill_between(grid, marginal, color='k', alpha=0.15, lw=0)
                 ax.set_yticks([])
             elif j < i:
                 y = picked_values[i]
