@@ -199,6 +199,11 @@ def _parser(with_kinds=True):
                 one.add_argument('--radex', metavar='PATH', help='the RADEX executable (default: what the recipe says, else $MICHI2_RADEX, else the RADEX of the third-party data)')
                 one.add_argument('--data-dir', metavar='PATH', help='the files of molecular data (default: what the recipe says, else $MICHI2_RADEX_DATA, else ../data next to RADEX, else the third-party data)')
                 one.add_argument('--keep', action='store_true', help='keep the directory RADEX ran in')
+                one.add_argument('--refine', metavar='FIT', help='the bestfit.json of a fit of a library of this recipe, or the directory of its run: '
+                                  'the grid of the recipe is made fine about the values of its best components, and the library made of the fine grid')
+                one.add_argument('--refine-component', metavar='NAME', help='with --refine: the window is about that component of the fit alone')
+                one.add_argument('--refine-span', type=float, metavar='N', help='with --refine: the window of the old step about the best (default: 2)')
+                one.add_argument('--refine-step', type=float, metavar='N', help='with --refine: the old step divided by it in the window (default: 4)')
             else:
                 one.add_argument('--models', metavar='DIR', help='the directory of the models the recipe reads (default: what the recipe says, else $MICHI2_SED_MODELS, else the third-party data)')
             one.set_defaults(function=_makelib_kind, kind=of_kind.name, out='makelib_output')
@@ -528,6 +533,13 @@ def _makelib_setup(args, log):
 def _makelib_kind(args, log):
     """`michi2 makelib <kind>`: the default preset, or another, or a recipe of one's own; the parameters changed."""
     from .makelib import make, prepare, rename, said
+    if getattr(args, 'refine', None) is not None:
+        if args.recipe is None:
+            raise ValueError('--refine needs --recipe: the recipe the library of the fit was made of')
+        from .makelib._refine import refine_recipe
+        path, _ = refine_recipe(args.recipe, args.refine, args.refine_span if args.refine_span is not None else 2.0,
+                                args.refine_step if args.refine_step is not None else 4.0, args.refine_component, args.out, log)
+        args.recipe = str(path)
     recipe, _, _ = prepare(args.kind, args.preset, args.set, args.recipe)
     formats = _formats_of(args)
     if formats is not None:
