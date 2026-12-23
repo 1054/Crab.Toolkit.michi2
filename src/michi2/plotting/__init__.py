@@ -255,9 +255,11 @@ def corner(values, labels, weights=None, bins=30, ranges=None, filename=None, ti
     return fig
 
 
-def _smoothed(values_xy, weights, grid_x, grid_y):
+def _smoothed(values_xy, weights, grid_x, grid_y, smooth=0.025):
     """The density of the draws (`values_xy`: two draws a row) on the grid of `grid_x` and `grid_y`, a Gaussian kernel
-    of the width of Scott of the weighted draws, and the weights of them: an array of the grid, of a mass of one."""
+    of the width of Scott of the weighted draws, and the weights of them, but never narrower than `smooth` of the
+    range the draws span on the axis -- of a posterior on the cells of a grid, that alone keeps the figure from
+    being a scatter of the cells: an array of the grid, of a mass of one."""
     x, y = values_xy[:, 0], values_xy[:, 1]
     w = np.asarray(weights, dtype=float) if weights is not None else np.ones(len(x))
     good = np.isfinite(x) & np.isfinite(y) & (w > 0)
@@ -268,6 +270,10 @@ def _smoothed(values_xy, weights, grid_x, grid_y):
     var_x, var_y = np.sum(w * (x - mean_x) ** 2) / w.sum(), np.sum(w * (y - mean_y) ** 2) / w.sum()
     effective = w.sum() ** 2 / np.sum(w * w)
     width_x, width_y = var_x ** 0.5 * effective ** -0.2, var_y ** 0.5 * effective ** -0.2
+    span_x = max(float(x.max() - x.min()), 1e-300)
+    span_y = max(float(y.max() - y.min()), 1e-300)
+    width_x = max(width_x, smooth * span_x)
+    width_y = max(width_y, smooth * span_y)
     width_x = max(width_x, 1e-12 * max(1.0, abs(mean_x)))
     width_y = max(width_y, 1e-12 * max(1.0, abs(mean_y)))
     # the grid of the pairs of the values of the two axes, one row a cell of the map
@@ -287,7 +293,7 @@ def _mass_lines(density, ks):
     return [float(flat[min(np.searchsorted(running, 1.0 - math.exp(-0.5 * k * k)), len(flat) - 1)]) for k in ks]
 
 
-def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0, 2.0, 3.0), ranges=None, filename=None, title=None):
+def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0, 2.0, 3.0), smooth=0.05, ranges=None, filename=None, title=None):
     """The corner of the posterior in the manner of the corner package of Foreman-Mackey: on the diagonal a histogram
     filled, under it the density of every pair, smoothed, with the lines that enclose the mass of one, two and three
     sigma of a Gaussian. The draws are subsampled to `draws` (of their weights, one seed, that two runs draw the same)
@@ -325,7 +331,7 @@ def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0,
                 pad_y = 0.08 * (high_y - low_y) or 0.5
                 grid_x = np.linspace(low_x - pad_x, high_x + pad_x, points)
                 grid_y = np.linspace(low_y - pad_y, high_y + pad_y, points)
-                density = _smoothed(np.column_stack((x, y)), picked_weights, grid_x, grid_y)
+                density = _smoothed(np.column_stack((x, y)), picked_weights, grid_x, grid_y, smooth)
                 if density is not None:
                     image = ax.imshow(density.reshape(points, points), origin='lower', extent=(grid_x[0], grid_x[-1], grid_y[0], grid_y[-1]),
                                       aspect='auto', cmap='Blues', vmin=0.0, rasterized=True)
