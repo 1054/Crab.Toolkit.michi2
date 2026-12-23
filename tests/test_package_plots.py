@@ -74,3 +74,22 @@ def test_the_range_of_the_flux_and_the_colours_as_the_script_had_them():
     assert [sed.colour_of(Component(kind, role)) for kind, role in (('stellar', None), ('agn', None), ('dust', 'warm'), ('dust', 'cold'), ('radio', None))] == [
         'cyan', 'gold', 'red', 'blue', 'purple']
     assert [sed.colour_of(Component('graybody'), n) for n in range(3)] == ['green', 'magenta', 'orange']
+
+
+def test_the_corner_density_draws_the_lines_of_the_mass(tmp_path):
+    """The corner of the posterior in the manner of the corner package: the lines of a panel enclose
+    the mass of one, two and three sigma of a Gaussian, and the figure is written."""
+    import numpy as np
+    from michi2 import plotting
+    rng = np.random.default_rng(2)
+    first = rng.normal(0.0, 1.0, 2000)
+    second = rng.normal(1.0, 2.0, 2000) + 0.3 * first
+    lines = plotting._mass_lines(plotting._smoothed(np.column_stack((first, second)), None,
+                                                    np.linspace(-4, 5, 48), np.linspace(-7, 9, 48)), (1.0, 2.0, 3.0))
+    inside = plotting._smoothed(np.column_stack((first, second)), None,
+                                np.linspace(-4, 5, 48), np.linspace(-7, 9, 48)) >= lines[1]
+    mass = plotting._smoothed(np.column_stack((first, second)), None,
+                              np.linspace(-4, 5, 48), np.linspace(-7, 9, 48))[inside].sum()
+    assert 0.80 < mass < 0.93  # two sigma: 0.865 of the mass of a Gaussian
+    figure = plotting.corner_density([first, second], ['a', 'b'], weights=None, filename=str(tmp_path / 'corner_density.png'))
+    assert len(figure.axes) == 4  # two quantities: a corner of two by two

@@ -429,6 +429,9 @@ def standard_plots(fit, directory, config, formats, main=None, name='fit', delta
         if plotting.spread(fit.solutions.weight) >= 20:
             written += plotting.save(plotting.corner([q.values for q in shown], [q.label for q in shown], fit.solutions.weight,
                                                       title='%s: the posterior (%s)' % (title, fit.solver or 'profile')), directory / 'corner', formats)
+            written += plotting.save(plotting.corner_density([q.values for q in shown], [q.label for q in shown], fit.solutions.weight,
+                                                             title='%s: the posterior, smoothed (%s)' % (title, fit.solver or 'profile')),
+                                     directory / 'corner_density', formats)
     chains = fit.solutions.chain
     if chains is not None and len(np.unique(chains)) and fit.solver in ('mcmc', 'nested'):
         labels = ['%s template' % component.name for component in fit.context.components]

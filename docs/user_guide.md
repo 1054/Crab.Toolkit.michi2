@@ -330,8 +330,11 @@ plots/              sed (the figure of the SED plotting script of v05, below),
                     sled (the observation, the best model and its components, the
                     models within chi2_min + delta), chisq (the chi2 distribution of
                     every pair of quantities), corner (when the posterior is spread
-                    over enough solutions for it to show anything), chains (after
-                    chains or nested sampling)
+                    over enough solutions for it to show anything), corner_density
+                    (the same corner in the manner of the corner package of
+                    Foreman-Mackey: the density smoothed, the lines of the mass of
+                    one, two and three sigma), chains (after chains or nested
+                    sampling)
 profile/            with --marginal: the fit of the profile the prior is taken from
 fit.out,            with --legacy, instead of run.json and core/: the table of the
 fit.out.info        fit as michi2 v05 wrote it, and its .info

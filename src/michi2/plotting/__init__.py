@@ -255,6 +255,102 @@ def corner(values, labels, weights=None, bins=30, ranges=None, filename=None, ti
     return fig
 
 
+def _smoothed(values_xy, weights, grid_x, grid_y):
+    """The density of the draws (`values_xy`: two draws a row) on the grid of `grid_x` and `grid_y`, a Gaussian kernel
+    of the width of Scott of the weighted draws, and the weights of them: an array of the grid, of a mass of one."""
+    x, y = values_xy[:, 0], values_xy[:, 1]
+    w = np.asarray(weights, dtype=float) if weights is not None else np.ones(len(x))
+    good = np.isfinite(x) & np.isfinite(y) & (w > 0)
+    x, y, w = x[good], y[good], w[good]
+    if not len(x):
+        return None
+    mean_x, mean_y = np.sum(w * x) / w.sum(), np.sum(w * y) / w.sum()
+    var_x, var_y = np.sum(w * (x - mean_x) ** 2) / w.sum(), np.sum(w * (y - mean_y) ** 2) / w.sum()
+    effective = w.sum() ** 2 / np.sum(w * w)
+    width_x, width_y = var_x ** 0.5 * effective ** -0.2, var_y ** 0.5 * effective ** -0.2
+    width_x = max(width_x, 1e-12 * max(1.0, abs(mean_x)))
+    width_y = max(width_y, 1e-12 * max(1.0, abs(mean_y)))
+    # the grid of the pairs of the values of the two axes, one row a cell of the map
+    pairs_x = np.repeat(np.asarray(grid_x, dtype=float), len(grid_y))
+    pairs_y = np.tile(np.asarray(grid_y, dtype=float), len(grid_x))
+    dx = (pairs_x[:, None] - x[None, :]) / width_x
+    dy = (pairs_y[:, None] - y[None, :]) / width_y
+    density = (np.exp(-0.5 * (dx * dx + dy * dy)) @ w).reshape(len(grid_x), len(grid_y))
+    return density / (density.sum() or 1.0)
+
+
+def _mass_lines(density, ks):
+    """The values of the density that enclose the mass 1 - exp(-k^2/2) of a Gaussian of k sigma: the lines the corner
+    package of Foreman-Mackey draws (1 and 2 sigma: 39 and 87 per cent of the mass within)."""
+    flat = np.sort(density.ravel())[::-1]
+    running = np.cumsum(flat)
+    return [float(flat[min(np.searchsorted(running, 1.0 - math.exp(-0.5 * k * k)), len(flat) - 1)]) for k in ks]
+
+
+def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0, 2.0, 3.0), ranges=None, filename=None, title=None):
+    """The corner of the posterior in the manner of the corner package of Foreman-Mackey: on the diagonal a histogram
+    filled, under it the density of every pair, smoothed, with the lines that enclose the mass of one, two and three
+    sigma of a Gaussian. The draws are subsampled to `draws` (of their weights, one seed, that two runs draw the same)
+    and the density is had on a grid of `points` a side. Returns the figure; `filename` saves it."""
+    n = len(values)
+    all_values = np.asarray(values, dtype=float)
+    good_rows = np.isfinite(all_values).all(axis=0)
+    picked = np.flatnonzero(good_rows)
+    picked_values, picked_weights = all_values[:, picked], None
+    if weights is not None:
+        w = np.asarray(weights, dtype=float)[picked]
+        w = np.where(np.isfinite(w) & (w > 0), w, 0.0)
+        if len(picked) > draws:
+            rng = np.random.default_rng(0)
+            choice = rng.choice(len(picked), size=int(draws), replace=False, p=w / w.sum() if w.sum() else None)
+            picked_values, picked_weights = picked_values[:, np.sort(choice)], w[np.sort(choice)]
+        else:
+            picked_weights = w
+    fig, axes = figure(2.2 * n + 1.0, 2.2 * n, n, n)
+    for i in range(n):
+        for j in range(n):
+            ax = axes[i][j]
+            x = picked_values[j]
+            if i == j:
+                edges, height = weighted_histogram(x, picked_weights, 30, ranges[i] if ranges else None)
+                centres = 0.5 * (edges[1:] + edges[:-1])
+                ax.step(centres, height, where='mid', color='k', lw=0.9)
+                ax.fill_between(centres, height, step='mid', color='k', alpha=0.15, lw=0)
+                ax.set_yticks([])
+            elif j < i:
+                y = picked_values[i]
+                low_x, high_x = float(np.nanmin(x)), float(np.nanmax(x))
+                low_y, high_y = float(np.nanmin(y)), float(np.nanmax(y))
+                pad_x = 0.08 * (high_x - low_x) or 0.5
+                pad_y = 0.08 * (high_y - low_y) or 0.5
+                grid_x = np.linspace(low_x - pad_x, high_x + pad_x, points)
+                grid_y = np.linspace(low_y - pad_y, high_y + pad_y, points)
+                density = _smoothed(np.column_stack((x, y)), picked_weights, grid_x, grid_y)
+                if density is not None:
+                    image = ax.imshow(density.reshape(points, points), origin='lower', extent=(grid_x[0], grid_x[-1], grid_y[0], grid_y[-1]),
+                                      aspect='auto', cmap='Blues', vmin=0.0, rasterized=True)
+                    image.set_clim(0.0, max(density.max(), 1e-300))
+                    lines = _mass_lines(density.reshape(points, points), ks)
+                    ax.contour(grid_x, grid_y, density.reshape(points, points), levels=sorted(lines), colors='k', linewidths=0.7)
+            else:
+                ax.set_visible(False)
+                continue
+            if i == n - 1:
+                ax.set_xlabel(labels[j], fontsize=8)
+            if j == 0 and i != 0:
+                ax.set_ylabel(labels[i], fontsize=8)
+            ax.set_yticks([])
+            ax.tick_params(labelsize=7)
+            if i != n - 1:
+                ax.tick_params(labelbottom=False)
+    if title:
+        axes[0][0].set_title(title, fontsize=10)
+    if filename:
+        save(fig, filename)
+    return fig
+
+
+
 def traces(chains, chi2, indices, labels, filename=None):
     """The chains as they ran: chi2 against the draw, then the index of every
     component. `chains` says (from 0) which chain every draw is of; the
