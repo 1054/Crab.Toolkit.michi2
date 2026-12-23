@@ -102,6 +102,17 @@ def provenance(files, core=None, extra=None):
     return info
 
 
+def chains_want_more(diagnostics, config, extensions):
+    """The chains did not converge, and the configuration says they are to be made longer for it: true while there
+    are extensions left (`solver.mcmc.auto_extend`, `solver.mcmc.retries`). A fit of anything other than chains,
+    and chains that converged, want no more."""
+    if diagnostics.get('solver') != 'mcmc' or diagnostics.get('converged', True):
+        return False
+    mcmc = config['solver']['mcmc']
+    return bool(mcmc.get('auto_extend', True)) and extensions < mcmc.get('retries', 2)
+
+
+
 def _fit_once(config, adapter, base, core, directory, log, want, say=None):
     """One call of the core with everything written around it. `want` says
     whether the tables and the plots are written. What is done is said in lines
@@ -122,15 +133,33 @@ def _fit_once(config, adapter, base, core, directory, log, want, say=None):
         log('Running %s on %s ...' % (core.name, directory / 'run.json'))
     started = time.monotonic()
     # the core says of its progress on stderr, a line at most every half second; said on the terminal while it runs
-    output = run_core(['run', '--spec', str(directory / 'run.json')] + (['--progress', '0.5'] if say is not None else []),
-                      cwd=str(directory), core=core, watch=report.watcher(say) if say is not None else None)
+    the_run = ['run', '--spec', str(directory / 'run.json')] + (['--progress', '0.5'] if say is not None else [])
+    output = run_core(the_run, cwd=str(directory), core=core, watch=report.watcher(say) if say is not None else None)
+    run = CoreRun(directory / 'core')
+    # chains that did not converge are made 4 times longer and run again (solver.mcmc.auto_extend),
+    # as many times as solver.mcmc.retries says, a seed of their own each time: what was asked for is
+    # a posterior, and one the chains did not agree on is not it
+    extensions = 0
+    while chains_want_more(run.diagnostics, config, extensions):
+        extensions += 1
+        from . import report
+        mcmc = config['solver']['mcmc']
+        note = ('the chains have not converged: they are made 4 times longer (%s steps of draws, seed %d) and are run again'
+                % (report.thousands(mcmc['draws'] * 4), spec['run']['seed'] + extensions))
+        if say is not None:
+            say.under(note, 'yellow')
+        else:
+            log('  ' + note)
+        spec['solver']['mcmc']['draws'] *= 4
+        spec['run']['seed'] += extensions
+        write_spec(spec, directory / 'run.json')
+        output = run_core(the_run, cwd=str(directory), core=core, watch=report.watcher(say) if say is not None else None)
+        run = CoreRun(directory / 'core')
     seconds = time.monotonic() - started
     if say is not None:
-        from . import report
         say.progress_end()
     if say is None:
         log('  ' + output.strip().splitlines()[-1] if output.strip() else '')
-    run = CoreRun(directory / 'core')
     fit = adapter.interpret(run, preparation)
     from . import report
     if say is not None:

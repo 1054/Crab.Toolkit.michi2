@@ -146,6 +146,10 @@ SCHEMA = {'type': 'object', 'keys': {
             'target': {'type': 'number', 'default': 0.3, 'min': 0.0, 'above': True, 'max': 1.0},
             'rhat_max': {'type': 'number', 'default': 1.01, 'min': 1.0, 'above': True},
             'ess_min': {'type': 'number', 'default': 100.0, 'min': 0.0, 'above': True},
+            # the chains that did not converge are made 4 times longer and run again, as many times
+            # as `retries` says, with a seed of their own each time; false leaves them as they are
+            'auto_extend': {'type': 'boolean', 'default': True},
+            'retries': {'type': 'integer', 'default': 2, 'min': 0},
         }},
         'nested': {'type': 'object', 'keys': {
             'live_points': {'type': 'integer', 'default': 1000, 'min': 2},

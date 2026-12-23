@@ -8,6 +8,8 @@ import time
 
 import pytest
 
+import yaml
+
 import legacy_commands as L
 import test_package_batch  # noqa: F401 (its fixtures)
 from michi2 import report, tables
@@ -313,3 +315,48 @@ def test_a_best_without_samples_is_said_to_be():
     assert report.best_text(fit, little) == 'the best chi2 2 at templates 0; but its samples are empty'
     assert report.best_text(fit) == 'no solution was fitted'
     assert report.best_text(fit, SimpleNamespace(bestfit={}, samples_head={'count': 0}, diagnostics={})) == 'no solution was fitted'
+
+
+def test_chains_that_do_not_converge_are_made_longer(tmp_path, lvg_dir, capsys):
+    """`solver.mcmc.auto_extend` (the trial of 2026-12-23: the chains of a fit of two components of 282 475 249
+    combinations ended in different clusters and the tables came out as if they were the posterior): the chains
+    that did not converge are made 4 times longer and are run again, as many times as `solver.mcmc.retries` says,
+    a seed of their own each time, said as it is done; `auto_extend: false` leaves them as they are."""
+    path = tmp_path / 'lvg' / 'michi2.yaml'
+    assert main(['init', '--lvg', '-o', str(path), '--observation', 'lines.txt']) == 0
+    capsys.readouterr()
+    assert main(['fit', str(path), '--solver', 'mcmc', '--no-plots', '--color', 'always', '--set', 'outputs.old_tables=false',
+                 '--set', 'solver.mcmc.draws=300', '--set', 'solver.mcmc.burn_in=200', '--set', 'solver.mcmc.retries=1']) == 0
+    out = capsys.readouterr().out
+    import json
+    diagnostics = json.loads((tmp_path / 'lvg' / 'output' / 'core' / 'diagnostics.json').read_text())
+    spec = json.loads((tmp_path / 'lvg' / 'output' / 'core' / 'spec.json').read_text())
+    converged = diagnostics['converged']
+    assert ('the chains have not converged' in report.visible(out)) == (not converged)
+    if diagnostics.get('solver') == 'mcmc' and not converged:
+        assert spec['as_given']['solver']['mcmc']['draws'] == 1200  # the one extension the retries allowed
+        assert spec['as_given']['run']['seed'] == 2  # a seed of its own, the one extension on
+        assert 'made 4 times longer' in report.visible(out)
+        assert 'a sampling' in report.visible(out)  # the Mode line says of the chains what they are
+        assert 'not every one of them fitted' in ' '.join(report.visible(out).split())  # said whole, though the terminal folds it
+
+
+def test_a_fit_of_chains_says_a_sampling_in_its_mode(tmp_path, lvg_dir, capsys):
+    """The Mode line of a fit by chains says that it is a sampling of the combinations, not every one of them
+    fitted -- of `mcmc` asked for and of `auto` fallen on chains alike (2026-12-23, the chains of the trial said
+    nothing of what they were before the yellow of not converging came)."""
+    from michi2 import report as the_report
+    path = tmp_path / 'lvg' / 'michi2.yaml'
+    assert main(['init', '--lvg', '-o', str(path), '--observation', 'lines.txt']) == 0
+    config = yaml.safe_load(path.read_text())
+    config['solver'] = {'type': 'mcmc', 'budget_seconds': 60.0, 'evidence': False,
+                        'enumerate': {}, 'mcmc': {'chains': 4, 'burn_in': 2000, 'draws': 10000, 'thin': 1, 'jump': 0.1,
+                                                  'target': 0.3, 'rhat_max': 1.01, 'ess_min': 100.0,
+                                                  'auto_extend': True, 'retries': 2},
+                        'nested': {}, 'legacy': {}}
+    said = the_report.mode_text(config)
+    assert 'a sampling of the combinations, not every one of them fitted' in said
+    config['solver']['type'] = 'auto'
+    assert 'otherwise Markov chains: a sampling of the combinations' in the_report.mode_text(config)
+    config['solver']['type'] = 'enumerate'
+    assert 'every combination fitted exactly' == the_report.mode_text(config).split(';')[0]

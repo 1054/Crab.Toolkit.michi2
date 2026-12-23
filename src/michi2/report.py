@@ -232,10 +232,12 @@ def mode_text(config, total=None, threads=None):
     if kind == 'enumerate':
         text = 'every combination fitted exactly'
     elif kind == 'auto':
-        text = 'every combination fitted exactly when that costs less than %g s, Markov chains otherwise' % solver['budget_seconds']
+        text = ('every combination fitted exactly when that costs less than %g s, otherwise Markov chains: '
+                'a sampling of the combinations, not every one of them fitted' % solver['budget_seconds'])
     elif kind == 'mcmc':
         mcmc = solver['mcmc']
-        text = 'Markov chains: %d chains of %s steps each, %s of burn-in' % (mcmc['chains'], thousands(mcmc['burn_in'] + mcmc['draws']), thousands(mcmc['burn_in']))
+        text = ('Markov chains: %d chains of %s steps each, %s of burn-in; a sampling of the combinations, '
+                'not every one of them fitted' % (mcmc['chains'], thousands(mcmc['burn_in'] + mcmc['draws']), thousands(mcmc['burn_in'])))
     elif kind == 'nested':
         nested = solver['nested']
         text = 'nested sampling: %d live points, %d run%s; the evidence%s' % (
