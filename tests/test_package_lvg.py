@@ -447,7 +447,7 @@ def test_two_clouds(tmp_path):
     np.testing.assert_allclose(total.raw, fit.quantity('MH2_1').raw + fit.quantity('MH2_2').raw, rtol=1e-12)
     assert np.all(fit.solutions.parameter[:, 1, 0] <= fit.solutions.parameter[:, 0, 0] + 1e-9)  # the constraint holds
     assert fit.solutions.equal_weights and (outcome.directory / 'tables' / 'samples.fits').is_file()
-    assert [path.name for path in outcome.files['plots']] == ['sled.pdf', 'chisq.pdf', 'corner.pdf', 'chains.pdf']
+    assert [path.name for path in outcome.files['plots']] == ['sled.pdf', 'chisq.pdf', 'corner.pdf', 'corner_density.pdf', 'chains.pdf']
     # a constraint on a parameter the library has not is refused when the library is read
     with pytest.raises(config.ConfigError, match='no parameter|is not a component'):
         run_fit(a_configuration(tmp_path, **{'run': {'output_dir': 'run2'}, 'constraints': ['warm_nowhere GE 1']}), base=str(tmp_path), log=lambda *a: None)
