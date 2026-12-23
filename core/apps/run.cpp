@@ -273,7 +273,7 @@ Spec read_spec(const std::string& path) {
         }
         if (solver.has("mcmc")) {
             Object mcmc(solver.value().at("mcmc"), path + ": solver.mcmc");
-            mcmc.only({"chains", "burn_in", "draws", "thin", "jump", "target", "rhat_max", "ess_min"});
+            mcmc.only({"chains", "burn_in", "draws", "thin", "jump", "target", "rhat_max", "ess_min", "start_combinations"});
             McmcOptions& options = spec.mcmc;
             static const long chains = 4, burn_in = 2000, draws = 10000, thin = 1;
             static const double jump = 0.1, target = 0.3, rhat_max = 1.01;
@@ -291,6 +291,15 @@ Spec read_spec(const std::string& path) {
             if (!(options.target > 0.0 && options.target < 1.0)) mcmc.fail("target is above 0 and below 1");
             if (!(options.rhat_max > 1.0)) mcmc.fail("rhat_max is above 1");
             if (!(options.ess_min > 0.0)) mcmc.fail("ess_min is above 0");
+            if (mcmc.has("start_combinations")) {
+                const json& given = mcmc.value().at("start_combinations");
+                if (!given.is_array()) mcmc.fail("start_combinations is a list of the numbers of the combinations the chains start from");
+                for (const auto& one : given) {
+                    if (!one.is_number_unsigned()) mcmc.fail("start_combinations: the number of a combination, 0 or more, not " + one.dump());
+                    options.starts.push_back(one.get<unsigned long long>());
+                }
+                if (options.starts.size() > options.chains) mcmc.fail("start_combinations: no more of them than the chains (" + std::to_string(options.chains) + ")");
+            }
         }
         if (solver.has("nested")) {
             Object nested(solver.value().at("nested"), path + ": solver.nested");

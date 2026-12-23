@@ -360,3 +360,19 @@ def test_a_fit_of_chains_says_a_sampling_in_its_mode(tmp_path, lvg_dir, capsys):
     assert 'otherwise Markov chains: a sampling of the combinations' in the_report.mode_text(config)
     config['solver']['type'] = 'enumerate'
     assert 'every combination fitted exactly' == the_report.mode_text(config).split(';')[0]
+
+
+def test_the_chains_start_where_they_are_told(tmp_path, lvg_dir, capsys):
+    """`solver.mcmc.start_combinations`: one number of a combination a chain, apart from one another
+    (the minima of an enumeration say them) -- the chains start there, and what they started from is
+    in the diagnostics (2026-12-23, the chains of the trial could not find the best of a space of
+    282 475 249 of them: started apart in the right places, they have no need to find it)."""
+    import json
+    path = tmp_path / 'lvg' / 'michi2.yaml'
+    assert main(['init', '--lvg', '-o', str(path), '--observation', 'lines.txt']) == 0
+    capsys.readouterr()
+    assert main(['fit', str(path), '--solver', 'mcmc', '--no-plots', '--set', 'outputs.old_tables=false',
+                 '--set', 'run.output_dir=output_starts', '--set', 'solver.mcmc.draws=300', '--set', 'solver.mcmc.burn_in=200',
+                 '--set', 'solver.mcmc.auto_extend=false', '--set', 'solver.mcmc.start_combinations=[100, 2000, 3000, 4000]']) == 0
+    diagnostics = json.loads((tmp_path / 'lvg' / 'output_starts' / 'core' / 'diagnostics.json').read_text())
+    assert [chain['start'] for chain in diagnostics['chains']] == [100, 2000, 3000, 4000]

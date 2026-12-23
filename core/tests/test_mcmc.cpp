@@ -331,6 +331,50 @@ void test_refused() {
     CHECK_THROWS(run_mcmc(model, options, 1));
 }
 
+void test_the_starts_of_the_chains() {
+    // a chain starts from the combination it is given, and says so; one beyond the combinations of
+    // the model, and one the constraints refuse, are said of, not walked over silently
+    const Model model = smooth();
+    McmcOptions options;
+    options.seed = 5u;
+    options.chains = 2;
+    options.burn_in = 50;
+    options.draws = 100;
+    options.starts = {3ull, 7ull};
+    const Mcmc found = run_mcmc(model, options, 2);
+    CHECK(found.chains.size() == 2);
+    CHECK(found.chains[0].start == 3);
+    CHECK(found.chains[1].start == 7);
+    options.starts = {1ull, model.count()};
+    CHECK_THROWS(run_mcmc(model, options, 2));
+    // of the constrained model of test_the_constraints one combination is allowed, the number 2 of it:
+    // starting from a refused one is said of, and the chains are not run
+    std::vector<double> x = {1.0, 2.0, 3.0, 4.0};
+    Library lib = made(x, {{1.0, 1.0, 1.0, 1.0}, {1.0, 2.0, 3.0, 4.0}, {0.0, 1.0, 0.0, 1.0}});
+    lib.npar = 1;
+    lib.params = {1.0, 2.0, 3.0};
+    lib.param_text.assign(3, "");
+    lib.par_name.push_back("P1");
+    lib.npar_values = {3};
+    finish_library(lib, "made");
+    Observation obs;
+    obs.x = x;
+    obs.y = {3.5, 4.5, 5.52, 6.53};
+    obs.yerr.assign(4, 0.1);
+    const std::vector<std::string> constraints = {"LIB2_INDEX := LIB1_INDEX - 1", "LIB1_PAR1 LT 2.5"};
+    const Model mixed({lib, made(x, {{4.0, 3.0, 2.0, 1.0}, {1.0, 0.0, 1.0, 0.0}})}, obs, 1.0, {}, constraints);
+    // the index of LIB2 is assigned, so the combinations are numbered on LIB1 alone: three of them,
+    // and the constraints allow the second (LIB1 of PAR1 2, its LIB2 one back)
+    CHECK(mixed.count() == 3);
+    options.chains = 1;
+    options.starts = {0ull};
+    CHECK_THROWS(run_mcmc(mixed, options, 1));
+    options.starts = {1ull};
+    const Mcmc at_one = run_mcmc(mixed, options, 1);
+    CHECK(at_one.chains[0].start == 1);
+    for (const State& state : at_one.chains[0].states) CHECK(state.indices == std::vector<long>({1, 0}));
+}
+
 }  // namespace
 
 void run_tests() {
@@ -340,6 +384,7 @@ void run_tests() {
     test_two_modes();
     test_clusters();
     test_refused();
+    test_the_starts_of_the_chains();
     std::printf("test_mcmc: all checks done\n");
 }
 

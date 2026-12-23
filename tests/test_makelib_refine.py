@@ -205,3 +205,57 @@ def test_the_command_line_makes_the_fine_library(tmp_path, monkeypatch):
     assert library.is_file()
     header = library.read_text()
     assert 'NVAR2 = 343' in header  # 7 x 7 x 7 templates, of the fine grid
+
+
+def test_the_fit_refines_its_libraries_by_itself(tmp_path, monkeypatch):
+    """`adaptive` (the levels of the grid, of the trial of 2026-12-23): the fit makes the library of every
+    component fine about the best of the last and fits again, while the chi2 falls by the gain said --
+    of an observation the library fits as it is, the chi2 cannot fall: one level of the grid, and the
+    fit stands. What the level did is in adaptive/level_2/ of the run."""
+    import sys
+    from pathlib import Path
+
+    import yaml
+    from michi2.cli import main
+
+    REPO = Path(__file__).resolve().parents[1]
+    executable = tmp_path / 'bin' / 'radex'
+    executable.parent.mkdir()
+    executable.write_text('#!%s\n%s' % (sys.executable, (REPO / 'tests' / 'fake_radex.py').read_text()))
+    executable.chmod(0o755)
+    data = tmp_path / 'data'
+    data.mkdir()
+    for name in ('co.dat', 'catom.dat'):
+        (data / name).write_text('!MOLECULE\n%s\n' % name)
+    monkeypatch.setenv('MICHI2_RADEX', str(executable))
+    monkeypatch.setenv('MICHI2_RADEX_DATA', str(data))
+    recipe = tmp_path / 'toy.yaml'
+    recipe.write_text(yaml.safe_dump(RECIPE, sort_keys=False))
+    assert main(['makelib', 'lvg', '--recipe', str(recipe), '--out', str(tmp_path / 'coarse'), '--formats', 'ascii']) == 0
+    library = next((tmp_path / 'coarse').glob('*.lvg'))
+    lines = [line for line in library.read_text().splitlines() if line and line[0].isdigit()]
+    out = tmp_path / 'lines.txt'
+    factors = [0.93, 1.11, 1.05]  # not a template as it is: the chi2 of the fit is above 0, its intervals have a width to them
+    with open(out, 'w') as stream:
+        stream.write('# code  flux  err  name\n')
+        for k, row in enumerate(lines[:3]):
+            words = row.split()
+            stream.write('%s  %s  %s  LINE\n' % (words[0], float(words[1]) * factors[k], abs(float(words[1]) * factors[k]) / 10))
+    config = tmp_path / 'fit.yaml'
+    config.write_text(yaml.safe_dump({
+        'fit_type': 'lvg', 'run': {'name': 'adaptive', 'output_dir': 'output', 'seed': 1, 'threads': 0},
+        'observation': {'file': str(out), 'redshift': 0.0},
+        'components': [{'name': 'cloud', 'library': str(library)}], 'constraints': [],
+        'coefficients': {'non_negative': True, 'mode': 'profile'},
+        'solver': {'type': 'enumerate', 'budget_seconds': 60.0},
+        'adaptive': {'max_levels': 3, 'min_chi2_gain': 0.1, 'span': 2.0, 'step': 4.0},
+        'outputs': {'tables': ['csv'], 'plots': False, 'legacy_compat': False, 'old_tables': False},
+        'lvg': {'distance_mpc': 10.0, 'helium_factor': 1.36}, 'batch': {},
+    }, sort_keys=False))
+    assert main(['lvg', 'fit', str(config)]) == 0
+    level_2 = tmp_path / 'output' / 'adaptive' / 'level_2'
+    assert (level_2 / 'core' / 'bestfit.json').is_file()
+    assert list((level_2 / 'library_0').glob('*.lvg')), 'the refined library of the level is there'
+    assert not (tmp_path / 'output' / 'adaptive' / 'level_4').exists(), 'no more levels than adaptive.max_levels says'
+    said = (tmp_path / 'output' / 'run.resolved.yaml').read_text()
+    assert 'adaptive' in said  # what the levels did is said in the configuration as it was used

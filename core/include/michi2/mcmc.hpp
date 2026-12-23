@@ -23,6 +23,10 @@ struct McmcOptions {
     double target = 0.3;    // the acceptance the step is brought to in the burn-in
     double rhat_max = 1.01; // what counts as converged: the Rhat of every quantity at most this ...
     double ess_min = 100;   // ... and its effective sample size at least this, and the chains not in different clusters
+    // The combinations the chains start from, one a chain, as the numbers of them (the minima of an
+    // enumeration of a coarser grid say them, for instance): started apart, the chains stay overdispersed,
+    // and the R-hat of them means what it says. The chains beyond the list start anywhere, as always.
+    std::vector<unsigned long long> starts;
 };
 
 /// One chain.

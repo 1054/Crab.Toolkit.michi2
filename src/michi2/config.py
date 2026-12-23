@@ -127,6 +127,14 @@ SCHEMA = {'type': 'object', 'keys': {
         # its largest over the profile fit) or one number per component (null for a component whose coefficient is tied to another's)
         'prior_max': {'type': 'any', 'default': 'auto'},
     }},
+    'adaptive': {'type': 'object', 'keys': {
+        # the levels of the grid: about the best of a fit, its libraries refined and the fit run
+        # again, while the chi2 falls (the line ladders alone, the refine of the makelib is of them)
+        'max_levels': {'type': 'integer', 'default': 1, 'min': 1},
+        'min_chi2_gain': {'type': 'number', 'default': 0.1, 'min': 0.0},
+        'span': {'type': 'number', 'default': 2.0, 'min': 0.0},
+        'step': {'type': 'number', 'default': 4.0, 'min': 1.0},
+    }},
     'solver': {'type': 'object', 'keys': {
         'type': {'type': 'text', 'default': 'auto', 'options': list(_SOLVERS)},
         'budget_seconds': {'type': 'number', 'default': 60.0, 'min': 0.0, 'above': True},
@@ -150,6 +158,9 @@ SCHEMA = {'type': 'object', 'keys': {
             # as `retries` says, with a seed of their own each time; false leaves them as they are
             'auto_extend': {'type': 'boolean', 'default': True},
             'retries': {'type': 'integer', 'default': 2, 'min': 0},
+            # the numbers of the combinations the chains start from, one a chain, apart from one
+            # another (the minima of an enumeration say them): the chains beyond the list start anywhere
+            'start_combinations': {'type': 'any', 'default': None},
         }},
         'nested': {'type': 'object', 'keys': {
             'live_points': {'type': 'integer', 'default': 1000, 'min': 2},
@@ -370,7 +381,12 @@ def validate(config, fit_type=None):
         else:
             raise ConfigError('coefficients.prior_max: auto, or one number, or a list of one number (or null, for a tied coefficient) per component')
     if out['solver']['mcmc']['jump'] >= 1.0:
-        raise ConfigError('solver.mcmc.jump: %r, not below 1' % out['solver']['mcmc']['jump'])
+        raise ConfigError('solver.mcmc.jump: %r, not below 1' % 'solver.mcmc.jump: %r, not below 1' % out['solver']['mcmc']['jump'])
+        starts = out['solver']['mcmc']['start_combinations']
+        if starts is not None:
+            if not isinstance(starts, list) or not all(isinstance(one, int) and not isinstance(one, bool) and one >= 0 for one in starts):
+                raise ConfigError('solver.mcmc.start_combinations: a list of the numbers of combinations, whole numbers 0 and up, '
+                                  'one a chain, not %r' % (starts,))
     out['sed']['prepare'] = _prepare_rule(out['sed']['prepare'])
     batch = out['batch']
     if not (batch['file'] or batch['flux'] or batch['error']):

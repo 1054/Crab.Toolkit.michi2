@@ -225,10 +225,11 @@ The file says whether it is a `sed` fit or an `lvg` fit (`fit_type`), so that
 | `components` | a list: `name`, `library` (a file in any of the three formats), and for a library whose header does not tell what it is `kind` (stellar, agn, dust, radio, graybody) and, of dust, `role` (warm or cold) |
 | `constraints` | expressions the core checks (below) |
 | `coefficients` | `non_negative` (true); `mode`: `profile` or `marginal`; `prior_max`: `auto` (ten times the profile's best coefficients; of a component whose best coefficient is 0, ten times its largest over that fit), a number, or one number (or null, for a tied coefficient) per component |
-| `solver` | `type`: `auto`, `enumerate`, `mcmc`, `nested`; `budget_seconds` (what the enumeration may cost before chains are run instead; 60); `evidence`; and the parameters of each: `enumerate` (`samples`, `minima`, `keep_states`), `mcmc` (`chains`, `burn_in`, `draws`, `thin`, `jump`, `target`, `rhat_max`, `ess_min`, `auto_extend`, `retries`), `nested` (`live_points`, `runs`, `samples`, `tolerance`, `steps`) |
+| `solver` | `type`: `auto`, `enumerate`, `mcmc`, `nested`; `budget_seconds` (what the enumeration may cost before chains are run instead; 60); `evidence`; and the parameters of each: `enumerate` (`samples`, `minima`, `keep_states`), `mcmc` (`chains`, `burn_in`, `draws`, `thin`, `jump`, `target`, `rhat_max`, `ess_min`, `auto_extend`, `retries`, `start_combinations`), `nested` (`live_points`, `runs`, `samples`, `tolerance`, `steps`) |
 | `outputs` | `tables` (`csv`, `ascii`, `fits`; csv and fits); `plots`; `plot_format` (`pdf` or `png`); `old_tables` (the two tables of v05 by name: `false` -- none --, `true`, or the most solutions a fit may have for its chi-square tables; false); `legacy_compat` (the fit table of v05 for the old plotting scripts; false) |
 | `sed` | `prepare` (below); `filters` (below); `filters_dir`; `agn_luminosity` (section 5) |
 | `lvg` | `distance_mpc`; `helium_factor` (1.36; 1.0 for H2 only) |
+| `adaptive` | the levels of the grid: about the best of a fit, its libraries refined (`makelib --refine`) and the fit run again, while the chi2 falls by `min_chi2_gain` (0.1) -- `max_levels` of them (1: off), `span` (2) of the step of the level before about the best, the step divided by `step` (4). The line ladders alone, and the solver of every level is the one the configuration says (the enumeration of every combination is the natural one here) |
 | `batch` | section 6 |
 
 **Chains, or every combination exactly.** `auto` (the default) fits every

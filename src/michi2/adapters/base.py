@@ -699,6 +699,8 @@ def solver_spec(config, components):
     # (fit.py, solver.mcmc.auto_extend and retries), and the core runs each time as the spec of it says
     spec['mcmc'].pop('auto_extend', None)
     spec['mcmc'].pop('retries', None)
+    if spec['mcmc'].get('start_combinations') is None:
+        spec['mcmc'].pop('start_combinations', None)  # none said: the chains start anywhere, as always
     return spec
 
 

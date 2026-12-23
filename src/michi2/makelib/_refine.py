@@ -234,3 +234,25 @@ def refine_recipe(recipe_path, bestfit_path, span=2.0, step=4.0, component=None,
         log('refine: grid.%s: %g to %g made %g to %g, %d values' % (name, lo_old, hi_old, lo, hi, count))
     log('refine: %s written' % path)
     return path, list(made)
+
+
+def recipe_of_library(library, work_dir):
+    """The recipe a library was made of, of the RECIPE> lines of the header of its ASCII file: written
+    as YAML in `work_dir`, that it may be refined (`refine_recipe`); (the path of what was written)."""
+    library, work_dir = Path(library), Path(work_dir)
+    if not library.is_file():
+        raise RecipeError('refine: there is no library at %s' % library)
+    lines = [line[len('# RECIPE> '):].rstrip('\n') if line.startswith('# RECIPE> ') else ''
+             for line in library.read_text().splitlines(True) if line.startswith('# RECIPE>')]
+    if not lines:
+        raise RecipeError('refine: %s says no RECIPE> in its header: a library of `michi2 makelib` is wanted' % library)
+    text = '\n'.join(lines)
+    import yaml
+    try:
+        yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        raise RecipeError('refine: the recipe of %s is not YAML again: %s' % (library, error)) from None
+    work_dir.mkdir(parents=True, exist_ok=True)
+    path = work_dir / 'recipe.of.the.library.yaml'
+    path.write_text(text)
+    return path

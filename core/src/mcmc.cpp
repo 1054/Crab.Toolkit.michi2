@@ -26,8 +26,17 @@ void run_chain(const Model& model, const McmcOptions& options, size_t chain, Cha
     std::vector<long> at(size_t(count), 0), proposal(size_t(count), 0);
     State state, trial;
 
-    // where to start: combinations drawn anywhere until one is allowed
+    // where to start: the combination given for this chain, or combinations drawn anywhere until one is allowed
     bool inside = false;
+    if (chain < options.starts.size()) {
+        if (options.starts[chain] >= model.count())
+            throw Error("the combination chain " + std::to_string(chain) + " is to start from (" + std::to_string(options.starts[chain]) +
+                        ") is beyond the " + std::to_string(model.count()) + " combinations of the model");
+        model.decode(options.starts[chain], at);
+        inside = evaluator.evaluate(at, state) == Outcome::Fitted && std::isfinite(state.chi2);
+        if (!inside) throw Error("the combination chain " + std::to_string(chain) + " is to start from (" +
+                                 std::to_string(options.starts[chain]) + ") is not allowed by the constraints, or is worth nothing");
+    }
     for (long attempt = 0; attempt < 100000 && !inside; ++attempt) {
         for (size_t d = 0; d < count; ++d) at[d] = rng.below(long(widths[d]));
         inside = evaluator.evaluate(at, state) == Outcome::Fitted && std::isfinite(state.chi2);

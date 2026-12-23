@@ -33,6 +33,9 @@ constraints:                           # a component by its name, a parameter by
   # - 'stellar_EBV GE 0.0'
 
 coefficients: {non_negative: true, mode: profile}    # marginal: integrate the coefficients out over a flat prior
+# adaptive: {max_levels: 4, min_chi2_gain: 0.1}      # the levels of the grid: about the best of the fit, the
+#                                                    # libraries refined (`makelib --refine`) and the fit run
+#                                                    # again, while the chi2 falls; 1 (the default): off
                                                     # (prior_max: auto by default, ten times the profile's best coefficients; of a
                                                     #  component whose best coefficient is 0, ten times its largest over that fit)
 solver: {type: auto, budget_seconds: 60}             # auto: every combination when it costs less than the budget, else chains;
@@ -93,6 +96,9 @@ constraints: []                        # e.g. 'cloud2_PAR1 LE cloud_PAR1' (the s
                                        # -- a parameter by PAR<number> in the order of the library's header
 
 coefficients: {non_negative: true, mode: profile}    # marginal: integrate the coefficients out over a flat prior
+# adaptive: {max_levels: 4, min_chi2_gain: 0.1}      # the levels of the grid: about the best of the fit, the
+#                                                    # libraries refined (`makelib --refine`) and the fit run
+#                                                    # again, while the chi2 falls; 1 (the default): off
                                                     # (prior_max: auto by default, ten times the profile's best coefficients; of a
                                                     #  component whose best coefficient is 0, ten times its largest over that fit)
 solver: {type: auto, budget_seconds: 60}             # auto: every template when it costs less than the budget, else chains;

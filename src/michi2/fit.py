@@ -207,6 +207,64 @@ def write_outputs(fit, directory, config, run=None, log=print, say=None):
     return files
 
 
+def refined_libraries(previous, config, level, log):
+    """The library of every component of a fit, made fine about the best of the run `previous`: the recipe
+    read of the header of the library of the component, refined about the values of that component alone,
+    and made again -- (the paths of the libraries, in the order of the components). The refinement is of
+    the line ladders alone, the only kind the refine of the makelib says for now. The axes a constraint
+    holds equal (the abundance ratios two clouds share) come out the same in the libraries of the
+    components, made of the same values of the best: the equality holds."""
+    import yaml
+    from .makelib._refine import recipe_of_library, refine_recipe
+    from .makelib import load, make
+    directory = Path(previous.directory) / 'adaptive' / ('level_%d' % level)
+    best = previous.run.bestfit
+    libraries = []
+    for k, component in enumerate(previous.fit.context.components):
+        about = directory / ('library_%d' % k)
+        recipe = recipe_of_library(component.library, about)
+        refined, _ = refine_recipe(recipe, Path(previous.directory) / 'core' / 'bestfit.json',
+                                   float(config['adaptive']['span']), float(config['adaptive']['step']),
+                                   best['components'][k].get('name'), about, log=log)
+        recipe_of_the_level, _ = load(refined)
+        make(recipe_of_the_level, about, log=log)
+        written = about / (recipe_of_the_level.name + '.lvg')
+        if not written.is_file():
+            raise FileNotFoundError('the refined library of %s is not at %s' % (best['components'][k].get('name'), written))
+        libraries.append(str(written))
+    return libraries
+
+
+def adaptive(first, config, base, core, directory, log, say=None):
+    """The levels of the grid: about the best of the last, the library of every component made fine
+    (`makelib --refine`, in-process), the fit run again, as long as the chi2 falls by
+    `adaptive.min_chi2_gain` or more and there are levels left (`adaptive.max_levels`). What the
+    levels did is in `adaptive/level_n/` of the directory of the run; the fit that comes back is
+    of the deepest level. The solver of the levels is the one of the configuration: the enumeration
+    of every combination is the natural one here, for the refinement wants a best it can trust."""
+    adapter = get_adapter(config['fit_type'])
+    chi2, previous, level = first.fit.best_chi2, first, 1
+    while level < int(config['adaptive']['max_levels']):
+        level += 1
+        note = 'the adaptive level %d of the grid: the library of every component made fine about the best of the last' % level
+        (say.under(note, 'bold') if say is not None else log(note))
+        libraries = refined_libraries(previous, config, level, log)
+        level_config = copy.deepcopy(config)
+        for k, library in enumerate(libraries):
+            level_config['components'][k]['library'] = library
+        following = _fit_once(level_config, adapter, base, core, Path(directory) / 'adaptive' / ('level_%d' % level), log, True, say)
+        fallen = chi2 - following.fit.best_chi2
+        note = 'the adaptive level %d: chi2 %.6g -> %.6g (%+.6g)' % (level, chi2, following.fit.best_chi2, -fallen)
+        (say.under(note, 'bold') if say is not None else log('  ' + note))
+        if fallen < float(config['adaptive']['min_chi2_gain']):
+            log('  the chi2 falls by less than %g: the levels of the grid are at their end at %d'
+                % (float(config['adaptive']['min_chi2_gain']), level))
+            return following
+        chi2, previous = following.fit.best_chi2, following
+    return previous
+
+
+
 def run_fit(config, base='.', core=None, log=print, solver=None, say=None):
     """Fit by a configuration (as `michi2.config.validate` gives it). The
     paths in it are taken relative to `base`; `solver` overrides the solver
@@ -243,7 +301,13 @@ def run_fit(config, base='.', core=None, log=print, solver=None, say=None):
                     log('  ' + said)
                 else:
                     say.under(said, 'dim')
-    return _fit_once(config, adapter, base, core, directory, log, True, say)
+    first = _fit_once(config, adapter, base, core, directory, log, True, say)
+    if int(config['adaptive']['max_levels']) > 1:
+        if config['fit_type'] != 'lvg':
+            from .config import ConfigError
+            raise ConfigError('adaptive: the fits of the line ladders alone, the refine of the makelib says so for now')
+        return adaptive(first, config, base, core, directory, log, say)
+    return first
 
 
 def _fit_legacy(config, adapter, base, core, directory, log, say=None):
