@@ -333,8 +333,10 @@ plots/              sed (the figure of the SED plotting script of v05, below),
                     spread over enough solutions for it to show anything: the cells
                     of the grid, the style of v05) and corner_density (the same
                     corner in the manner of the corner package of
-                    Foreman-Mackey: the density smoothed, the lines of the mass of
-                    one, two and three sigma), chains (after chains or nested
+                    Foreman-Mackey: the density smoothed (never narrower than
+                    0.08 of the range the draws span), dashed lines at the 16/50/84
+                    per cent of the mass on the diagonal, the draws themselves
+                    beneath the density), chains (after chains or nested
                     sampling)
 profile/            with --marginal: the fit of the profile the prior is taken from
 fit.out,            with --legacy, instead of run.json and core/: the table of the

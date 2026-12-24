@@ -299,11 +299,25 @@ def _mass_lines(density, ks):
     return [float(flat[min(np.searchsorted(running, 1.0 - math.exp(-0.5 * k * k)), len(flat) - 1)]) for k in ks]
 
 
-def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0, 2.0, 3.0), smooth=0.05, ranges=None, filename=None, title=None):
+def _weighted_quantiles(x, w, quantiles):
+    """The values of `x` at the fractions of the weighted mass: of draws of one weight, the plain quantiles."""
+    x, w = np.asarray(x, dtype=float), np.ones(len(x)) if w is None else np.asarray(w, dtype=float)
+    good = np.isfinite(x) & (w > 0)
+    if not good.any():
+        return []
+    x, w = x[good], w[good]
+    order = np.argsort(x)
+    return np.interp(quantiles, np.cumsum(w[order]) / w.sum(), x[order])
+
+
+def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0, 2.0, 3.0), smooth=0.08, ranges=None, quantiles=(0.16, 0.5, 0.84),
+                   datapoints=True, filename=None, title=None):
     """The corner of the posterior in the manner of the corner package of Foreman-Mackey: on the diagonal a histogram
-    filled, under it the density of every pair, smoothed, with the lines that enclose the mass of one, two and three
-    sigma of a Gaussian. The draws are subsampled to `draws` (of their weights, one seed, that two runs draw the same)
-    and the density is had on a grid of `points` a side. Returns the figure; `filename` saves it."""
+    filled, with dashed lines at the `quantiles` of the mass (16/50/84 by default), under it the density of every
+    pair, smoothed, with the lines that enclose the mass of one, two and three sigma of a Gaussian and, `datapoints`
+    on, the draws themselves beneath the lines (rasterized: thousands of vector paths stall the reader of the PDF).
+    The draws are subsampled to `draws` (of their weights, one seed, that two runs draw the same) and the density is
+    had on a grid of `points` a side. Returns the figure; `filename` saves it."""
     n = len(values)
     all_values = np.asarray(values, dtype=float)
     good_rows = np.isfinite(all_values).all(axis=0)
@@ -335,6 +349,8 @@ def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0,
                 marginal = _smoothed(np.column_stack((x, x)), picked_weights, grid, grid, smooth)[np.arange(points), np.arange(points)]
                 ax.plot(grid, marginal, color='k', lw=0.9)
                 ax.fill_between(grid, marginal, color='k', alpha=0.15, lw=0)
+                for value in _weighted_quantiles(x, picked_weights, quantiles):
+                    ax.axvline(value, ls='--', lw=0.8, color='k')
                 ax.set_yticks([])
             elif j < i:
                 y = picked_values[i]
@@ -344,10 +360,12 @@ def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0,
                 pad_y = 0.08 * (high_y - low_y) or 0.5
                 grid_x = np.linspace(low_x - pad_x, high_x + pad_x, points)
                 grid_y = np.linspace(low_y - pad_y, high_y + pad_y, points)
+                if datapoints:
+                    ax.scatter(x, y, s=1, c='k', alpha=0.25, lw=0, rasterized=True)
                 density = _smoothed(np.column_stack((x, y)), picked_weights, grid_x, grid_y, smooth)
                 if density is not None:
                     image = ax.imshow(density.reshape(points, points), origin='lower', extent=(grid_x[0], grid_x[-1], grid_y[0], grid_y[-1]),
-                                      aspect='auto', cmap='Blues', vmin=0.0, rasterized=True)
+                                      aspect='auto', cmap='Blues', vmin=0.0, rasterized=True, alpha=0.85)
                     image.set_clim(0.0, max(density.max(), 1e-300))
                     lines = _mass_lines(density.reshape(points, points), ks)
                     ax.contour(grid_x, grid_y, density.reshape(points, points), levels=sorted(lines), colors='k', linewidths=0.7)

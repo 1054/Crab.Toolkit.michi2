@@ -125,3 +125,18 @@ def test_the_rings_of_the_chi2_maps_are_light(tmp_path):
     figure = plotting.chisq_maps([first, second], chi2, delta=3.5, title='flat', filename=str(tmp_path / 'chisq.png'))
     rings = [child for child in figure.axes[0].collections if child.get_rasterized() and len(child.get_offsets()) == 5000]
     assert len(rings) == 1 and not rings[0].get_facecolors().any()  # hollow: no more than the rings asked
+
+
+def test_the_density_corner_has_the_quantiles_and_the_datapoints(tmp_path):
+    """In the manner of the corner package: the diagonal says where the mass sits (dashed lines at the
+    16/50/84 per cent of it), the lower triangle carries the draws themselves beneath the density, as
+    one raster image (thousands of vector paths stall the reader of the PDF)."""
+    import numpy as np
+    from michi2 import plotting
+    rng = np.random.default_rng(5)
+    first, second = rng.normal(0.0, 1.0, 500), rng.normal(1.0, 2.0, 500)
+    figure = plotting.corner_density([first, second], ['a', 'b'], filename=str(tmp_path / 'corner_density_style.png'))
+    diagonal = figure.axes[3]  # two quantities: the [1][1] panel of the corner
+    assert sum(1 for line in diagonal.lines if line.get_linestyle() == '--') == 3
+    lower = figure.axes[2]  # the [1][0] panel
+    assert any(child.get_rasterized() and len(child.get_offsets()) == 500 for child in lower.collections)
