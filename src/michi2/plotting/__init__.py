@@ -308,7 +308,12 @@ def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0,
         w = np.where(np.isfinite(w) & (w > 0), w, 0.0)
         if len(picked) > draws:
             rng = np.random.default_rng(0)
-            choice = rng.choice(len(picked), size=int(draws), replace=False, p=w / w.sum() if w.sum() else None)
+            total = w.sum()
+            # the draws without putting back cannot be more than the solutions that carry weight: a
+            # posterior spread over fewer of them than the draws asked takes all it has (numpy refuses
+            # a `p` with fewer positive entries than `size`)
+            size = min(int(draws), int(np.count_nonzero(w))) if total else int(draws)
+            choice = rng.choice(len(picked), size=size, replace=False, p=w / total if total else None)
             picked_values, picked_weights = picked_values[:, np.sort(choice)], w[np.sort(choice)]
         else:
             picked_weights = w

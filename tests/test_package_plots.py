@@ -93,3 +93,18 @@ def test_the_corner_density_draws_the_lines_of_the_mass(tmp_path):
     assert 0.80 < mass < 0.93  # two sigma: 0.865 of the mass of a Gaussian
     figure = plotting.corner_density([first, second], ['a', 'b'], weights=None, filename=str(tmp_path / 'corner_density.png'))
     assert len(figure.axes) == 4  # two quantities: a corner of two by two
+
+
+def test_the_corner_density_of_a_posterior_on_few_of_many(tmp_path):
+    """A posterior spread over fewer solutions than the draws the density subsamples to (the single
+    fit of the trial of NGC3351 had 16807 combinations and 423 that carry weight): the draws without
+    putting back are as many as the solutions that carry weight, and the figure stands."""
+    import numpy as np
+    from michi2 import plotting
+    rng = np.random.default_rng(3)
+    first, second = rng.normal(0.0, 1.0, 1000), rng.normal(1.0, 1.0, 1000)
+    weights = np.zeros(1000)
+    weights[rng.choice(1000, size=79, replace=False)] = 1.0  # few of the many carry the posterior
+    figure = plotting.corner_density([first, second], ['a', 'b'], weights=weights, draws=400,
+                                     filename=str(tmp_path / 'corner_density_few.png'))
+    assert len(figure.axes) == 4
