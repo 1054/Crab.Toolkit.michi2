@@ -27,6 +27,7 @@ keep working as they are; section 7 says how the new version differs from them.
 9. [Making a library: kinds, presets and parameters](#9-making-a-library-kinds-presets-and-parameters)
 10. [Making a library of SED templates](#10-making-a-library-of-sed-templates)
 11. [The command line](#11-the-command-line)
+12. [A workflow that works: enumerate, refine, chains](#12-a-workflow-that-works-enumerate-refine-chains)
 
 ## 1. Install
 
@@ -1414,3 +1415,46 @@ Done: /path/to/output
   chains propose the tied libraries together (a slab of the shared values,
   and a template of it for each), for a proposal to one library alone such an
   equality refuses nearly every time.
+
+## 12. A workflow that works: enumerate, refine, chains
+
+Of a fit on the cells of a grid (a library), the enumeration of every
+combination is exact and finds the best there is, but the chains cannot be
+trusted to find it by themselves in a space of many combinations, and the
+refinement of the library wants a best it can trust. What worked on the trial
+of a real galaxy (ten lines, two clouds, three hundred million combinations):
+
+1. **A coarse library, fitted whole.** A grid wide and coarse
+   (0.2 dex on the step of the axes of the temperature and the density, a
+   few points on each of the rest), `solver.type: enumerate`, the
+   coefficients integrated out (`coefficients.mode: marginal`) when the
+   evidence is wanted. Hundreds of millions of combinations fit in seconds
+   to minutes; the chains, asked to walk the same space, missed the best by
+   a factor of seventeen in the chi2.
+2. **The library made fine about the best, the fit again.** Either the
+   configuration says `adaptive: {max_levels: 4, min_chi2_gain: 0.1}` and
+   the fit refines its own libraries about its own best as many times as
+   the gain holds (`adaptive/level_n/` of the run keeps every level), or
+   `michi2 makelib lvg --refine` makes a fine recipe by hand
+   (`--refine-component` for one cloud of two, whose window is its own).
+   The refinement reads the recipe of the library itself, so a level made
+   of a level carries the fine axes of the level before. The loop stops
+   when the chi2 falls by less than `min_chi2_gain`: at the level it stops
+   at, the posterior inside the window is nearly flat, and the width of the
+   window is the uncertainty the data have -- read the parameters off the
+   window, not off the shape inside it.
+3. **The chains on the fine library, from the minima of the enumeration.**
+   `solver.type: mcmc` with `solver.mcmc.start_combinations` -- one number
+   of combination for every chain, taken from `core/diagnostics.json`
+   (`minima`, every one with its `number`) of the enumeration of the same
+   library: the best one for a chain, and distinct minima for the others,
+   that the starts stay overdispersed and the R-hat honest. The chains
+   sample; the enumeration answers what the best is. A fit by chains whose
+   best chi2 does not match the enumeration's within a tenth is a chains
+   problem, not a science result.
+
+The evidence of two models (`michi2 lvg fit` writes `core/evidence.json`
+when the coefficients are integrated out) compares them for the preference
+of the data, the chi2 of the best fits for the greatest likelihood; a model
+of more components wins only on both, or on the evidence, for the chi2 alone
+can be bought with a parameter.
