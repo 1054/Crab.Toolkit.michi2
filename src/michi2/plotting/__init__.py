@@ -139,12 +139,14 @@ def _lowest(x, y, chi2, most=300):
     return ux, uy, lowest, x, y, chi2
 
 
-def chisq_maps(quantities, chi2, delta, pairs=None, columns=4, filename=None, title=None, within=10.0):
+def chisq_maps(quantities, chi2, delta, pairs=None, columns=4, filename=None, title=None, within=10.0, rings=5000):
     """The chi-square distribution of a fit, as the scripts of michi2 v05 drew it: for every pair of quantities a panel, coloured by
     1/chi2 (white: the lowest chi2 there is; black: chi2_min + `within` deltas and worse) -- the lowest chi2 of the solutions at that
-    point of the grid the two make, the others left free --, the solutions within chi2_min + delta ringed, the best one marked. What
-    is shown is the range of the solutions within chi2_min + `within` deltas. `pairs`: the pairs of quantities, (the one on the x axis,
-    the one on the y axis); by default every pair, in the order of the quantities."""
+    point of the grid the two make, the others left free --, the solutions within chi2_min + delta ringed (no more than `rings` of
+    them a panel, drawn as one raster image: a likelihood flat over thousands of solutions is thousands of vector paths otherwise,
+    and the reader of the figure stalls), the best one marked. What is shown is the range of the solutions within chi2_min + `within`
+    deltas. `pairs`: the pairs of quantities, (the one on the x axis, the one on the y axis); by default every pair, in the order of
+    the quantities."""
     quantities = [quantity for quantity in quantities if quantity.varied]
     pairs = pairs or [(quantities[j], quantities[i]) for i in range(1, len(quantities)) for j in range(i)]
     rows = int(np.ceil(len(pairs) / columns)) if pairs else 0
@@ -160,9 +162,11 @@ def chisq_maps(quantities, chi2, delta, pairs=None, columns=4, filename=None, ti
         if finite.any():
             ax.pcolormesh(ux, uy, np.maximum(1.0 / lowest, faint), shading='nearest', cmap='gray', vmin=faint, vmax=1.0 / lowest_all,
                           linewidth=0, rasterized=True)
-            inside = here <= lowest_all + delta
-            if inside.any():
-                ax.scatter(x[inside], y[inside], s=24, facecolors='none', edgecolors='tab:orange', lw=0.9)
+            inside = np.flatnonzero(here <= lowest_all + delta)
+            if len(inside) > rings:  # one seed: two runs draw the same rings
+                inside = np.sort(np.random.default_rng(0).choice(inside, size=int(rings), replace=False))
+            if len(inside):
+                ax.scatter(x[inside], y[inside], s=24, facecolors='none', edgecolors='tab:orange', lw=0.9, rasterized=True)
             at_best = np.flatnonzero(here == lowest_all)
             ax.scatter(x[at_best], y[at_best], marker='*', s=80, facecolors='c', edgecolors='k', lw=0.4, zorder=5)
             near = here <= lowest_all + within * delta
@@ -177,9 +181,11 @@ def chisq_maps(quantities, chi2, delta, pairs=None, columns=4, filename=None, ti
             ax.set_yticks(uy)
     for ax in axes.ravel()[len(pairs):]:
         ax.set_visible(False)
-    if title:
+    if title:  # the room for the title is reserved first: tight_layout does not see the suptitle, and it lay on the first row of panels
+        fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.97))
         fig.suptitle(title, fontsize=10)
-    fig.tight_layout()
+    else:
+        fig.tight_layout()
     if filename:
         save(fig, filename)
     return fig

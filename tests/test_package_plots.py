@@ -108,3 +108,20 @@ def test_the_corner_density_of_a_posterior_on_few_of_many(tmp_path):
     figure = plotting.corner_density([first, second], ['a', 'b'], weights=weights, draws=400,
                                      filename=str(tmp_path / 'corner_density_few.png'))
     assert len(figure.axes) == 4
+
+
+def test_the_rings_of_the_chi2_maps_are_light(tmp_path):
+    """A likelihood flat over thousands of solutions (the trial of NGC3351: 9993 of its 10000 draws
+    within chi2_min + delta) had a ring of every one of them a vector path of the PDF, and the reader
+    of the figure stalled: the rings of a panel are no more than the rings asked, hollow, and one
+    raster image of them."""
+    import types
+    import numpy as np
+    from michi2 import plotting
+    rng = np.random.default_rng(4)
+    chi2 = rng.uniform(2.0, 3.0, 10000)  # every draw within the delta of the lowest
+    first = types.SimpleNamespace(values=rng.integers(0, 7, 10000).astype(float), label='x', varied=True)
+    second = types.SimpleNamespace(values=rng.integers(0, 7, 10000).astype(float), label='y', varied=True)
+    figure = plotting.chisq_maps([first, second], chi2, delta=3.5, title='flat', filename=str(tmp_path / 'chisq.png'))
+    rings = [child for child in figure.axes[0].collections if child.get_rasterized() and len(child.get_offsets()) == 5000]
+    assert len(rings) == 1 and not rings[0].get_facecolors().any()  # hollow: no more than the rings asked
