@@ -201,7 +201,7 @@ def test_the_old_tables_of_a_fit_of_v05_are_those_of_the_old_script(sed_dir):
         assert (tables / (name + '.txt')).is_file() and (tables / (name + '.fits')).is_file(), name
     for name in ('sed', 'chisq'):
         assert (sed_dir / 'elsewhere' / 'plots' / (name + '.pdf')).stat().st_size > 1000
-    assert not (sed_dir / 'elsewhere' / 'plots' / 'corner.pdf').exists()  # 601 solutions drawn at random: the posterior is on a few
+    assert not (sed_dir / 'elsewhere' / 'plots' / 'corner_grid.pdf').exists()  # 601 solutions drawn at random: the posterior is on a few
 
 
 @needs_libraries

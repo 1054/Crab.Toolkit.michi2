@@ -329,9 +329,10 @@ tables/             below
 plots/              sed (the figure of the SED plotting script of v05, below),
                     sled (the observation, the best model and its components, the
                     models within chi2_min + delta), chisq (the chi2 distribution of
-                    every pair of quantities), corner (when the posterior is spread
-                    over enough solutions for it to show anything), corner_density
-                    (the same corner in the manner of the corner package of
+                    every pair of quantities), corner_grid (when the posterior is
+                    spread over enough solutions for it to show anything: the cells
+                    of the grid, the style of v05) and corner_density (the same
+                    corner in the manner of the corner package of
                     Foreman-Mackey: the density smoothed, the lines of the mass of
                     one, two and three sigma), chains (after chains or nested
                     sampling)

@@ -13,8 +13,10 @@ A run directory is laid out so (docs/refactor/design.md, section 4.5):
                         evidence.json, diagnostics.json, and legacy/ on request)
     tables/             the tables: those of michi2 v05 by name, and the new
                         ones in ASCII and in FITS
-    plots/              the SED or the line ladder, the corner plot, the
-                        chains, the chi2 distributions
+    plots/              the SED or the line ladder, the corner of the
+                        posterior as corner_grid (of the cells) and as
+                        corner_density (smoothed), the chains, the chi2
+                        distributions
     profile/            only when the coefficients are integrated out with
                         prior_max auto: the fit of the profile its
                         coefficients are taken from

@@ -408,9 +408,10 @@ def without_the_same_values(quantities):
 
 def standard_plots(fit, directory, config, formats, main=None, name='fit', delta=1.0, primary=(), as_v05=False):
     """The plots every fit has, written into `directory`: the figure `main` (a function of the fit, or None) as `<name>`, the chi2
-    distribution as `chisq` (the pairs of `primary`), a corner plot of the posterior when it is spread over enough solutions for one to
-    show it, and the chains when the solver ran any. With `as_v05` the main figure is made and saved in the look of the plotting
-    scripts of michi2 v05, as it is laid out. The files written."""
+    distribution as `chisq` (the pairs of `primary`), the posterior of the quantities as two corners when it is spread over enough
+    solutions for one to show it -- `corner_grid` (the cells of the grid, the style of v05) and `corner_density` (smoothed, in the
+    manner of the corner package) --, and the chains when the solver ran any. With `as_v05` the main figure is made and saved in the
+    look of the plotting scripts of michi2 v05, as it is laid out. The files written."""
     import contextlib
     from .. import plotting
     directory = Path(directory)
@@ -428,7 +429,8 @@ def standard_plots(fit, directory, config, formats, main=None, name='fit', delta
         written += plotting.save(figure, directory / 'chisq', formats)
         if plotting.spread(fit.solutions.weight) >= 20:
             written += plotting.save(plotting.corner([q.values for q in shown], [q.label for q in shown], fit.solutions.weight,
-                                                      title='%s: the posterior (%s)' % (title, fit.solver or 'profile')), directory / 'corner', formats)
+                                                      title='%s: the posterior (%s)' % (title, fit.solver or 'profile')),
+                                     directory / 'corner_grid', formats)
             written += plotting.save(plotting.corner_density([q.values for q in shown], [q.label for q in shown], fit.solutions.weight,
                                                              title='%s: the posterior, smoothed (%s)' % (title, fit.solver or 'profile')),
                                      directory / 'corner_density', formats)

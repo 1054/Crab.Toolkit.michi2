@@ -243,7 +243,7 @@ def test_the_old_tables_of_a_fit_of_v05_are_those_of_the_old_script(tmp_path):
     assert (tmp_path / 'output' / 'results_fit' / 'run.resolved.yaml').is_file()
     for name in ('sled', 'chisq'):
         assert (tmp_path / 'output' / 'results_fit' / 'plots' / (name + '.pdf')).stat().st_size > 1000
-    assert not (tmp_path / 'output' / 'results_fit' / 'plots' / 'corner.pdf').exists()  # the posterior is on a handful of solutions
+    assert not (tmp_path / 'output' / 'results_fit' / 'plots' / 'corner_grid.pdf').exists()  # the posterior is on a handful of solutions
 
 
 def test_postprocess_without_a_configuration(tmp_path):
@@ -447,7 +447,7 @@ def test_two_clouds(tmp_path):
     np.testing.assert_allclose(total.raw, fit.quantity('MH2_1').raw + fit.quantity('MH2_2').raw, rtol=1e-12)
     assert np.all(fit.solutions.parameter[:, 1, 0] <= fit.solutions.parameter[:, 0, 0] + 1e-9)  # the constraint holds
     assert fit.solutions.equal_weights and (outcome.directory / 'tables' / 'samples.fits').is_file()
-    assert [path.name for path in outcome.files['plots']] == ['sled.pdf', 'chisq.pdf', 'corner.pdf', 'corner_density.pdf', 'chains.pdf']
+    assert [path.name for path in outcome.files['plots']] == ['sled.pdf', 'chisq.pdf', 'corner_grid.pdf', 'corner_density.pdf', 'chains.pdf']
     # a constraint on a parameter the library has not is refused when the library is read
     with pytest.raises(config.ConfigError, match='no parameter|is not a component'):
         run_fit(a_configuration(tmp_path, **{'run': {'output_dir': 'run2'}, 'constraints': ['warm_nowhere GE 1']}), base=str(tmp_path), log=lambda *a: None)
