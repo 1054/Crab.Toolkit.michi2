@@ -5,14 +5,91 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <map>
 #include <exception>
 #include <thread>
 
 namespace michi2 {
 namespace {
 
+/// The slabs that equality ties cut the libraries into: of every library, its tied parameters (those a
+/// condition of the form LIBa_PARc == LIBb_PARd holds equal with another library's) and the templates
+/// that share the values of them, and the libraries tied with it. Built once for a run of the chains:
+/// the moves of them are look-ups, and no condition is evaluated for one. A library of no ties has
+/// none, and is jumped in alone, as chains without constraints always jumped.
+struct Slabs {
+    struct OfOne {
+        std::vector<size_t> columns;                      // the tied parameters of the library
+        std::map<std::vector<double>, std::vector<long>> of;  // their values: the templates that have them
+    };
+    std::vector<OfOne> of_one;                            // of every library
+    std::vector<std::vector<size_t>> others;              // of every library: those tied with it
+    std::vector<std::vector<double>> keys;                // the values of a slab, of the libraries of one group
+
+    bool tied(size_t lib) const { return !of_one[lib].columns.empty(); }
+    const std::vector<size_t>& tied_with(size_t lib) const { return others[lib]; }
+    std::vector<long> group_of;                           // of every library: the group of its ties, -1 of none
+    /// The templates of the library that share the values `key` of the tied parameters (none: the
+    /// library has no slab of them, which the identical values of the axes do not let happen).
+    const std::vector<long>& slab(size_t lib, const std::vector<double>& key) const {
+        static const std::vector<long> none;
+        const auto found = of_one[lib].of.find(key);
+        return found == of_one[lib].of.end() ? none : found->second;
+    }
+};
+
+Slabs build_slabs(const Model& model) {
+    Slabs slabs;
+    const size_t nlib = model.libraries().size();
+    slabs.of_one.assign(nlib, {});
+    slabs.others.assign(nlib, {});
+    slabs.group_of.assign(nlib, -1);
+    const auto pairs = model.own_constraints().tied_parameter_pairs();
+    // the groups of the pairs: libraries tied with one another, of the same parameter every pair
+    std::vector<int> group(nlib, -1);
+    for (const auto& pair : pairs) {
+        if (pair.par_a != pair.par_b) continue;  // of columns that do not line up: no joint move of them
+        const int a = int(pair.lib_a), b = int(pair.lib_b);
+        if (group[a] < 0 && group[b] < 0) { const int fresh = *std::max_element(group.begin(), group.end()) + 1; group[a] = group[b] = fresh; }
+        else if (group[a] < 0) group[a] = group[b];
+        else if (group[b] < 0) group[b] = group[a];
+        else if (group[a] != group[b]) { const int from = group[b], into = group[a]; for (int& g : group) if (g == from) g = into; }
+        if (slabs.of_one[size_t(pair.lib_a)].columns.empty() || slabs.of_one[size_t(pair.lib_a)].columns.back() < pair.par_a)
+            slabs.of_one[size_t(pair.lib_a)].columns.push_back(pair.par_a);
+        if (slabs.of_one[size_t(pair.lib_b)].columns.empty() || slabs.of_one[size_t(pair.lib_b)].columns.back() < pair.par_b)
+            slabs.of_one[size_t(pair.lib_b)].columns.push_back(pair.par_b);
+    }
+    std::vector<double> nothing;
+    for (size_t lib = 0; lib < nlib; ++lib) {
+        if (!slabs.tied(lib)) continue;
+        const Library& library = model.libraries()[lib];
+        for (long t = 0; t < library.ntpl; ++t) {
+            std::vector<double> key;
+            for (size_t column : slabs.of_one[lib].columns) key.push_back(library.params[size_t(t) * size_t(library.npar) + column]);
+            slabs.of_one[lib].of[std::move(key)].push_back(t);
+        }
+    }
+    for (size_t lib = 0; lib < nlib; ++lib) {
+        slabs.group_of[lib] = group[lib];
+        if (group[lib] < 0) continue;
+        for (size_t other = 0; other < nlib; ++other)
+            if (other != lib && group[other] == group[lib]) slabs.others[lib].push_back(other);
+    }
+    // the keys the group has: those every library of it has a slab of (the values of the tied
+    // parameters are the same in all of them, so this is all of them, unless one failed)
+    const int any_group = *std::max_element(group.begin(), group.end());
+    if (any_group < 0) return slabs;  // nothing is tied: the chains jump as they always have
+    for (const auto& [key, templates] : slabs.of_one[size_t(any_group)].of) {
+        (void)templates;
+        bool everywhere = true;
+        for (size_t lib = 0; lib < nlib && everywhere; ++lib) if (group[lib] >= 0) everywhere = slabs.of_one[lib].of.count(key) > 0;
+        if (everywhere) slabs.keys.push_back(key);
+    }
+    return slabs;
+}
+
 /// One chain, from its start to its end. Throws on what the model refuses.
-void run_chain(const Model& model, const McmcOptions& options, size_t chain, Chain& out, Progress* progress) {
+void run_chain(const Model& model, const McmcOptions& options, const Slabs& slabs, size_t chain, Chain& out, Progress* progress) {
     const Evaluator evaluator(model, true);  // what it had exactly it keeps: a chain comes back
     Rng rng(options.seed, static_cast<uint64_t>(chain));
     const std::vector<size_t>& widths = model.widths();
@@ -80,6 +157,34 @@ void run_chain(const Model& model, const McmcOptions& options, size_t chain, Cha
                 move = long(std::lround(rng.normal() * out.step[d]));
             } while (move == 0);
             proposal[d] = at[d] + move;
+        } else if (slabs.tied(size_t(d))) {
+            // The joint move: a slab of the tied parameters -- their values, the same in every library
+            // tied with this one --, and, for every library of the group, a template of that slab. The
+            // shared values change with the slab, and the equality of the proposal holds by the
+            // construction of it: no condition is evaluated for the move. A proposal to one library
+            // alone such an equality refuses nearly every time, and the chain was a prisoner of the
+            // slab of its start (the trial of NGC3351: the abundances of the two clouds tied, the
+            // chains sat in the slab of their starts, and the peaks of their corners were the slabs,
+            // not the posterior).
+            const auto& keys = slabs.keys;
+            const auto& key = keys[size_t(rng.below(long(keys.size())))];
+            bool jumped = true;
+            for (size_t lib = 0; lib < slabs.of_one.size() && jumped; ++lib) {
+                if (slabs.group_of[lib] < 0) continue;
+                const auto& there = slabs.slab(lib, key);
+                if (there.empty()) jumped = false;
+            }
+            if (jumped) {
+                for (size_t lib = 0; lib < slabs.of_one.size(); ++lib) {
+                    if (slabs.group_of[lib] < 0) continue;
+                    proposal[lib] = slabs.slab(lib, key)[size_t(rng.below(long(slabs.slab(lib, key).size())))];
+                }
+            } else {
+                // no slab that every library shares: a jump in the library alone
+                do {
+                    proposal[d] = rng.below(long(widths[d]));
+                } while (proposal[d] == at[d]);
+            }
         } else {
             // any template of that library but the one it is at
             do {
@@ -159,6 +264,7 @@ Mcmc run_mcmc(const Model& model, const McmcOptions& options, size_t threads, Pr
     if (options.burn_in < 0 || options.draws < 1 || options.thin < 1) throw Error("the burn-in cannot be negative, and the draws and the thinning at least 1");
     if (!(options.jump >= 0.0 && options.jump < 1.0)) throw Error("the chance of a jump is 0 up to less than 1");
     if (!(options.target > 0.0 && options.target < 1.0)) throw Error("the acceptance aimed at is above 0 and below 1");
+    const Slabs slabs = build_slabs(model);
     Mcmc out;
     out.chains.resize(options.chains);
     std::vector<std::exception_ptr> errors(threads);
@@ -168,7 +274,7 @@ Mcmc run_mcmc(const Model& model, const McmcOptions& options, size_t threads, Pr
     for (size_t i = 0; i < threads; ++i) {
         pool.emplace_back([&, i] {
             try {
-                for (size_t chain = next++; chain < options.chains; chain = next++) run_chain(model, options, chain, out.chains[chain], progress);
+                for (size_t chain = next++; chain < options.chains; chain = next++) run_chain(model, options, slabs, chain, out.chains[chain], progress);
             } catch (...) {
                 errors[i] = std::current_exception();
             }

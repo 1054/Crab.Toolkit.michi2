@@ -130,6 +130,25 @@ ConstraintSet ConstraintSet::parse(const std::vector<std::string>& expressions, 
     return set;
 }
 
+std::vector<ConstraintSet::TiedPair> ConstraintSet::tied_parameter_pairs() const {
+    static const std::regex pattern(R"(^LIB(\d+)_PAR(\d+)\s*==\s*LIB(\d+)_PAR(\d+)$)");
+    std::vector<TiedPair> found;
+    for (const Constraint& constraint : impl_->constraints) {
+        if (constraint.kind != Kind::Predicate) continue;
+        std::smatch match;
+        if (std::regex_match(constraint.text, match, pattern)) {
+            TiedPair pair;
+            pair.lib_a = std::stoul(match.str(1)) - 1;
+            pair.par_a = std::stoul(match.str(2)) - 1;
+            pair.lib_b = std::stoul(match.str(3)) - 1;
+            pair.par_b = std::stoul(match.str(4)) - 1;
+            found.push_back(pair);
+        }
+    }
+    return found;
+}
+
+
 void ConstraintSet::apply_index_assignments() const {
     Impl& impl = *impl_;
     for (size_t i = 0; i < impl.constraints.size(); ++i) {

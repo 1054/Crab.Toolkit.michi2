@@ -375,6 +375,56 @@ void test_the_starts_of_the_chains() {
     for (const State& state : at_one.chains[0].states) CHECK(state.indices == std::vector<long>({1, 0}));
 }
 
+void test_the_joint_moves_cross_the_slabs() {
+    // Of two libraries held equal by LIB1_PAR1 == LIB2_PAR1, a proposal to one library alone is
+    // refused by the equality, and a chain is a prisoner of the slab of the values its start has.
+    // The joint move proposes the tied libraries together: the chain crosses the slabs, and, of
+    // slabs that fit alike, takes about the same number of draws of each.
+    std::vector<double> x = {1.0, 2.0, 3.0, 4.0};
+    auto of_par = [&](double p1, double tone) {
+        Library lib;
+        lib.path = "made";
+        lib.nchan = 4;
+        lib.ntpl = 4;
+        lib.npar = 2;   // P1: the parameter the equality ties; P2: one free, that the slabs are more than one template wide of
+        lib.x = x;
+        const std::vector<std::vector<double>> rows = {
+            {3.0 + tone, 1.0 + tone, 3.0 + tone, 1.0 + tone},  // P1 = 3, P2 = 1
+            {3.0 + tone, 2.0 + tone, 3.0 + tone, 2.0 + tone},  // P1 = 3, P2 = 2
+            {1.0 + tone, 3.0 + tone, 1.0 + tone, 3.0 + tone},  // P1 = 1, P2 = 1
+            {1.0 + tone, 4.0 + tone, 1.0 + tone, 4.0 + tone},  // P1 = 1, P2 = 2
+        };
+        for (const auto& row : rows) lib.values.insert(lib.values.end(), row.begin(), row.end());
+        lib.params = {p1, 1.0, p1, 2.0, p1 == 3.0 ? 1.0 : 3.0, 1.0, p1 == 3.0 ? 1.0 : 3.0, 2.0};
+        lib.param_text.assign(8, "");   // ntpl * npar
+        lib.par_name = {"P1", "P2"};
+        lib.npar_values = {2, 2};
+        finish_library(lib, "made");
+        return lib;
+    };
+    Observation obs;
+    obs.x = x;
+    obs.y.assign(4, 2.0);
+    obs.yerr.assign(4, 1.0);
+    const std::vector<std::string> constraints = {"LIB1_PAR1 == LIB2_PAR1"};
+    const Model model({of_par(3.0, 0.0), of_par(1.0, 0.5)}, obs, 1.0, {}, constraints);
+    CHECK(model.own_constraints().tied_parameter_pairs().size() == 1);
+    McmcOptions options;
+    options.seed = 17u;
+    options.chains = 1;
+    options.burn_in = 500;
+    options.draws = 2000;
+    options.starts = {0ull};  // the pair (0, 0), of the slab P1 = 3
+    options.starts = {2ull};  // the pair (0, 2): P1 = 3 in both libraries
+    const Mcmc found = run_mcmc(model, options, 1);
+    CHECK(found.chains[0].start == 2);
+    std::map<long, long> of_slab;
+    for (const State& state : found.chains[0].states) ++of_slab[state.indices[0] < 2 ? 0 : 1];
+    CHECK(of_slab.size() == 2);  // the chain crossed the slab it started in
+    const double share = double(of_slab[0]) / double(found.chains[0].states.size());
+    CHECK(share > 0.2 && share < 0.8);  // the two slabs fit alike: about the same number of draws
+}
+
 }  // namespace
 
 void run_tests() {
@@ -384,6 +434,7 @@ void run_tests() {
     test_two_modes();
     test_clusters();
     test_refused();
+    test_the_joint_moves_cross_the_slabs();
     test_the_starts_of_the_chains();
     std::printf("test_mcmc: all checks done\n");
 }

@@ -397,6 +397,14 @@ public:
     /// coefficients: norm[k] = constant[k] + sum over free j of coefficient[k][j] * norm[j].
     bool norms_are_linear(std::vector<std::vector<double>>& coefficient, std::vector<double>& constant) const;
 
+    /// The pairs of parameters two libraries are held equal by a condition of the exact form
+    /// "LIBa_PARc == LIBb_PARd" -- (the library, its parameter) of either side. The chains propose
+    /// such a pair's libraries to move together (the joint move): without it, a chain is a prisoner
+    /// of the values of the tied parameters its start has, for a proposal to one library alone is
+    /// refused by the equality.
+    struct TiedPair { size_t lib_a = 0, par_a = 0, lib_b = 0, par_b = 0; };
+    std::vector<TiedPair> tied_parameter_pairs() const;
+
 private:
     struct Impl;  // the state and the compiled expressions
     std::unique_ptr<Impl> impl_;

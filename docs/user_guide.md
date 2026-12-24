@@ -1406,4 +1406,8 @@ Done: /path/to/output
   many times as `solver.mcmc.retries` says (2), a seed of their own each
   time, and said as it is done; `solver.mcmc.auto_extend: false` leaves them
   as they are. The Mode line says of a fit by chains that it is a sampling of
-  the combinations, not every one of them fitted.
+  the combinations, not every one of them fitted. Where conditions hold two
+  libraries to the same values of parameters (`LIB1_PAR3 == LIB2_PAR3`), the
+  chains propose the tied libraries together (a slab of the shared values,
+  and a template of it for each), for a proposal to one library alone such an
+  equality refuses nearly every time.
