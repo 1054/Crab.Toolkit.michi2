@@ -243,9 +243,15 @@ def adaptive(first, config, base, core, directory, log, say=None):
     `adaptive.min_chi2_gain` or more and there are levels left (`adaptive.max_levels`). What the
     levels did is in `adaptive/level_n/` of the directory of the run; the fit that comes back is
     of the deepest level. The solver of the levels is the one of the configuration: the enumeration
-    of every combination is the natural one here, for the refinement wants a best it can trust."""
+    of every combination is the natural one here, for the refinement wants a best it can trust.
+    The plots of the run gather the corners of the levels: every level's own corner copied here
+    under the name of its level, and, of two levels and more, the corner of them all one over the
+    other (`plotting.corner_density_levels`) -- the shape on the widest window, the position on the
+    finest. The `solver.mcmc.start_combinations` of the configuration are the combinations of the
+    FIRST grid alone: they are dropped from the levels, whose grids number their templates anew."""
     adapter = get_adapter(config['fit_type'])
     chi2, previous, level = first.fit.best_chi2, first, 1
+    levels = [(1, first)]
     while level < int(config['adaptive']['max_levels']):
         level += 1
         note = 'the adaptive level %d of the grid: the library of every component made fine about the best of the last' % level
@@ -254,16 +260,57 @@ def adaptive(first, config, base, core, directory, log, say=None):
         level_config = copy.deepcopy(config)
         for k, library in enumerate(libraries):
             level_config['components'][k]['library'] = library
+        starts = level_config.get('solver', {}).get('mcmc', {})
+        if 'start_combinations' in starts:
+            del starts['start_combinations']  # a number of combination of the grid before is a template of another in the grid of this level
         following = _fit_once(level_config, adapter, base, core, Path(directory) / 'adaptive' / ('level_%d' % level), log, True, say)
+        levels.append((level, following))
         fallen = chi2 - following.fit.best_chi2
         note = 'the adaptive level %d: chi2 %.6g -> %.6g (%+.6g)' % (level, chi2, following.fit.best_chi2, -fallen)
         (say.under(note, 'bold') if say is not None else log('  ' + note))
         if fallen < float(config['adaptive']['min_chi2_gain']):
             log('  the chi2 falls by less than %g: the levels of the grid are at their end at %d'
                 % (float(config['adaptive']['min_chi2_gain']), level))
-            return following
+            break
         chi2, previous = following.fit.best_chi2, following
-    return previous
+    _corners_of_the_levels(levels, config, Path(directory), log)
+    return levels[-1][1]
+
+
+def _corners_of_the_levels(levels, config, directory, log):
+    """The corners of the levels of an adaptive fit, gathered in the plots of the run: the corner of
+    every level (it stands in the plots of the level's own directory) copied here under the name of
+    its level, and, of two levels and more, the corner of them all one over the other, every level
+    the colour of its line and the finest with the density of it. What is written."""
+    import shutil
+    from . import plotting
+    from .adapters.base import without_the_same_values
+    plots = directory / 'plots'
+    plots.mkdir(parents=True, exist_ok=True)
+    fmt = config['outputs']['plot_format']
+    groups, names, shown = [], None, None
+    colours = ('tab:blue', 'tab:orange', 'tab:red', 'tab:green', 'tab:purple', 'tab:brown')
+    for at, (level, outcome) in enumerate(levels):
+        for style in ('corner_density', 'corner_grid'):
+            source = outcome.directory / 'plots' / ('%s.%s' % (style, fmt))
+            if source.is_file():
+                shutil.copy(source, plots / ('%s_level_%d.%s' % (style, level, fmt)))
+        if names is None:
+            shown = without_the_same_values([q for q in outcome.fit.quantities if q.legacy and q.varied])
+            names = [q.name for q in shown]
+        weight = outcome.fit.solutions.weight
+        if weight is not None and len(weight):
+            values = np.column_stack([outcome.fit.quantity(name).values for name in names])
+            groups.append(('level %d' % level, colours[at % len(colours)], values, weight))
+    if len(groups) < 2 or not names:
+        return []
+    corner = plotting.corner_density_levels(groups, [q.label for q in shown],
+                                            title='%s: the posterior of every level of the grid' % config['run']['name'])
+    written = plotting.save(corner, plots / 'corner_levels', (fmt,))
+    log('  the corners of the levels: %s' % ', '.join(path.name for path in
+        [plots / ('%s_level_%d.%s' % (style, level, fmt)) for style in ('corner_density', 'corner_grid') for level, _ in levels]
+        + list(written)))
+    return written
 
 
 
