@@ -402,7 +402,7 @@ def _marginal(x, weight, grid, smooth=0.025):
 
 
 def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08, quantiles=(0.16, 0.5, 0.84),
-                          panel=1.0, gap=0.08, left=0.55, right=0.12, bottom=0.4, top=0.45, filename=None, title=None):
+                          panel=1.35, gap=0.12, left=0.55, right=0.12, bottom=0.45, top=0.45, filename=None, title=None):
     """The corner of the posteriors of several fits of the same quantities, one over the other -- of a
     fit refined on the cells of its grid, say, the window of every level about the best of the level
     before: the shape on the widest window, the position on the finest. `groups`: (the name, the
@@ -506,7 +506,7 @@ def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08,
 
 
 def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0, 2.0, 3.0), smooth=0.08, ranges=None, quantiles=(0.16, 0.5, 0.84),
-                   datapoints=True, panel=1.0, gap=0.08, left=0.5, right=0.12, bottom=0.4, top=0.25, filename=None, title=None):
+                   datapoints=True, panel=1.35, gap=0.12, left=0.55, right=0.12, bottom=0.45, top=0.25, filename=None, title=None):
     """The corner of the posterior in the manner of the corner package of Foreman-Mackey: on the diagonal a histogram
     filled, with dashed lines at the `quantiles` of the mass (16/50/84 by default), under it the density of every
     pair, smoothed, with the lines that enclose the mass of one, two and three sigma of a Gaussian and, `datapoints`
