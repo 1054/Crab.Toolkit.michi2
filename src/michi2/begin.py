@@ -116,7 +116,7 @@ def asked(kind, said, flags, deploy, ask, read=None, say=print):
     what it said of the unpacking. What is not given is asked for when `ask` is: an answer a line, Enter keeps what the template
     has, the end of the input is Enter. What is given is checked as an answer would be."""
     read = read or _typed
-    answers = {key: said.get(key) for key in ('file', 'redshift', 'name', 'stellar', 'library', 'distance', 'tables', 'old_tables', 'species', 'build')}
+    answers = {key: said.get(key) for key in ('file', 'redshift', 'name', 'stellar', 'library', 'distance', 'tables', 'old_tables', 'species', 'build', 'umin', 'qpah', 'minebv')}
     answers.update({key: flags.get(key) for key in ('agn', 'dust', 'radio')})
     answers['deploy'] = deploy
 
@@ -194,7 +194,7 @@ def configuration(kind, answers, directory='.'):
     where = libraries.shared_directory() / kind if answers['deploy'] is False else None
     directory = Path(directory)
     if kind == 'SED':
-        said = {key: answers[key] for key in ('file', 'redshift', 'name', 'stellar', 'agn', 'dust', 'radio')}
+        said = {key: answers[key] for key in ('file', 'redshift', 'name', 'stellar', 'agn', 'dust', 'radio', 'umin', 'qpah', 'minebv')}
         names = templates.sed_libraries(stellar=said['stellar'], agn=said['agn'], dust=said['dust'], radio=said['radio'])
     else:
         said = {key: answers[key] for key in ('file', 'redshift', 'library', 'distance')}

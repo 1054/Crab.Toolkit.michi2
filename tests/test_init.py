@@ -314,3 +314,42 @@ def test_a_line_ladder_from_the_one_copy(tmp_path, capsys, one_for_everywhere):
     assert '- {name: cloud, library: mine.lvg}' in (tmp_path / 'mine' / 'michi2.yaml').read_text()  # next to the configuration: as it is
     assert main(said + ['--library', '../mine/mine.lvg', '--force']) == 0
     assert '- {name: cloud, library: ../mine/mine.lvg}' in (tmp_path / 'mine' / 'michi2.yaml').read_text()  # a path is as given
+
+
+def test_the_bounds_of_the_dust_and_of_the_stars(tmp_path, capsys):
+    """`init --sed --umin/--qpah/--minebv`: the constraints in the section, by the names the libraries give their
+    parameters (Umin and qPAH of the DL07, EBV of the BC03) -- and the fit takes them."""
+    libraries()
+    shutil.copy(PHOTOMETRY, tmp_path / 'mygal.txt')
+    path = tmp_path / 'michi2.yaml'
+    assert main(['init', '--sed', '-o', str(path), '--observation', 'mygal.txt', '--redshift', '0.018126', '--deploy',
+                 '--umin', '0.1', '--qpah', '4', '--minebv', '0.1']) == 0
+    text = path.read_text()
+    assert "  - 'warm_dust_Umin GE 0.1'" in text and "  - 'warm_dust_qPAH LE 4.0'" in text and "  - 'stellar_EBV GE 0.1'" in text
+    assert main(['sed', 'fit', str(path), '--out', str(tmp_path / 'run'), '--no-plots', '--set', 'outputs.old_tables=false']) == 0
+    assert 'chi2 = ' in capsys.readouterr().out
+
+
+def test_the_bounds_never_without_their_component(tmp_path, capsys):
+    """Umin and qPAH are of the dust, EBV of the stars of a SED fit: said of another kind, or without the component,
+    the error says so."""
+    assert main(['init', '--sed', '-o', str(tmp_path / 'a.yaml'), '--no-dust', '--umin', '0.1']) == 1
+    assert 'do not say --no-dust with --umin' in capsys.readouterr().err
+    assert main(['init', '--lvg', '--umin', '0.1', '-o', str(tmp_path / 'b.yaml')]) == 1
+    assert 'are of a SED fit' in capsys.readouterr().err
+
+
+def test_the_sets_said_are_baked_into_the_configuration(tmp_path):
+    """`init --sed --set`: the keys stand in a block at the end, the sections they belong to complete -- the YAML
+    reader takes the whole last of duplicate keys --, the rest of the template as it was."""
+    import yaml
+    path = tmp_path / 'michi2.yaml'
+    assert main(['init', '--sed', '-o', str(path), '--observation', 'mygal.txt', '--redshift', '0.018126',
+                 '--set', 'redshift=0.05', '--set', 'solver.mcmc.draws=20000', '--set', 'sed.prepare.infrared.snr=5.0']) == 0
+    text = path.read_text()
+    assert '# -- what `init --set` said' in text
+    made = yaml.safe_load(text)
+    assert made['redshift'] == 0.05 and made['solver']['mcmc']['draws'] == 20000
+    assert made['sed']['prepare']['infrared'] == {'snr': 5.0, 'low': 'upper_limit'}, 'the branch complete'
+    assert made['sed']['prepare']['optical'] == {'snr': 3.0, 'low': 'drop'} and made['sed']['filters'] == 'auto'
+    assert made['components'][0]['library'].startswith('lib.FSPS')

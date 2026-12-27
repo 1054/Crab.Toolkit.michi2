@@ -200,14 +200,21 @@ michi2 lvg fit michi2.yaml
 
 As for a SED fit (section 2): `--observation`, `--redshift`, `--library`,
 `--distance`, `--deploy` are not asked for; Enter keeps the lines and the
-library of the demo.
+library of the demo. `--umin`, `--qpah` and `--minebv` add the bounds as
+constraints (`warm_dust_Umin GE`, `warm_dust_qPAH LE`, `stellar_EBV GE`), and
+`--set` bakes any key of the configuration into what is written —
+`--set redshift=0.05 --set sed.prepare.infrared.snr=5 --set
+solver.mcmc.draws=20000` —, the whole section a key belongs to appended
+complete at the end, where the last of duplicate keys wins.
 
 With `--species CO,HCN,CS,HCO+` a library of the species named is made
 instead of the one of the demo: the species are numbered in the order given
 (101, 102, ... — a line is id×10⁶ + J_upper×10³ + J_low, so the codes of the
 data are to match this order; `+` of HCO+ is said P in the names), the first
-carries the abundance (X_CO, 10⁻⁴) and every other one a ratio to it
-([0.0005, 0.002, 0.005, 0.01]), the ladder of each is the whole one its file
+carries the abundance (X_CO, 10⁻⁴) and every other one a ratio to it — the
+dense-gas tracers [10⁻⁵, 10⁻⁴, 10⁻³, 10⁻²], the neutral carbon of its own
+scale ([0.05, 0.5, 5]; the one exception there is) —, the ladder of each is
+the whole one its file
 of molecular data has, and the axes take their defaults here: T_kin 5–200 K
 and log n(H₂) 2.5–6.0, a step of 0.25 dex, the refinement making it fine
 about the best in any case. `--set` changes a parameter of the recipe as

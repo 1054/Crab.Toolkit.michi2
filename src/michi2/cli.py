@@ -69,6 +69,9 @@ def _parser(with_kinds=True):
     init.add_argument('--no-agn', dest='agn', action='store_false', help='a SED fit: no AGN')
     init.add_argument('--no-dust', dest='dust', action='store_false', help='a SED fit: no dust')
     init.add_argument('--no-radio', dest='radio', action='store_false', help='a SED fit: no radio continuum')
+    init.add_argument('--umin', type=float, metavar='U', help='a SED fit: the smallest radiation field of the dust, a constraint warm_dust_Umin GE U')
+    init.add_argument('--qpah', type=float, metavar='Q', help='a SED fit: the largest fraction of PAHs, a constraint warm_dust_qPAH LE Q')
+    init.add_argument('--minebv', type=float, metavar='EBV', help='a SED fit: the smallest attenuation of the stars, a constraint stellar_EBV GE EBV')
     init.add_argument('--library', metavar='FILE', help='a fit of line ladders: the library')
     init.add_argument('--species', metavar='LIST', help='a fit of line ladders: the species of the library, in the order of their line codes '
                       '(101, 102, ...), e.g. CO,HCN,CS,HCO+ -- a recipe is written next to the configuration and the library made of it '
@@ -76,7 +79,8 @@ def _parser(with_kinds=True):
     init.add_argument('--set', action='append', default=[], metavar='KEY=VALUE',
                       help='with --species: a parameter of the recipe, as makelib --set takes it -- a line of an axis `first,last,step` '
                            '(`--set grid.log_T_kin=1.0,2.3,0.25`), values one by one (`--set grid.X_HCNCO=[0.0005,0.01]`), any other key of '
-                           'the recipe as YAML (`--set model.line_width=42.47 --set redshift=0.0038`)')
+                           'the recipe as YAML (`--set model.line_width=42.47 --set redshift=0.0038`); else: any key of the configuration, '
+                           'baked into what is written (`init --sed --set redshift=0.05 --set solver.mcmc.draws=20000`)')
     init.add_argument('--build', dest='build', action='store_const', const=True, help='with --species: make the library now, with RADEX')
     init.add_argument('--no-build', dest='not_build', action='store_true', help='with --species: not now; the makelib command is said instead')
     init.add_argument('--distance', metavar='MPC', help='a fit of line ladders: the distance in Mpc')
@@ -86,7 +90,7 @@ def _parser(with_kinds=True):
                       help='no copy next to it: one copy for every working directory, in ~/.michi2/libraries ($MICHI2_LIBRARIES), which the '
                            'configuration names by its full path')
     init.set_defaults(function=_init, deploy=None, not_deploy=False, old_tables=None, not_old_tables=False, agn=None, dust=None, radio=None,
-                      species=None, build=None, not_build=False, set=[])
+                      species=None, build=None, not_build=False, set=[], umin=None, qpah=None, minebv=None)
 
     def say_options(parser):
         """--color and --verbose after the command too (they are options of michi2 itself, and one writes them last); what is not
@@ -252,9 +256,14 @@ def _init(args, log):
     # what the command line said; what it did not is asked for on a terminal
     said = {'file': args.observation, 'redshift': args.redshift, 'name': args.name, 'stellar': args.stellar, 'library': args.library,
             'distance': args.distance, 'tables': args.tables, 'old_tables': False if args.not_old_tables else args.old_tables,
-            'species': args.species, 'build': False if args.not_build else args.build}
+            'species': args.species, 'build': False if args.not_build else args.build,
+            'umin': args.umin, 'qpah': args.qpah, 'minebv': args.minebv}
     flags = {'agn': args.agn, 'dust': args.dust, 'radio': args.radio}
     answers = begin.asked(args.kind, said, flags, False if args.not_deploy else args.deploy, ask=begin.terminal(), say=log)
+    if answers['kind'] == 'LVG' and (args.umin is not None or args.qpah is not None or args.minebv is not None):
+        raise ValueError('--umin/--qpah/--minebv are of a SED fit, not of line ladders')
+    if (args.umin is not None or args.qpah is not None) and args.dust is False:
+        raise ValueError('Umin and qPAH are of the dust: do not say --no-dust with --umin or --qpah')
     recipe = None
     if answers['kind'] == 'LVG' and answers['species']:
         recipe = _init_of_species(answers, path.parent, log, getattr(args, 'set', None))
@@ -264,6 +273,8 @@ def _init(args, log):
             log('The library of the species named is made, not unpacked: --deploy and --no-deploy are not of it.')
     text, wanted = begin.configuration(answers['kind'], answers, Path(args.output or CONFIG_FILE).parent)
     text = templates.with_outputs(text, answers['tables'], answers['old_tables'])
+    if recipe is None and args.set:
+        text = templates.with_sets(text, args.set)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     log('Wrote %s: the configuration of a %s fit. Edit it, then `michi2 fit %s`.' % (path, {'SED': 'SED', 'LVG': 'line ladder'}[answers['kind']], path))

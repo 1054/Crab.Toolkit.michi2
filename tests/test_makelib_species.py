@@ -47,7 +47,7 @@ def data(tmp_path):
     made = tmp_path / 'data'
     made.mkdir()
     for name, low, high in (('CO', 115.27, 230.54), ('HCN', 88.63, 177.26), ('CS', 48.99, 97.98),
-                            ('HCO+', 89.19, 178.37)):
+                            ('HCO+', 89.19, 178.37), ('CI', 492.15, 809.32)):
         (made / (name.lower() + '.dat')).write_text(LAMDA % (name, low, high))
     return made
 
@@ -196,7 +196,7 @@ def test_the_default_ranges_of_the_axes(data):
     made = _species.recipe(_species.parse('CO,HCN'), 0.0, data)
     assert made['grid']['log_T_kin'] == {'first': 'log10(5.0)', 'last': 'log10(200.0)', 'step': 0.25}
     assert made['grid']['log_n_H2'] == {'first': 2.5, 'last': 6.0, 'step': 0.25}
-    assert made['grid']['X_HCNCO'] == [0.0005, 0.002, 0.005, 0.01]
+    assert made['grid']['X_HCNCO'] == [1e-5, 1e-4, 1e-3, 1e-2]
 
 
 def test_the_sets_change_the_recipe_as_makelib_takes_them(tmp_path, data):
@@ -225,3 +225,14 @@ def test_init_with_the_species_and_sets_writes_both_in(tmp_path, monkeypatch, ca
     made = yaml.safe_load((tmp_path / 'lvg_recipe.yaml').read_text())
     assert made['grid']['log_T_kin'] == {'first': 1.0, 'last': 2.0, 'step': 0.5}
     assert made['model']['line_width'] == 42.47
+
+
+def test_the_ratios_of_the_tracers_and_of_the_carbon(data):
+    """The range of [X]/[CO] as the user gave it: the dense-gas tracers 1e-5 to 1e-2, the neutral carbon of its own
+    scale (0.05 to 5) -- the one exception there is."""
+    made = _species.recipe(_species.parse('CO,HCN,CS'), 0.0, data)
+    assert made['grid']['X_HCNCO'] == [1e-5, 1e-4, 1e-3, 1e-2]
+    assert made['grid']['X_CSCO'] == [1e-5, 1e-4, 1e-3, 1e-2]
+    made = _species.recipe(_species.parse('CO,CI,HCN'), 0.0, data)
+    assert made['grid']['X_CICO'] == [0.05, 0.5, 5.0]
+    assert made['grid']['X_HCNCO'] == [1e-5, 1e-4, 1e-3, 1e-2]

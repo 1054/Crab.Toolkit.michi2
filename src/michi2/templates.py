@@ -181,14 +181,22 @@ def sed_libraries(stellar=None, agn=None, dust=None, radio=None):
             + ([RADIO] if radio is None or radio else []))
 
 
-def sed_constraints(dust=None, radio=None):
+def sed_constraints(dust=None, radio=None, stellar=None, umin=None, qpah=None, minebv=None):
     """The constraints that follow from the components of a SED fit: (the expression, its note). The warm and the cold dust
-    share one grid point; the radio follows the infrared with qIR = 2.4 -- only when there is dust to follow."""
+    share one grid point; the radio follows the infrared with qIR = 2.4 -- only when there is dust to follow. Then the bounds
+    the command line asked for: the smallest radiation field and the largest fraction of PAHs of the dust, the smallest
+    attenuation of the stars."""
     rules = []
     if dust is None or dust:
         rules.append((SHARED, 'the warm and the cold dust share one grid point'))
         if radio is None or radio:
             rules.append((FOLLOWING, 'qIR = 2.4'))
+        if umin is not None:
+            rules.append(('warm_dust_Umin GE %s' % umin, 'the smallest radiation field, as asked'))
+        if qpah is not None:
+            rules.append(('warm_dust_qPAH LE %s' % qpah, 'the largest fraction of PAHs, as asked'))
+    if minebv is not None and (stellar is None or stellar):
+        rules.append(('stellar_EBV GE %s' % minebv, 'the smallest attenuation, as asked'))
     return rules
 
 
@@ -208,11 +216,12 @@ def _constraint(rule, note):
     return ("  - '%s'" % rule).ljust(_COLUMN.get(rule, _COLUMN[SHARED])) + '# ' + note
 
 
-def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, radio=None, where=None, local=()):
+def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, radio=None, where=None, local=(),
+        umin=None, qpah=None, minebv=None):
     """The configuration of a SED fit (`SED`) with what is given in place of what it has: the photometry `file`, the
     `redshift`, the `name` of the source (written on the figure), the library of stars (`stellar`: `stellar_library`), and
-    whether the AGN, the dust -- warm and cold -- and the radio are fitted; the constraints follow the components; `where`
-    and `local`: `read_from`. What is None is as in `SED`."""
+    whether the AGN, the dust -- warm and cold -- and the radio are fitted; the constraints follow the components, with the
+    bounds asked for (`umin`, `qpah`, `minebv`); `where` and `local`: `read_from`. What is None is as in `SED`."""
     lines = SED.split('\n')
     for key, value in (('file', file), ('redshift', redshift)):
         if value is not None:
@@ -221,7 +230,7 @@ def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, 
         at = next(n for n, line in enumerate(lines) if line.startswith('  # name: '))
         comment = lines[at][lines[at].rfind('#'):]
         lines[at] = ('  name: %s' % name).ljust(len(lines[at]) - len(comment)) + comment
-    if where is not None or any(given is not None for given in (stellar, agn, dust, radio)):
+    if where is not None or any(given is not None for given in (stellar, agn, dust, radio, umin, qpah, minebv)):
         at = next(n for n, line in enumerate(lines) if line.startswith('components:'))
         end = at + 1
         while lines[end].strip():
@@ -233,7 +242,7 @@ def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, 
             end += 1
         kept = [line for line in lines[at + 1:end] if not line.startswith("  - '")]
         head = sum(1 for line in kept if line.lstrip().startswith('#') and not line.lstrip().startswith("# - '"))
-        rules = sed_constraints(dust, radio)
+        rules = sed_constraints(dust, radio, stellar, umin, qpah, minebv)
         if not rules:
             column = lines[at].find('#')
             lines[at] = 'constraints: []'.ljust(column) + lines[at][column:]
@@ -252,6 +261,33 @@ def with_outputs(text, tables=None, old_tables=None):
         lines[at] = re.sub(r'old_tables: [^}]*', 'old_tables: %s' % (str(old_tables).lower() if isinstance(old_tables, bool) else str(old_tables)),
                            lines[at], count=1)
     return '\n'.join(lines)
+
+
+def with_sets(text, sets):
+    """A configuration with the `--set` texts said on it: a block appended at the end, the WHOLE top-level section
+    that every key belongs to -- of duplicate keys the YAML reader takes the whole last one, so a section stands in
+    the block complete, with what was said on it; the comments of the template stay as they are."""
+    if not sets:
+        return text
+    import copy
+    import yaml
+    from .config import set_value
+    given = yaml.safe_load(text) or {}
+    made = {}
+    for option in sets:
+        key, separator, value = option.partition('=')
+        if not separator:
+            raise ValueError('--set says KEY=VALUE, not %r' % option)
+        key = key.strip()
+        top, _, rest = key.partition('.')
+        branch = copy.deepcopy(given.get(top, {}))
+        if rest:
+            set_value(branch, rest, yaml.safe_load(value))
+        else:
+            branch = yaml.safe_load(value)
+        made[top] = branch
+    return text + ('\n\n# -- what `init --set` said: of the keys said twice, the whole last block wins --\n'
+                   + yaml.safe_dump(made, sort_keys=False, default_flow_style=False))
 
 
 def lvg(file=None, redshift=None, library=None, distance=None):

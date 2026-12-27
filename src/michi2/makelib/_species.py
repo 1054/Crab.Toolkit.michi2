@@ -12,11 +12,19 @@ from pathlib import Path
 
 PRESET = 'co_hcn_cs_hcop'   # the skeleton: the model, the partners, the derived, the library and the run of it
 FIRST_X = 1e-4              # [X]/[H2] of the first species, as the preset has CO
-RATIOS = [0.0005, 0.002, 0.005, 0.01]   # [X]/[first X], one axis of these for every species after the first: the
-#   range the dense gas tracers take in galaxy discs, from 5e-4 (the discs of normal galaxies) to 1e-2 (starbursts)
+TRACER_RATIOS = [1e-5, 1e-4, 1e-3, 1e-2]   # [X]/[first X] of the dense-gas tracers (HCN, HCO+, CS, ...): galaxy
+#   discs to starbursts, as the user gave them (1e-5 to 0.01)
+CI_RATIOS = [0.05, 0.5, 5.0]               # [CI]/[CO]: the neutral carbon, a tenth of the CO up to several times it
+#   -- the one exception there is (with the file catom.dat); any other species, --set or edit the recipe
 AXES = {'log_n_H2': {'first': 2.5, 'last': 6.0, 'step': 0.25},          # log10 of the density of H2: 15 values
         'log_T_kin': {'first': 'log10(5.0)', 'last': 'log10(200.0)', 'step': 0.25}}   # 5 K to 200 K: 8 values, the
 #   warm dust of a starburst heats the gas past 100 K, and the refinement makes it fine about the best in any case
+
+
+def ratios_of(name):
+    """The values of the axis [X]/[first] of a species: the neutral carbon of its own scale, the dense-gas tracers
+    of the common one."""
+    return list(CI_RATIOS if name == 'CI' else TRACER_RATIOS)
 
 
 def parse(text):
@@ -90,7 +98,7 @@ def recipe(names, redshift=0.0, data_dir=None, log=lambda text: None):
     grid, ratios = {}, []
     for name in names[1:]:
         axis = 'X_%s%s' % (name, first)
-        grid[axis] = list(RATIOS)
+        grid[axis] = ratios_of(name)
         ratios.append((axis, '[%s]/[%s]' % (name, first)))
     for axis in ('log_n_H2', 'log_T_kin'):
         grid[axis] = dict(AXES[axis])
