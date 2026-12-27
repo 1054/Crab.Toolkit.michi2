@@ -40,21 +40,23 @@
 corner 收集 + mcmc starts 剥离)、e58ff50(`_smoothed` 转置修复)、b45d7fe(叠图抽样封顶)、
 205eb1c/f7c9488(corner 物理布局)。
 
-**【用户已定】D1 默认值:`span` 2.0→1.5,`step` 4.0→2.0**(理由:步长一次 ÷4 太粗,逐级减半
-更稳)。改动点四处:`config.py` SCHEMA 两个 default、`_refine.refine_recipe` 签名、
-`cli.py` 两个 argparse 默认与 help 文本、`docs/user_guide.md` 的 `adaptive` 键表格。
-两者**已经是用户可配置键**(配置里 `adaptive.span/step`,命令行 `--refine-span/--refine-step`),
-本条只改"未显式给出时的默认";显式给出值的旧配置(如 NGC3351 的 1.5/4)行为不变。
+**【用户已定】D1 默认值:`span` 2.0→**3.0**、`step` 4.0→**2.0**——每轴点数保持 7**
+(`round(3×2)+1 = 7`;用户先提 1.5/2,点数会掉到 4,改定 3/2)。改动点四处:`config.py` SCHEMA
+两个 default、`_refine.refine_recipe` 签名、`cli.py` 两个 argparse 默认与 help 文本、
+`docs/user_guide.md` 的 `adaptive` 键表格。两者**已经是用户可配置键**(配置里
+`adaptive.span/step`,命令行 `--refine-span/--refine-step`),本条只改"未显式给出时的默认";
+显式给出值的旧配置(如 NGC3351 的 1.5/4)行为不变。
 
-**【待确认】D1 的连带后果(写进 PR 描述并知会用户)**:每轴点数 = `round(span×step)+1`
-(`_made_fine`,见 `_refine.py`),默认 1.5/2 下 = **4 点/轴**(今天 1.5/4 是 7 点);
-每级库大小 4⁵ = 1 024 模板/成分(比 7⁵=16 807 便宜很多,RADEX 更快);
-但每级步长只减半,**达到同样深度需要约两倍的级数**(0.2→0.0031 dex 要 6 级而非 3 级)——
-`max_levels` 的典型配置要相应加大,或由用户逐例设定。
+**D1 的连带后果(写进 PR 描述并知会用户)**:每级步长**减半**(原 ÷4)、每级窗口 **3 个旧步长**
+(原 1.5)——窗口宽一倍,**各级窗沿截断后验的风险减半**(NGC3351 的 T_1 在级 2 窗右缘仍在涨,
+就是截断的实例;用户"第四级参数范围过小"的观感主要是窗截断,不是深度本身)。从粗库 0.2 dex
+到 0.0125 dex 需 4 级(原 2 级),每级库大小不变(7⁵ = 16 807),RADEX 轮数多两级(每库分钟级,
+可接受)。**最终深度仍由增益判据控制**(`min_chi2_gain`),不是级数硬定——NGC3351 复算预测
+仍在 ~0.01–0.03 dex 处停。
 
 ## 3. 行为契约(硬化时必须保持;已有测试钉着一部分)
 
-1. 配置键与默认:`adaptive: {max_levels: 1(关), min_chi2_gain: 0.1, span: 1.5, step: 2.0}`。
+1. 配置键与默认:`adaptive: {max_levels: 1(关), min_chi2_gain: 0.1, span: 3.0, step: 2.0}`。
 2. 细化语义:窗口 = `span`×旧步长、中心 = 当前最优;等差轴 ±0.5×窗口,等比轴
    `ratio^(±0.5×span)`;每轴点数 = `round(span×step)+1`;窗口越出旧范围**夹回并记警告**
    (那往往是先验边界在说话)。
@@ -107,7 +109,7 @@ corner 收集 + mcmc starts 剥离)、e58ff50(`_smoothed` 转置修复)、b45d7f
    C++ 改动先过 GCC 15——本项预计纯 Python)。
 2. 行为回归:NGC3351 实测路径可复现(细库 3.555 起步,逐级细化收敛停;每级 corner 与
    `corner_levels.pdf` 落盘;`start_combinations` 在细化层被剥离)。
-3. D1 之后:未显式给 span/step 的新跑,每轴 4 点、步长逐级减半;显式给出的旧跑不变。
+3. D1 之后:未显式给 span/step 的新跑,每轴 7 点不变、步长逐级减半(窗 3 个旧步长);显式给出的旧跑不变。
 4. `docs/user_guide.md` 的 adaptive 行与 `--refine-*` help 文本与新默认一致。
 
 ## 7. 给开发 Agent 的环境与流程
