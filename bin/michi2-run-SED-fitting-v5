@@ -1,13 +1,14 @@
 #!/bin/bash
 #
 
-# 
+#
 # The fit is made by the new michi2: it unpacks the libraries (`michi2 lib deploy SED`) and makes the search of
 # michi2_v05 (`michi2 core legacy`), which writes the table michi2_v05 wrote and the .info next to it. The `michi2`
 # command of the package installed; else, in a checkout of Crab.Toolkit.michi2, the package of the checkout through
-# python3 (its core built in build/). The helper scripts of this directory -- the filtering of the photometry, the
+# MICHI2_PYTHON, else the first of python3 and python whose environment has numpy and yaml (its core built in build/).
+# The helper scripts of this directory -- the filtering of the photometry, the
 # plotting -- are put into the PATH, as SETUP.bash does. michi2_v05 itself is not run.
-# 
+#
 if [[ -f "$(dirname ${BASH_SOURCE[0]})/bin_setup.bash" ]]; then
     #echo source "$(dirname ${BASH_SOURCE[0]})/bin_setup.bash"
     source "$(dirname ${BASH_SOURCE[0]})/bin_setup.bash"
@@ -19,8 +20,22 @@ fi
 if ! type michi2 > /dev/null 2>&1; then
     michi2_src=$(cd "$(dirname ${BASH_SOURCE[0]})/../src" 2>/dev/null && pwd -P)
     if [[ x"$michi2_src" != x && -d "$michi2_src/michi2" ]]; then
+        michi2_python="${MICHI2_PYTHON:-}"
+        if [[ x"$michi2_python" == x ]]; then
+            for michi2_python_candidate in python3 python; do
+                if "$michi2_python_candidate" -c 'import numpy, yaml' > /dev/null 2>&1; then
+                    michi2_python="$michi2_python_candidate"
+                    break
+                fi
+            done
+        fi
+        if [[ x"$michi2_python" == x ]]; then
+            echo "Error! No python3 on the PATH has numpy and yaml, which the michi2 package needs."
+            echo "       Put an environment with them on the PATH, or set MICHI2_PYTHON to the python of one."
+            exit 255
+        fi
         function michi2() {
-            PYTHONPATH="$michi2_src${PYTHONPATH:+:$PYTHONPATH}" python3 -m michi2.cli "$@"
+            PYTHONPATH="$michi2_src${PYTHONPATH:+:$PYTHONPATH}" "$michi2_python" -m michi2.cli "$@"
         }
     else
         echo "Error! The new michi2 is not found: install the package (pip install . in a checkout of it), or run this script from a checkout of it with its core built."
