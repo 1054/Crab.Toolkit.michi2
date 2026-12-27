@@ -221,6 +221,8 @@ def _parser(with_kinds=True):
                 one.add_argument('--radex', metavar='PATH', help='the RADEX executable (default: what the recipe says, else $MICHI2_RADEX, else the RADEX of the third-party data)')
                 one.add_argument('--data-dir', metavar='PATH', help='the files of molecular data (default: what the recipe says, else $MICHI2_RADEX_DATA, else ../data next to RADEX, else the third-party data)')
                 one.add_argument('--keep', action='store_true', help='keep the directory RADEX ran in')
+                one.add_argument('--no-cache', dest='no_cache', action='store_true',
+                                 help='not the runs of RADEX once made: every run runs again ($MICHI2_NO_CACHE says the same from the environment)')
                 one.add_argument('--refine', metavar='FIT', help='the bestfit.json of a fit of a library of this recipe, or the directory of its run: '
                                   'the grid of the recipe is made fine about the values of its best components, and the library made of the fine grid')
                 one.add_argument('--refine-component', metavar='NAME', help='with --refine: the window is about that component of the fit alone')
@@ -637,7 +639,8 @@ def _makelib_kind(args, log):
     if args.kind == 'lvg':
         if args.keep:
             recipe.run['keep_work'] = True
-        made = make(recipe, args.out, log=log, radex=args.radex, data_dir=args.data_dir, processes=args.processes)
+        made = make(recipe, args.out, log=log, radex=args.radex, data_dir=args.data_dir, processes=args.processes,
+                    cache=False if getattr(args, 'no_cache', False) else None)
     else:
         made = make(recipe, args.out, log=log, models=args.models)
     said(made, log)

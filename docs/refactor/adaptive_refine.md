@@ -78,16 +78,18 @@ corner 收集 + mcmc starts 剥离)、e58ff50(`_smoothed` 转置修复)、b45d7f
 
 ## 4. 扩展项(按优先级;**【待确认】**哪些进本次)
 
-- **E1 refine 库缓存**:`makelib make` 没有 RADEX 持久缓存,同窗口重跑全重烧
-  (16 807 模板/库 ≈ 2 分钟;粗库 3 550 次调用 10–30 分钟)。做法建议:以
-  (配方 SHA + radex 版本 + 数据文件 SHA) 为键的只读缓存目录(配置可选开),命中直接装。
-  批量逐像素(E3)的前置。
+- **E1 refine 库缓存——已落地(2026-12-27)**:`_radex.py` 的 `Radex` 键 = RADEX
+  输入(不含输出路径)+ 分子数据文件 SHA + 可执行文件 SHA + **本代码的 SHA**
+  (`_radex.py`/`_lvg.py`,改代码不服务旧结果);目录 `~/.michi2/cache/radex`
+  (`$MICHI2_CACHE`、`$MICHI2_NO_CACHE`、`--no-cache`);只缓存输出文件自己能判收敛的
+  run(命中即等价);命中数打日志。E3 的前置已就绪。
 - **E2 SED kind 的 refine**:现在 `refine_recipe` 明确只收 `kind: lvg`(raise)。SED 模板库
   的轴同样有 span/step 语义,但 bestfit 的参数到轴的映射不同——先出小设计再动。
-- **E3 批量逐像素 adaptive**:每像素窗口不同,库数量爆炸——必须先有 E1,且建议
+- **E3 批量逐像素 adaptive**:每像素窗口不同,库数量爆炸——必须先有 E1(已就绪),且建议
   "每像素共享粗库 + 只细化落窗的子网格"的设计。先设计评审,不要直接写。
-- **E4 运行档案**:在顶层 `run.resolved.yaml` 记录各级 refined recipe 的 SHA256
-  (现在只在库头 RECIPESHA;事后审计要翻层目录)。
+- **E4 运行档案——已落地(2026-12-27)**:adaptive 收尾把各级 refined recipe 与库的
+  路径+SHA256 并入顶层 `run.resolved.yaml` 的 `provenance.files`(初始库本就在其中),
+  审计不再翻层目录。
 - **E5 per-axis span/step**:个别轴想要不同细化节奏。暂不做,留接口即可。
 
 ## 5. 实测的坑(开发必读;细节在需求文档 12.25/12.26 节与工作区 README)

@@ -37,6 +37,15 @@ def shared_directory():
     return Path(said).expanduser() if said else Path.home() / '.michi2' / 'libraries'
 
 
+def cache_directory():
+    """Where the runs of RADEX once made are kept, that a library is made again without running them again: beside
+    the shared libraries, ~/.michi2/cache/radex (what $MICHI2_CACHE names, when it is said). It need not be there yet."""
+    said = os.environ.get('MICHI2_CACHE')
+    if said:
+        return Path(said).expanduser() / 'radex'
+    return Path(shared_directory()).parent / 'cache' / 'radex'
+
+
 def archives(kind):
     """Every archive of a kind of library: {the name of a file in it: the archive}, and {the name of the archive: the archive}."""
     root = repository_root()

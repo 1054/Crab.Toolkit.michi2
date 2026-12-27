@@ -33,14 +33,16 @@ _WHERE_THE_DATA_ARE = []  # the function that says where the third-party data ar
 
 
 @pytest.fixture(autouse=True)
-def no_third_party_data(monkeypatch):
+def no_third_party_data(monkeypatch, tmp_path):
     """What a machine may have as third-party data -- what `michi2 makelib setup` put in `data/third_party/` of the
     checkout -- is not seen by a test, so that what a test does does not depend on the machine; a test that reads
-    the data asks for `third_party_data`."""
+    the data asks for `third_party_data`. Neither does a test see the cache of the runs of RADEX of the machine:
+    it has one of its own, of the test alone."""
     from michi2.makelib import _third_party
     if not _WHERE_THE_DATA_ARE:
         _WHERE_THE_DATA_ARE.append(_third_party.third_party_root)
     monkeypatch.delenv('MICHI2_THIRD_PARTY', raising=False)
+    monkeypatch.setenv('MICHI2_CACHE', str(tmp_path / 'cache'))
     monkeypatch.setattr(_third_party, 'third_party_root', lambda: None)
 
 

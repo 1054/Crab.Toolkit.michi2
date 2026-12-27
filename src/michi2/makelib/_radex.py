@@ -10,12 +10,14 @@ iterations RADEX made, whether it converged.
 """
 
 import hashlib
+import json
 import os
 import re
 import shutil
 import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 # A number goes into the input of RADEX with so many significant digits. The
 # SuperMongo recipes of make.libs wrote them with ten; it is what makes their
@@ -39,6 +41,23 @@ def sha256(path):
         for block in iter(lambda: stream.read(1 << 20), b''):
             digest.update(block)
     return digest.hexdigest()
+
+
+_CODE = None
+
+
+def code_version():
+    """A hash of the code that writes what RADEX reads and reads what it writes (this module, and the driver of the
+    recipes): the same code, the same input, the same reading of the output. The cache of the runs is keyed with it,
+    that a change of the code does not serve what the code before would have said."""
+    global _CODE
+    if _CODE is None:
+        digest = hashlib.sha256()
+        for name in ('_radex.py', '_lvg.py'):
+            digest.update(name.encode())
+            digest.update(sha256(Path(__file__).parent / name).encode())
+        _CODE = digest.hexdigest()
+    return _CODE
 
 
 class Job:
@@ -92,6 +111,7 @@ class Run:
         self.error = error
         self.lines = list(lines)
         self.given = given  # the input RADEX was given, for the record of a run that failed
+        self.output = ''  # the text of the output file, for the cache of a run that is done
 
     def __repr__(self):
         return 'Run(%s, %d lines, %s iterations, converged=%s, attempts=%d)' % (
@@ -123,7 +143,7 @@ class Radex:
     the files it reads and writes are short paths there, as in the recipes of
     make.libs (RADEX keeps a file name in 120 characters)."""
 
-    def __init__(self, executable, data_dir, work_dir, timeout=600.0):
+    def __init__(self, executable, data_dir, work_dir, timeout=600.0, cache_dir=None):
         self.executable = os.path.abspath(str(executable))
         if not (os.path.isfile(self.executable) and os.access(self.executable, os.X_OK)):
             raise ValueError('there is no RADEX to run at %s: say --radex PATH, or set MICHI2_RADEX' % executable)
@@ -132,6 +152,9 @@ class Radex:
             raise ValueError('%s, where the molecular data of RADEX should be, is not a directory: say --data-dir PATH' % data_dir)
         self.work_dir = str(work_dir)
         self.timeout = float(timeout)
+        self.cache_dir = str(cache_dir) if cache_dir else None  # where the runs once made are kept, or None: no cache
+        self.hits = 0      # of the last run(), how many jobs the cache answered
+        self.ran = 0       # how many RADEX ran for
         self.local = threading.local()
         self.lock = threading.Lock()
         self.slots = 0
@@ -162,6 +185,63 @@ class Radex:
             with self.lock:
                 self.files.setdefault(os.path.basename(name), sha256(source))
         return here
+
+    def key_of(self, job):
+        """The key of the cache for a job: what RADEX reads, without where its output goes (that the thread decides),
+        the file of molecular data by its content, RADEX by its own bytes, and the code of this driver -- the same
+        key, the same lines out. None when there is no cache."""
+        if self.cache_dir is None:
+            return None
+        name = os.path.basename(job.data)
+        data = self.files.get(name)
+        if data is None:
+            source = os.path.join(self.data_dir, name)
+            if not os.path.isfile(source):
+                return None  # the run fails on its own, with its own message
+            data = sha256(source)
+            with self.lock:
+                self.files[name] = data
+        lines = job.input('the output').split('\n')
+        lines[1] = 'the output'  # where the output goes is of the thread, not of the key
+        record = json.dumps({'code': code_version(), 'radex': self.sha256, 'data': data, 'input': lines}, sort_keys=True)
+        return hashlib.sha256(record.encode()).hexdigest()
+
+    def from_cache(self, key):
+        """What the cache has for a key, as a Run, or None. Only runs whose convergence the output file itself says
+        are kept, that what comes back is what a live run would have said; a file that does not read is not served
+        (half-written, of a run that died)."""
+        path = os.path.join(self.cache_dir, key + '.out')
+        if not os.path.isfile(path):
+            return None
+        try:
+            with open(path, errors='replace') as stream:
+                text = stream.read()
+            lines, iterations, converged = read_output(text)
+        except (OSError, ValueError):
+            return None
+        if converged is None or not lines:
+            return None
+        found = VERSION.search(text)
+        with self.lock:
+            if found and self.version is None:
+                self.version = found.group(1)
+        run = Run('done', lines, iterations, converged)
+        run.attempts = 0  # RADEX itself did not run for it
+        return run
+
+    def to_cache(self, key, run):
+        """A run that is done into the cache, written as a file beside and renamed, that two writers of one key
+        cannot leave half of one. The cache is not worth a failure of the run."""
+        if not run.output:
+            return
+        try:
+            os.makedirs(self.cache_dir, exist_ok=True)
+            temporary = os.path.join(self.cache_dir, '.%s.%d.tmp' % (key, os.getpid()))
+            with open(temporary, 'w') as stream:
+                stream.write(run.output)
+            os.replace(temporary, os.path.join(self.cache_dir, key + '.out'))
+        except OSError:
+            pass
 
     def once(self, job, listen=False):
         """Run the job once. What RADEX prints on the screen is thrown away, unless `listen`: a build with its debug on prints a
@@ -199,7 +279,9 @@ class Radex:
         with self.lock:
             if found and self.version is None:
                 self.version = found.group(1)
-        return Run('done', lines, iterations, converged, given=given)
+        run = Run('done', lines, iterations, converged, given=given)
+        run.output = text
+        return run
 
     def run(self, jobs, processes=1, attempts=2):
         """Run every job, `processes` at a time; one that fails is run again,
@@ -209,14 +291,27 @@ class Radex:
         if not jobs:
             return runs
         attempts = max(1, attempts)
+        self.hits, self.ran = 0, 0
 
         def one(index):
             job = jobs[index]
+            key = self.key_of(job)
+            if key is not None:
+                hit = self.from_cache(key)
+                if hit is not None:
+                    with self.lock:
+                        self.hits += 1
+                    runs[index] = hit
+                    return
+            with self.lock:
+                self.ran += 1
             for attempt in range(1, attempts + 1):
                 run = self.once(job, listen=attempt > 1)
                 run.attempts = attempt
                 if run.status == 'done' or attempt == attempts:
                     runs[index] = run
+                    if key is not None and run.status == 'done' and run.converged is not None:
+                        self.to_cache(key, run)
                     return
 
         with ThreadPoolExecutor(max_workers=max(1, processes)) as pool:

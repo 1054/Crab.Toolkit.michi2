@@ -350,7 +350,10 @@ there. In it:
 run.resolved.yaml   the configuration as it was used (the constraints as the core reads
                     them, the prior of the coefficients), and where it all came from: the
                     versions, the commit of the checkout, the checksums of the libraries and
-                    of the observation, what was done with the points, the notes
+                    of the observation, what was done with the points, the notes. Of an
+                    adaptive run, the refined recipes and the libraries of every level are
+                    in the same checksums (of the audit afterwards, without going through
+                    the directories of the levels)
 run.json            the run specification the core was given
 input/              the observation file for the core (prepared), the list of filter curves
 core/               what the core wrote: spec.json, bestfit.json, posterior.json,
@@ -828,6 +831,15 @@ michi2 makelib lvg --set grid.X_CICO=0.05,2,0.5 --set model.dvddr=8.0 --set grid
 michi2 makelib lvg --preset one_zone_577 --set redshift=0.0 --name lib_one_zone_model_577_z0.000
 michi2 makelib lvg --preset subbeam_uniform_sphere
 ```
+
+**The cache of the runs.** Every run of RADEX is kept by its content in
+`~/.michi2/cache/radex` (`$MICHI2_CACHE` says where), keyed by what RADEX
+reads, the molecular data by their content, RADEX by its own bytes and this
+code — the same key, the same lines out. A library made again of what once
+was made (the refinement of another level, the same window, a fit run again)
+runs RADEX for nothing; the log says `from the cache: N; RADEX ran: M`.
+`--no-cache` runs everything again (`$MICHI2_NO_CACHE=1` the same), and the
+refined libraries of an adaptive fit go through the cache as well.
 
 **The one-zone model.** In the presets from `one_zone_577` on, a point of
 the grid is a cloud by its column N_H2, its density n_H2 and its

@@ -482,10 +482,13 @@ def radex_to_run(recipe, radex=None, data_dir=None):
     return executable, os.path.normpath(data)
 
 
-def make(recipe, directory, log=lambda text: None, radex=None, data_dir=None, processes=None):
+def make(recipe, directory, log=lambda text: None, radex=None, data_dir=None, processes=None, cache=None):
     """Make the library of the recipe in `directory`. RADEX is `radex`, or what the recipe says, or $MICHI2_RADEX, or
     the RADEX of the third-party data (`radex_to_run`); its molecular data are in `data_dir`, or where the recipe says,
-    or $MICHI2_RADEX_DATA, or ../data next to RADEX. Returns what was made: the files, the library, the numbers of the runs.
+    or $MICHI2_RADEX_DATA, or ../data next to RADEX. The runs of RADEX once made are kept in a cache of content
+    (`cache`: a directory, or None for the one beside the shared libraries, or False for none -- $MICHI2_NO_CACHE
+    says none from the environment), keyed by what RADEX reads, the molecular data, RADEX itself and this code: the
+    same key, the same lines out. Returns what was made: the files, the library, the numbers of the runs.
 
     A run that fails is run again (run.attempts, 2 by default). When runs fail after that and the recipe says
     `on_failure: stop` (the default), no library is written; `nan` writes it with NaN where a run failed. RADEX
@@ -505,12 +508,16 @@ def make(recipe, directory, log=lambda text: None, radex=None, data_dir=None, pr
     if on_failure not in ('stop', 'nan', 'zero') or on_nonconvergence not in ('keep', 'stop'):
         raise RecipeError('run.on_failure is stop, nan or zero, and run.on_nonconvergence is keep or stop, not %r and %r' % (on_failure, on_nonconvergence))
     executable, data = radex_to_run(recipe, radex, data_dir)
+    if cache is None:
+        import os
+        from .. import libraries
+        cache = None if os.environ.get('MICHI2_NO_CACHE') else libraries.cache_directory()
 
     started = time.time()
     points = _points(recipe)
     jobs, of, owner = _jobs(recipe, points)
     log('RADEX on %d points of the grid: %d runs, %d at a time.' % (len(points), len(jobs), processes))
-    driver = Radex(executable, data, directory / (recipe.name + '.radex'), timeout)
+    driver = Radex(executable, data, directory / (recipe.name + '.radex'), timeout, cache_dir=str(cache) if cache else None)
     runs = driver.run(jobs, processes, attempts)
     seconds = time.time() - started
     failed = [index for index, run in enumerate(runs) if run.status != 'done']
@@ -518,6 +525,8 @@ def make(recipe, directory, log=lambda text: None, radex=None, data_dir=None, pr
     record_of_runs = directory / (recipe.name + '.runs.txt')
     record_of_runs.write_text('\n'.join(_run_log(recipe, jobs, of, runs)) + '\n')
     log('%d runs in %.1f s: %d failed, %d did not converge.' % (len(runs), seconds, len(failed), len(not_converged)))
+    if driver.cache_dir:
+        log('from the cache: %d; RADEX ran: %d.' % (driver.hits, driver.ran))
     if failed and on_failure == 'stop':
         raise RecipeError('%d of %d runs of RADEX failed; no library is written. The first: %s, %s: %s. What every run was given and gave is in %s, '
                           'and the directory RADEX ran in is kept. run.on_failure: nan writes the library with NaN where a run failed, zero with 0 there.'
