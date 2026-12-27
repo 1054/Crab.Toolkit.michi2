@@ -189,11 +189,14 @@ def test_the_corner_of_the_levels_overlays_the_groups(tmp_path):
     import numpy as np
     from michi2 import plotting
     rng = np.random.default_rng(7)
-    broad = rng.normal(0.0, 1.0, (3, 2000))
-    order = np.argsort(np.abs(broad[0]))
-    finest = np.stack([broad[k][order[:300]] for k in range(3)]) * 0.05  # the same mode, a window fine
-    figure = plotting.corner_density_levels([('level 1', 'tab:blue', broad, None), ('level 2', 'tab:red', finest, None)],
-                                            ['a', 'b', 'c'], filename=str(tmp_path / 'corner_levels.png'))
+    broad = rng.normal(0.0, 1.0, (2000, 3))
+    broad = np.vstack([broad, broad[:600] + 4.0])  # 2600 draws: more than the cap asks for
+    weight = np.concatenate([np.ones(2000), np.ones(600)])
+    order = np.argsort(np.abs(broad[:, 0]))
+    finest = broad[order[:300]] * 0.05  # the same mode, a window fine
+    figure = plotting.corner_density_levels([('level 1', 'tab:blue', broad, weight), ('level 2', 'tab:red', finest, None)],
+                                            ['a', 'b', 'c'], draws=1000, filename=str(tmp_path / 'corner_levels.png'))
+    assert len([line for line in figure.axes[0].lines if line.get_linestyle() == '-']) == 2  # a marginal a level, on the subsampled draws
     assert len(figure.axes) == 9
     assert len([line for line in figure.axes[0].lines if line.get_linestyle() == '-']) == 2  # a marginal a level
     assert len([line for line in figure.axes[0].lines if line.get_linestyle() == '--']) == 3  # the quantiles of the finest

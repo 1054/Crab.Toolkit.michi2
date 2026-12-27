@@ -401,7 +401,7 @@ def _marginal(x, weight, grid, smooth=0.025):
     return density / (density.sum() or 1.0)
 
 
-def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08, quantiles=(0.16, 0.5, 0.84),
+def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08, quantiles=(0.16, 0.5, 0.84), draws=20000,
                           panel=1.35, gap=0.12, left=0.55, right=0.12, bottom=0.45, top=0.45, filename=None, title=None):
     """The corner of the posteriors of several fits of the same quantities, one over the other -- of a
     fit refined on the cells of its grid, say, the window of every level about the best of the level
@@ -412,12 +412,23 @@ def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08,
     diagonal the density of the finest as the filled image, and the lines that enclose the mass of
     one and two sigma of **every** one of them in its colour, each computed on the grid of its own
     window (a window of the finest level is a cell of the grid of the coarsest, and one shared grid
-    would dissolve it). Every axis spans the union of the windows. Returns the figure; `filename`
-    saves it."""
+    would dissolve it). Every axis spans the union of the windows. The draws of every group are
+    subsampled to `draws` (of their weights, one seed): the kernel of a panel is a matrix of the cells
+    against the draws, and a hundred thousand of them were gigabytes of it and a dead process. Returns
+    the figure; `filename` saves it."""
     n = len(labels)
-    groups = [(name, colour, np.asarray(values, dtype=float),
-               None if weight is None else np.asarray(weight, dtype=float))
-              for name, colour, values, weight in groups]
+    kept = []
+    for name, colour, values, weight in groups:
+        values = np.asarray(values, dtype=float)
+        weight = None if weight is None else np.asarray(weight, dtype=float)
+        count = len(values)
+        if count > draws:
+            rng = np.random.default_rng(0)
+            pick = np.sort(rng.choice(count, size=int(draws), replace=False,
+                                      p=(weight / weight.sum()) if weight is not None and weight.sum() else None))
+            values, weight = values[pick], (weight[pick] if weight is not None else None)
+        kept.append((name, colour, values, weight))
+    groups = kept
     ranges = []
     for k in range(n):
         values = np.concatenate([g[:, k][np.isfinite(g[:, k])] for _, _, g, _ in groups])
