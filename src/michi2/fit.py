@@ -274,7 +274,34 @@ def adaptive(first, config, base, core, directory, log, say=None):
             break
         chi2, previous = following.fit.best_chi2, following
     _corners_of_the_levels(levels, config, Path(directory), log)
+    added = _archive_of_the_levels(Path(directory))
+    if added:
+        (log('  the %d files of the levels are in the provenance of run.resolved.yaml' % len(added)) if say is None
+         else say.under('the %d files of the levels are in the provenance of run.resolved.yaml' % len(added), 'dim'))
     return levels[-1][1]
+
+
+def _archive_of_the_levels(directory):
+    """The refined recipes and the libraries of the levels of an adaptive run into the `provenance` of the
+    `run.resolved.yaml` of the run, by their content -- of an audit afterwards, what the refinement made, without
+    going through the directories of the levels (the SHAs of the libraries of the first fit are there already).
+    What was added."""
+    import yaml
+    directory = Path(directory)
+    refined = sorted(set(directory.glob('adaptive/**/recipe*.yaml')) | set(directory.glob('adaptive/**/library_*/*')))
+    refined = [path for path in refined if path.is_file()]
+    if not refined:
+        return []
+    resolved = directory / 'run.resolved.yaml'
+    if not resolved.is_file():
+        return []
+    document = yaml.safe_load(resolved.read_text())
+    files = document.get('provenance', {}).get('files', {})
+    for path in refined:
+        files[str(path.relative_to(directory))] = _checksum(path)
+    document.setdefault('provenance', {})['files'] = files
+    dump({key: value for key, value in document.items() if key != 'provenance'}, resolved, provenance=document['provenance'])
+    return refined
 
 
 def _corners_of_the_levels(levels, config, directory, log):

@@ -317,3 +317,50 @@ def test_the_chains_refine_and_drop_the_starts_of_the_grid_before(tmp_path, monk
     plots = tmp_path / 'output' / 'plots'
     assert (plots / 'corner_levels.pdf').is_file(), 'the corners of the levels, one over the other'
     assert (plots / 'corner_density_level_1.pdf').is_file() and (plots / 'corner_density_level_2.pdf').is_file()
+
+
+def test_the_files_of_the_levels_are_in_the_provenance(tmp_path, monkeypatch):
+    """An adaptive run says in the provenance of its run.resolved.yaml what the levels made -- the refined
+    recipes and the libraries of every level, by their content --, that an audit afterwards does not go
+    through the directories of the levels."""
+    import sys
+    from pathlib import Path
+
+    from michi2.cli import main
+    executable = tmp_path / 'bin' / 'radex'
+    executable.parent.mkdir()
+    executable.write_text('#!%s\n%s' % (sys.executable, (Path(__file__).resolve().parents[1] / 'tests' / 'fake_radex.py').read_text()))
+    executable.chmod(0o755)
+    data = tmp_path / 'data'
+    data.mkdir()
+    for name in ('co.dat', 'catom.dat'):
+        (data / name).write_text('!MOLECULE\n%s\n' % name)
+    monkeypatch.setenv('MICHI2_RADEX', str(executable))
+    monkeypatch.setenv('MICHI2_RADEX_DATA', str(data))
+    recipe = tmp_path / 'toy.yaml'
+    recipe.write_text(yaml.safe_dump(RECIPE, sort_keys=False))
+    assert main(['makelib', 'lvg', '--recipe', str(recipe), '--out', str(tmp_path / 'coarse'), '--formats', 'ascii']) == 0
+    library = next((tmp_path / 'coarse').glob('*.lvg'))
+    lines = [line for line in library.read_text().splitlines() if line and line[0].isdigit()]
+    out = tmp_path / 'lines.txt'
+    with open(out, 'w') as stream:
+        stream.write('# code  flux  err  name\n')
+        for k, row in enumerate(lines[:3]):
+            words = row.split()
+            stream.write('%s  %s  %s  LINE\n' % (words[0], float(words[1]) * 0.98, abs(float(words[1]) * 0.98) / 10))
+    config = tmp_path / 'fit.yaml'
+    config.write_text(yaml.safe_dump({
+        'fit_type': 'lvg', 'run': {'name': 'archive', 'output_dir': 'output', 'seed': 1, 'threads': 0},
+        'observation': {'file': str(out), 'redshift': 0.0},
+        'components': [{'name': 'cloud', 'library': str(library)}], 'constraints': [],
+        'coefficients': {'non_negative': True, 'mode': 'profile'},
+        'solver': {'type': 'enumerate', 'budget_seconds': 60.0},
+        'adaptive': {'max_levels': 2, 'min_chi2_gain': 0.1, 'span': 2.0, 'step': 4.0},
+        'outputs': {'tables': ['csv'], 'plots': True, 'legacy_compat': False, 'old_tables': False},
+        'lvg': {'distance_mpc': 10.0, 'helium_factor': 1.36}, 'batch': {},
+    }, sort_keys=False))
+    assert main(['lvg', 'fit', str(config)]) == 0
+    resolved = yaml.safe_load((tmp_path / 'output' / 'run.resolved.yaml').read_text())
+    files = list(resolved['provenance']['files'])
+    assert any('recipe.refined' in name for name in files), 'the refined recipes, by their content'
+    assert any('/library_0/' in name for name in files), 'the libraries of the levels'
