@@ -301,16 +301,60 @@ def _mass_lines(density, ks):
     return [float(flat[min(np.searchsorted(running, 1.0 - math.exp(-0.5 * k * k)), len(flat) - 1)]) for k in ks]
 
 
+class _Numbers(ticker.Formatter):
+    """The numbers of one axis: two decimals at the least, as many as the axis can show (an axis a
+    hair wide needs three, or every tick says the same), said in full while every value of the range
+    lies in [0.01, 1000), and in the scientific notation -- the multiplier drawn by the axis itself,
+    in the size and the family of the ticks -- as soon as one of them leaves it. The renderer's own
+    shorthand (a `1e-4` beside an axis of abundances, a `+2.3e1` of an offset) made a reader multiply
+    every tick by a caption; the numbers are copied off the page, and the caption is one more thing
+    to get wrong."""
+
+    def __init__(self, low, high):
+        super().__init__()
+        self._low, self._high = float(low), float(high)
+        scale = self._scale()
+        span = abs(self._high - self._low) / scale
+        self._decimals = max(2, min(6, math.ceil(-math.log10(span / 6.0)) if span > 0 else 0))
+        self._offset = r'$\times10^{%d}$' % round(math.log10(scale)) if scale != 1.0 else ''
+
+    def _scale(self):
+        """10 to the exponent of the range, when a value of the range is smaller than 0.01 or 1000 and
+        more; 1 when every value of it lies in [0.01, 1000) and the numbers are said in full."""
+        magnitude = max(abs(self._low), abs(self._high))
+        if magnitude and (magnitude < 0.01 or magnitude >= 1000.0):
+            return 10.0 ** math.floor(math.log10(magnitude))
+        return 1.0
+
+    def get_offset(self):
+        """The multiplier of the axis (`$\\times10^{-4}$`), or nothing: the base class of the formatters
+        says no word of it, and the axis asks the formatter itself."""
+        return self._offset
+
+    def __call__(self, value, position=None):
+        return '%.*f' % (self._decimals, value / self._scale())
+
+
 def _plain(figure):
-    """The numbers of the axes said in full (0.000025), not in the shorthand of the renderer (a `×10⁻⁵`
-    beside the axis, a `+2.3e1` of an offset): a reader of a posterior copies the numbers off the page,
-    and a tick that needs its caption multiplied is one more thing to get wrong. Of small abundances the
-    labels grow a digit or two; that is the price."""
+    """The numbers of every axis of the figure said as `_Numbers` says them, the multiplier, when
+    there is one, in the size and the family of the ticks. An axis without ticks (the diagonal of a
+    corner, whose density is not a quantity) says no numbers and so no multiplier."""
     for ax in figure.axes:
-        try:
-            ax.ticklabel_format(useOffset=False, style='plain', axis='both')
-        except (AttributeError, TypeError):
-            pass  # an axis that does not take it (a scale other than the linear one) keeps its own way
+        for axis in (ax.xaxis, ax.yaxis):
+            labels = axis.get_ticklabels()
+            if not labels:
+                continue
+            try:
+                low, high = axis.get_view_interval()
+            except TypeError:
+                continue  # an axis without a range of its own
+            numbers = _Numbers(low, high)
+            numbers.set_axis(axis)
+            axis.set_major_formatter(numbers)
+            offset = axis.get_offset_text()
+            offset.set_fontsize(labels[0].get_fontsize())
+            offset.set_fontfamily(labels[0].get_fontfamily())
+            offset.set_fontstyle('normal')
 
 
 def _weighted_quantiles(x, w, quantiles):

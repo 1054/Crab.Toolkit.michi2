@@ -145,8 +145,9 @@ def test_the_density_corner_has_the_quantiles_and_the_datapoints(tmp_path):
 def test_the_numbers_of_the_axes_are_said_in_full(tmp_path):
     """Values of the magnitudes of the abundances and the columns (the trial of NGC3351: X ~ 3e-4,
     a column ~ 22.86 a hair apart) had the renderer write a `1e-4` of a multiplier beside the axis and
-    a `+2.2e1` of an offset: the numbers of the axes are said in full now -- no multiplier, no offset,
-    no exponent to carry over from a caption."""
+    a `+2.2e1` of an offset: the abundance axis says the scientific notation now, the multiplier drawn
+    by the axis itself and two decimals in it; the column, in the range of [0.01, 1000), says its
+    numbers in full -- and an axis a hair wide takes the decimals it needs to tell its ticks apart."""
     import numpy as np
     from michi2 import plotting
     rng = np.random.default_rng(6)
@@ -155,6 +156,14 @@ def test_the_numbers_of_the_axes_are_said_in_full(tmp_path):
     figure = plotting.corner_density([abundance, column], ['X', 'N'], filename=str(tmp_path / 'corner_density_plain.png'))
     figure.canvas.draw()
     lower = figure.axes[2]  # the [1][0] panel, the one whose x axis is labelled
-    assert lower.xaxis.get_offset_text().get_text() == ''
-    assert all('e' not in tick.get_text().lower() for tick in lower.get_xticklabels())
-    assert all('e' not in tick.get_text().lower() for tick in figure.axes[1].get_yticklabels())  # the [0][1] panel: the column on y
+    assert '10' in lower.xaxis.get_offset_text().get_text()  # the multiplier stands on the axis
+    ticks = [tick.get_text() for tick in lower.get_xticklabels() if tick.get_text()]
+    assert ticks and all('e' not in tick.lower() for tick in ticks)
+    assert all(len(tick.split('.')[-1]) <= 3 for tick in ticks)  # two decimals at the most say it
+    column_ticks = [tick.get_text() for tick in figure.axes[1].get_yticklabels() if tick.get_text()]
+    assert figure.axes[1].yaxis.get_offset_text().get_text() == ''  # the column lies in [0.01, 1000): in full
+    assert column_ticks and all('e' not in tick.lower() for tick in column_ticks)
+    narrow = 3.681 + rng.normal(0.0, 0.0015, 2000)  # the n of a cloud of the trial, at the finest level
+    narrow_figure = plotting.corner_density([narrow], ['n'], filename=str(tmp_path / 'corner_density_narrow.png'))
+    narrow_figure.canvas.draw()
+    assert len(set(tick.get_text() for tick in narrow_figure.axes[0].get_xticklabels())) > 1  # the decimals tell the ticks apart
