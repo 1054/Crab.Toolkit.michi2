@@ -146,6 +146,12 @@ _COLUMN = {rule: line.find('#') for rule, line in zip((SHARED, FOLLOWING), [line
 # ^ where the comment of each constraint stands, as in SED
 
 
+def following(qir=2.4):
+    """The radio following the infrared, at the `qIR` of the asker: the constraint of FOLLOWING with another power."""
+    return FOLLOWING.replace('10^2.4', '10^%s' % qir)
+# ^ where the comment of each constraint stands, as in SED
+
+
 def stellar_library(said):
     """The library of stars that `said` names: its number in `STELLAR`, 1 up, or the file itself. None: the first."""
     if said is None:
@@ -181,16 +187,17 @@ def sed_libraries(stellar=None, agn=None, dust=None, radio=None):
             + ([RADIO] if radio is None or radio else []))
 
 
-def sed_constraints(dust=None, radio=None, stellar=None, umin=None, qpah=None, minebv=None):
+def sed_constraints(dust=None, radio=None, stellar=None, umin=None, qpah=None, minebv=None, free_radio=False, qir=None):
     """The constraints that follow from the components of a SED fit: (the expression, its note). The warm and the cold dust
-    share one grid point; the radio follows the infrared with qIR = 2.4 -- only when there is dust to follow. Then the bounds
-    the command line asked for: the smallest radiation field and the largest fraction of PAHs of the dust, the smallest
-    attenuation of the stars."""
+    share one grid point; the radio follows the infrared with qIR = 2.4 -- only when there is dust to follow, and not when
+    the asker freed the radio (`free_radio`: the normalization of the radio is searched then) -- `qir` another power there.
+    Then the bounds the command line asked for: the smallest radiation field and the largest fraction of PAHs of the dust,
+    the smallest attenuation of the stars."""
     rules = []
     if dust is None or dust:
         rules.append((SHARED, 'the warm and the cold dust share one grid point'))
-        if radio is None or radio:
-            rules.append((FOLLOWING, 'qIR = 2.4'))
+        if (radio is None or radio) and not free_radio:
+            rules.append((following(qir if qir is not None else 2.4), 'qIR = %s' % (qir if qir is not None else 2.4)))
         if umin is not None:
             rules.append(('warm_dust_Umin GE %s' % umin, 'the smallest radiation field, as asked'))
         if qpah is not None:
@@ -217,11 +224,12 @@ def _constraint(rule, note):
 
 
 def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, radio=None, where=None, local=(),
-        umin=None, qpah=None, minebv=None):
+        umin=None, qpah=None, minebv=None, free_radio=False, qir=None):
     """The configuration of a SED fit (`SED`) with what is given in place of what it has: the photometry `file`, the
     `redshift`, the `name` of the source (written on the figure), the library of stars (`stellar`: `stellar_library`), and
     whether the AGN, the dust -- warm and cold -- and the radio are fitted; the constraints follow the components, with the
-    bounds asked for (`umin`, `qpah`, `minebv`); `where` and `local`: `read_from`. What is None is as in `SED`."""
+    bounds asked for (`umin`, `qpah`, `minebv`), the radio freed of the infrared (`free_radio`) or tied at another power
+    (`qir`); `where` and `local`: `read_from`. What is None is as in `SED`."""
     lines = SED.split('\n')
     for key, value in (('file', file), ('redshift', redshift)):
         if value is not None:
@@ -230,7 +238,7 @@ def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, 
         at = next(n for n, line in enumerate(lines) if line.startswith('  # name: '))
         comment = lines[at][lines[at].rfind('#'):]
         lines[at] = ('  name: %s' % name).ljust(len(lines[at]) - len(comment)) + comment
-    if where is not None or any(given is not None for given in (stellar, agn, dust, radio, umin, qpah, minebv)):
+    if where is not None or any(given is not None for given in (stellar, agn, dust, radio, umin, qpah, minebv)) or free_radio or qir is not None:
         at = next(n for n, line in enumerate(lines) if line.startswith('components:'))
         end = at + 1
         while lines[end].strip():
@@ -242,7 +250,7 @@ def sed(file=None, redshift=None, name=None, stellar=None, agn=None, dust=None, 
             end += 1
         kept = [line for line in lines[at + 1:end] if not line.startswith("  - '")]
         head = sum(1 for line in kept if line.lstrip().startswith('#') and not line.lstrip().startswith("# - '"))
-        rules = sed_constraints(dust, radio, stellar, umin, qpah, minebv)
+        rules = sed_constraints(dust, radio, stellar, umin, qpah, minebv, free_radio, qir)
         if not rules:
             column = lines[at].find('#')
             lines[at] = 'constraints: []'.ljust(column) + lines[at][column:]

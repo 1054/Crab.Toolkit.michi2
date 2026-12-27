@@ -201,8 +201,11 @@ michi2 lvg fit michi2.yaml
 As for a SED fit (section 2): `--observation`, `--redshift`, `--library`,
 `--distance`, `--deploy` are not asked for; Enter keeps the lines and the
 library of the demo. `--umin`, `--qpah` and `--minebv` add the bounds as
-constraints (`warm_dust_Umin GE`, `warm_dust_qPAH LE`, `stellar_EBV GE`), and
-`--set` bakes any key of the configuration into what is written —
+constraints (`warm_dust_Umin GE`, `warm_dust_qPAH LE`, `stellar_EBV GE`);
+the radio is tied to the infrared as the template has it (qIR = 2.4),
+`--free-radio` frees it (its normalization searched, the component still
+there) and `--qir Q` ties it at another power; and `--set` bakes any key of
+the configuration into what is written —
 `--set redshift=0.05 --set sed.prepare.infrared.snr=5 --set
 solver.mcmc.draws=20000` —, the whole section a key belongs to appended
 complete at the end, where the last of duplicate keys wins.

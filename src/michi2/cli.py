@@ -72,6 +72,10 @@ def _parser(with_kinds=True):
     init.add_argument('--umin', type=float, metavar='U', help='a SED fit: the smallest radiation field of the dust, a constraint warm_dust_Umin GE U')
     init.add_argument('--qpah', type=float, metavar='Q', help='a SED fit: the largest fraction of PAHs, a constraint warm_dust_qPAH LE Q')
     init.add_argument('--minebv', type=float, metavar='EBV', help='a SED fit: the smallest attenuation of the stars, a constraint stellar_EBV GE EBV')
+    init.add_argument('--free-radio', dest='free_radio', action='store_true',
+                      help='a SED fit: the radio goes free -- no constraint from the infrared, its normalization searched')
+    init.add_argument('--qir', type=float, metavar='Q', help='a SED fit: the power of the radio-infrared relation, a constraint radio_NORM = '
+                      '... 10^Q instead of the qIR = 2.4 of the template')
     init.add_argument('--library', metavar='FILE', help='a fit of line ladders: the library')
     init.add_argument('--species', metavar='LIST', help='a fit of line ladders: the species of the library, in the order of their line codes '
                       '(101, 102, ...), e.g. CO,HCN,CS,HCO+ -- a recipe is written next to the configuration and the library made of it '
@@ -90,7 +94,7 @@ def _parser(with_kinds=True):
                       help='no copy next to it: one copy for every working directory, in ~/.michi2/libraries ($MICHI2_LIBRARIES), which the '
                            'configuration names by its full path')
     init.set_defaults(function=_init, deploy=None, not_deploy=False, old_tables=None, not_old_tables=False, agn=None, dust=None, radio=None,
-                      species=None, build=None, not_build=False, set=[], umin=None, qpah=None, minebv=None)
+                      species=None, build=None, not_build=False, set=[], umin=None, qpah=None, minebv=None, free_radio=False, qir=None)
 
     def say_options(parser):
         """--color and --verbose after the command too (they are options of michi2 itself, and one writes them last); what is not
@@ -257,13 +261,20 @@ def _init(args, log):
     said = {'file': args.observation, 'redshift': args.redshift, 'name': args.name, 'stellar': args.stellar, 'library': args.library,
             'distance': args.distance, 'tables': args.tables, 'old_tables': False if args.not_old_tables else args.old_tables,
             'species': args.species, 'build': False if args.not_build else args.build,
-            'umin': args.umin, 'qpah': args.qpah, 'minebv': args.minebv}
+            'umin': args.umin, 'qpah': args.qpah, 'minebv': args.minebv, 'free_radio': args.free_radio, 'qir': args.qir}
     flags = {'agn': args.agn, 'dust': args.dust, 'radio': args.radio}
     answers = begin.asked(args.kind, said, flags, False if args.not_deploy else args.deploy, ask=begin.terminal(), say=log)
-    if answers['kind'] == 'LVG' and (args.umin is not None or args.qpah is not None or args.minebv is not None):
-        raise ValueError('--umin/--qpah/--minebv are of a SED fit, not of line ladders')
+    if answers['kind'] == 'LVG' and (args.umin is not None or args.qpah is not None or args.minebv is not None
+                                     or args.free_radio or args.qir is not None):
+        raise ValueError('--umin/--qpah/--minebv/--free-radio/--qir are of a SED fit, not of line ladders')
     if (args.umin is not None or args.qpah is not None) and args.dust is False:
         raise ValueError('Umin and qPAH are of the dust: do not say --no-dust with --umin or --qpah')
+    if args.radio is False and (args.free_radio or args.qir is not None):
+        raise ValueError('there is no radio to free or to scale: do not say --no-radio with --free-radio or --qir')
+    if args.free_radio and args.qir is not None:
+        raise ValueError('one or the other: --free-radio frees the radio of the infrared, --qir scales the constraint that ties them')
+    if args.qir is not None and args.dust is False:
+        raise ValueError('the constraint of qIR follows the infrared: do not say --no-dust with --qir')
     recipe = None
     if answers['kind'] == 'LVG' and answers['species']:
         recipe = _init_of_species(answers, path.parent, log, getattr(args, 'set', None))

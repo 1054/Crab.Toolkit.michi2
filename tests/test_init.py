@@ -353,3 +353,33 @@ def test_the_sets_said_are_baked_into_the_configuration(tmp_path):
     assert made['sed']['prepare']['infrared'] == {'snr': 5.0, 'low': 'upper_limit'}, 'the branch complete'
     assert made['sed']['prepare']['optical'] == {'snr': 3.0, 'low': 'drop'} and made['sed']['filters'] == 'auto'
     assert made['components'][0]['library'].startswith('lib.FSPS')
+
+
+def test_the_radio_tied_freed_or_scaled(tmp_path):
+    """The three states of the radio: tied to the infrared (the template, qIR = 2.4), freed of it (--free-radio: its
+    normalization searched, the component still there), and tied at another power (--qir)."""
+    path = tmp_path / 'michi2.yaml'
+    assert main(['init', '--sed', '-o', str(path), '--observation', 'mygal.txt', '--redshift', '0.5']) == 0
+    text = path.read_text()
+    assert "'radio_NORM" in text and '10^2.4' in text
+    assert main(['init', '--sed', '-o', str(path), '--force', '--observation', 'mygal.txt', '--redshift', '0.5', '--free-radio']) == 0
+    text = path.read_text()
+    assert "'radio_NORM" not in text and '- {name: radio,' in text and "'warm_dust_INDEX = cold_dust_INDEX'" in text
+    assert main(['init', '--sed', '-o', str(path), '--force', '--observation', 'mygal.txt', '--redshift', '0.5', '--qir', '2.6']) == 0
+    text = path.read_text()
+    assert '10^2.6' in text and 'qIR = 2.6' in text
+
+
+def test_the_radio_states_never_without_the_radio(tmp_path, capsys):
+    """Said of no radio (--no-radio), of one and the same fit (--free-radio with --qir), of a fit without the dust
+    (--qir follows the infrared), or of line ladders: the error says so."""
+    assert main(['init', '--sed', '-o', str(tmp_path / 'a.yaml'), '--no-radio', '--free-radio']) == 1
+    assert 'there is no radio to free' in capsys.readouterr().err
+    assert main(['init', '--sed', '-o', str(tmp_path / 'b.yaml'), '--no-radio', '--qir', '2.6']) == 1
+    assert 'do not say --no-radio' in capsys.readouterr().err
+    assert main(['init', '--sed', '-o', str(tmp_path / 'c.yaml'), '--free-radio', '--qir', '2.6']) == 1
+    assert 'one or the other' in capsys.readouterr().err
+    assert main(['init', '--sed', '-o', str(tmp_path / 'd.yaml'), '--no-dust', '--qir', '2.6']) == 1
+    assert 'do not say --no-dust with --qir' in capsys.readouterr().err
+    assert main(['init', '--lvg', '--free-radio', '-o', str(tmp_path / 'e.yaml')]) == 1
+    assert 'are of a SED fit' in capsys.readouterr().err
