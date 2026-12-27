@@ -188,3 +188,40 @@ def test_makelib_of_the_species_builds_the_library(tmp_path, monkeypatch, data):
     library = next(out.glob('*.lvg'))
     text = library.read_text()
     assert '101001000' in text and '102001000' in text, 'the codes of the species, in the order given'
+
+
+def test_the_default_ranges_of_the_axes(data):
+    """The axes the composition takes when nothing is said: the temperature to 200 K (the warm dust of a starburst
+    heats the gas past 100), the density of the dense gas, a step of 0.25 dex, the ratios from 5e-4 to 1e-2."""
+    made = _species.recipe(_species.parse('CO,HCN'), 0.0, data)
+    assert made['grid']['log_T_kin'] == {'first': 'log10(5.0)', 'last': 'log10(200.0)', 'step': 0.25}
+    assert made['grid']['log_n_H2'] == {'first': 2.5, 'last': 6.0, 'step': 0.25}
+    assert made['grid']['X_HCNCO'] == [0.0005, 0.002, 0.005, 0.01]
+
+
+def test_the_sets_change_the_recipe_as_makelib_takes_them(tmp_path, data):
+    """`--set` on the written recipe: a line of an axis as `first,last,step`, values one by one, any other key of
+    the recipe as YAML; a name that is no parameter of the kind is an error that says so."""
+    path, made = _species.write(_species.parse('CO,HCN'), tmp_path / 'recipe.yaml', 0.0, data,
+                                sets=('grid.log_T_kin=1.0,2.0,0.5', 'grid.X_HCNCO=[0.001,0.01]',
+                                      'model.line_width=42.47', 'redshift=0.0038'))
+    assert made['grid']['log_T_kin'] == {'first': 1.0, 'last': 2.0, 'step': 0.5}
+    assert made['grid']['X_HCNCO'] == [0.001, 0.01]
+    assert made['model']['line_width'] == 42.47 and made['redshift'] == 0.0038
+    given = yaml.safe_load(path.read_text())
+    assert given['model']['line_width'] == 42.47 and given['grid']['X_HCNCO'] == [0.001, 0.01]
+    assert '42.47' in path.read_text() and '0.0038' in path.read_text(), 'the file says what will be made'
+    with pytest.raises(ValueError):
+        _species.write(_species.parse('CO'), tmp_path / 'other.yaml', 0.0, data, sets=('no_such.param=1',))
+
+
+def test_init_with_the_species_and_sets_writes_both_in(tmp_path, monkeypatch, capsys, data):
+    """`init --lvg --species --set`: the set values in the recipe written, not only in the fit that follows."""
+    from michi2.cli import main
+    monkeypatch.setenv('MICHI2_RADEX_DATA', str(data))
+    monkeypatch.chdir(tmp_path)
+    assert main(['init', '--lvg', '--species', 'CO,HCN', '--set', 'grid.log_T_kin=1.0,2.0,0.5',
+                 '--set', 'model.line_width=42.47']) == 0
+    made = yaml.safe_load((tmp_path / 'lvg_recipe.yaml').read_text())
+    assert made['grid']['log_T_kin'] == {'first': 1.0, 'last': 2.0, 'step': 0.5}
+    assert made['model']['line_width'] == 42.47

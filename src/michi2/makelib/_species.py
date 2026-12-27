@@ -4,15 +4,19 @@ the order of the codes (the first is 101, the next 102, ...; a line is id*1e6 + 
 decides which codes the data are to match), the file of molecular data is the name in small letters and .dat (the
 + kept, as RADEX has it: hco+.dat; spelled HCOP, hcop.dat is tried after hco+.dat), the frequencies of the ladder
 come from the file itself, the first species carries the abundance in the ground -- X_<first>, 1e-4 -- and every
-other one a ratio to it (X_<name><first>, [0.001, 0.005, 0.01]). The temperature and the density, the model of a
-point of the grid, the collision partners and the columns of the library are as the preset co_hcn_cs_hcop has
-them; the axes and the species are what the names say."""
+other one a ratio to it (X_<name><first>). The ranges of the axes are the defaults of this module (the preset
+co_hcn_cs_hcop keeps its own, of the libraries v05 shipped); the model of a point of the grid, the collision
+partners and the columns of the library are as the preset has them."""
 
 from pathlib import Path
 
-PRESET = 'co_hcn_cs_hcop'   # the skeleton: everything but the names, the ids and the axes of the ratios
+PRESET = 'co_hcn_cs_hcop'   # the skeleton: the model, the partners, the derived, the library and the run of it
 FIRST_X = 1e-4              # [X]/[H2] of the first species, as the preset has CO
-RATIOS = [0.001, 0.005, 0.01]   # [X]/[first X], one axis of these for every species after the first
+RATIOS = [0.0005, 0.002, 0.005, 0.01]   # [X]/[first X], one axis of these for every species after the first: the
+#   range the dense gas tracers take in galaxy discs, from 5e-4 (the discs of normal galaxies) to 1e-2 (starbursts)
+AXES = {'log_n_H2': {'first': 2.5, 'last': 6.0, 'step': 0.25},          # log10 of the density of H2: 15 values
+        'log_T_kin': {'first': 'log10(5.0)', 'last': 'log10(200.0)', 'step': 0.25}}   # 5 K to 200 K: 8 values, the
+#   warm dust of a starburst heats the gas past 100 K, and the refinement makes it fine about the best in any case
 
 
 def parse(text):
@@ -77,8 +81,8 @@ def frequencies(path):
 def recipe(names, redshift=0.0, data_dir=None, log=lambda text: None):
     """The recipe of a library of line ladders of `names` (as `parse` gives them), for a `redshift`: the dict.
     The first species carries [X]/[H2] (X_<first>, 1e-4), every other one a ratio to it (X_<name><first>) of
-    [0.001, 0.005, 0.01]; the temperature and the density as the preset has them. The frequencies are read from
-    the files of molecular data -- the whole ladder; trim `frequency:` in the recipe for fewer transitions."""
+    `RATIOS`; the temperature and the density as `AXES` has them. The frequencies are read from the files of
+    molecular data -- the whole ladder; trim `frequency:` in the recipe for fewer transitions."""
     import yaml
     skeleton_file = Path(__file__).parent / 'presets' / 'lvg' / ('%s.yaml' % PRESET)
     skeleton = yaml.safe_load(skeleton_file.read_text())
@@ -89,7 +93,7 @@ def recipe(names, redshift=0.0, data_dir=None, log=lambda text: None):
         grid[axis] = list(RATIOS)
         ratios.append((axis, '[%s]/[%s]' % (name, first)))
     for axis in ('log_n_H2', 'log_T_kin'):
-        grid[axis] = skeleton['grid'][axis]
+        grid[axis] = dict(AXES[axis])
     model = {(('X_%s' % first) if key == 'X_CO' else key): value for key, value in skeleton['model'].items()}
     made = []
     for number, name in enumerate(names):
@@ -127,11 +131,37 @@ def recipe(names, redshift=0.0, data_dir=None, log=lambda text: None):
             'library': dict(skeleton['library'], parameters=parameters), 'run': skeleton['run']}
 
 
-def write(names, path, redshift=0.0, data_dir=None, log=lambda text: None):
-    """The recipe of the species written as YAML at `path`, a word above it of how it was made: (the path, the
-    recipe). Edit the file to change the axes, the widths or the ladder of a species."""
+def applied(made, sets, log=lambda text: None):
+    """The recipe dict with the `--set` texts on it -- the same values `michi2 makelib --set` takes: a parameter of
+    the kind as its form reads it (`grid.log_T_kin=first,last,step` a line of an axis, `grid.X_HCNCO=[a,b]` the
+    values one by one), any other key of the recipe as YAML (`model.line_width=42.47`, `redshift=0.0038`). The dict,
+    changed where it stands."""
     import yaml
-    made = recipe(names, redshift, data_dir, log)
+    from ..config import set_value
+    from ._kinds import KINDS
+    of_kind = KINDS['lvg']
+    settings = {setting.name: setting for setting in of_kind.settings_of(made)}
+    for option in sets:
+        key, separator, value = option.partition('=')
+        key = key.strip()
+        setting = settings.get(key)
+        if separator and setting is not None and not value.strip().startswith(('[', '{')):
+            for at, what in setting.parse(value.strip()).items():
+                set_value(made, at, what)
+        else:
+            if separator and key.split('.')[0] not in of_kind.keys:
+                raise ValueError('%s has no parameter %r: %s -- and any other key of its recipe, set as YAML'
+                                 % (of_kind.name, key, ', '.join(settings)))
+            set_value(made, key, yaml.safe_load(value))
+    return made
+
+
+def write(names, path, redshift=0.0, data_dir=None, sets=(), log=lambda text: None):
+    """The recipe of the species written as YAML at `path`, a word above it of how it was made, the `--set` texts on
+    it when they are given: (the path, the recipe). Edit the file to change the axes, the widths or the ladder of a
+    species."""
+    import yaml
+    made = applied(recipe(names, redshift, data_dir, log), sets, log)
     text = ('# A library of line ladders of %s, composed by michi2 from the species given: %s. The first species\n'
             '# carries the abundance, every other one a ratio to it; a line is id*1e6 + J_upper*1e3 + J_low, so the\n'
             '# codes of the data are to match the ids in this order. The ladder of every species is the whole one its\n'

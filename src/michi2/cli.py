@@ -73,6 +73,10 @@ def _parser(with_kinds=True):
     init.add_argument('--species', metavar='LIST', help='a fit of line ladders: the species of the library, in the order of their line codes '
                       '(101, 102, ...), e.g. CO,HCN,CS,HCO+ -- a recipe is written next to the configuration and the library made of it '
                       '(asked on a terminal when not said; Enter keeps the library of CO and C I that comes with michi2)')
+    init.add_argument('--set', action='append', default=[], metavar='KEY=VALUE',
+                      help='with --species: a parameter of the recipe, as makelib --set takes it -- a line of an axis `first,last,step` '
+                           '(`--set grid.log_T_kin=1.0,2.3,0.25`), values one by one (`--set grid.X_HCNCO=[0.0005,0.01]`), any other key of '
+                           'the recipe as YAML (`--set model.line_width=42.47 --set redshift=0.0038`)')
     init.add_argument('--build', dest='build', action='store_const', const=True, help='with --species: make the library now, with RADEX')
     init.add_argument('--no-build', dest='not_build', action='store_true', help='with --species: not now; the makelib command is said instead')
     init.add_argument('--distance', metavar='MPC', help='a fit of line ladders: the distance in Mpc')
@@ -82,7 +86,7 @@ def _parser(with_kinds=True):
                       help='no copy next to it: one copy for every working directory, in ~/.michi2/libraries ($MICHI2_LIBRARIES), which the '
                            'configuration names by its full path')
     init.set_defaults(function=_init, deploy=None, not_deploy=False, old_tables=None, not_old_tables=False, agn=None, dust=None, radio=None,
-                      species=None, build=None, not_build=False)
+                      species=None, build=None, not_build=False, set=[])
 
     def say_options(parser):
         """--color and --verbose after the command too (they are options of michi2 itself, and one writes them last); what is not
@@ -253,7 +257,7 @@ def _init(args, log):
     answers = begin.asked(args.kind, said, flags, False if args.not_deploy else args.deploy, ask=begin.terminal(), say=log)
     recipe = None
     if answers['kind'] == 'LVG' and answers['species']:
-        recipe = _init_of_species(answers, path.parent, log)
+        recipe = _init_of_species(answers, path.parent, log, getattr(args, 'set', None))
         answers['library'] = recipe[1]
         answers['deploy'] = None
         if args.deploy is not None or args.not_deploy:
@@ -274,16 +278,16 @@ def _init(args, log):
     return 0
 
 
-def _init_of_species(answers, directory, log):
+def _init_of_species(answers, directory, log, sets=()):
     """`init --lvg --species`: the recipe of the species named written next to the configuration (they may edit the
-    axes, the widths and the ladders there), the name of the library it makes: ((the path of the recipe, the name of
-    the library))."""
+    axes, the widths and the ladders there; the `--set` texts are on it already), the name of the library it makes:
+    ((the path of the recipe, the name of the library))."""
     import os
     from .makelib._species import write
     from .makelib._third_party import radex_data
     data = os.environ.get('MICHI2_RADEX_DATA') or radex_data()
     redshift = answers['redshift'] if isinstance(answers['redshift'], (int, float)) else float(answers['redshift'] or 0.0)
-    recipe_path, made = write(answers['species'], Path(directory) / 'lvg_recipe.yaml', redshift, data, log)
+    recipe_path, made = write(answers['species'], Path(directory) / 'lvg_recipe.yaml', redshift, data, sets or (), log)
     log('Wrote %s: the recipe of the library of %s. Edit it to change the axes, the widths, the ladders.' % (recipe_path, ', '.join(answers['species'])))
     return recipe_path, '%s.lvg' % made['name']
 
@@ -599,7 +603,7 @@ def _makelib_kind(args, log):
         from .makelib._third_party import radex_data
         Path(args.out).mkdir(parents=True, exist_ok=True)
         data = os.environ.get('MICHI2_RADEX_DATA') or args.data_dir or radex_data()
-        path, _ = write(parse(args.species), Path(args.out) / 'recipe.of.the.species.yaml', 0.0, data, log)
+        path, _ = write(parse(args.species), Path(args.out) / 'recipe.of.the.species.yaml', 0.0, data, log=log)
         log('Wrote %s: the recipe of the species named; the axes, the widths and the ladders are edited there.' % path)
         args.recipe = str(path)
     recipe, _, _ = prepare(args.kind, args.preset, args.set, args.recipe)
