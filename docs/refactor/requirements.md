@@ -1366,6 +1366,21 @@ density_levels(groups, labels)`（`06d741d`）——`groups` 为（名字、颜�
 各层 1-D 叠图（posterior_levels）与多层级 corner（posterior_levels_corner）——蓝（细库窗，
 形状）、橙（级 2）、红（级 3，定位）、黑虚线（链）与红重合（链=枚举，可视化）。
 
+**层级的 corner 进产品（2026-12-27，你定的"输出 plots 要包含各层级 corner + 叠图"）**：
+`adaptive()` 收尾把各层自己的 corner 拷进**运行目录的 plots/**（`corner_density_level_n`、
+`corner_grid_level_n`），两层以上再叠一张 `corner_levels.pdf`
+（`corner_density_levels`，每层一色，最细层带密度底图）——枚举与链通吃（层的求解器就是配置
+说的那个）。顺带修了一个隐患：**`solver.mcmc.start_combinations` 只属于第一级网格的索引
+空间**，细化层的格点重新编号，组合号不改指就是指向别的物理点——adaptive 的各级配置一律剥掉
+它。测试：假 RADEX 的枚举与链各一条，钉住收集的文件与剥离；用户指南的 adaptive 键说明补
+点数规则与收集行为。
+
+**adaptive 的网格大小怎么定（你问的）**：既不是"新范围÷固定格长"，也不是"每次减半"——
+`_made_fine`：**每轴点数恒为 round(span×step)+1**（默认 1.5×4 → **7 点**）；窗口宽
+span×旧步长（等差轴 ±0.75 旧步长，等比轴 ratio^±0.75），夹回旧范围；新步长 = 窗宽/(点数−1)
+= 旧步长×span/(round(span×step)) ≈ 旧步长/4。所以每级：窗口缩到 1.5 个旧步长、步长变四分之
+一、**点数不变**——库大小恒 7⁵ = 16 807/成分，逐级只是越来越细。
+
 **_smoothed 的转置 bug（2026-12-27，你看层级 corner 发现的，`e58ff50`）**：`_smoothed` 返回的
 数组按 [x 轴, y 轴] 索引，而 imshow/contour 按 [y 轴, x 轴] 画——**corner_density 的每个
 2-D 密度 panel 从加入起都是沿对角线的镜像**：对称的团看不出来，相关性强的 panel 相关方向
