@@ -368,6 +368,123 @@ def _weighted_quantiles(x, w, quantiles):
     return np.interp(quantiles, np.cumsum(w[order]) / w.sum(), x[order])
 
 
+def _marginal(x, weight, grid, smooth=0.025):
+    """The marginal density of the draws on the grid, of the width of Scott of the weighted draws but
+    never narrower than `smooth` of the range they span, normalised to its area of one -- the one
+    dimension of `_smoothed`, for a diagonal needs no grid of the pairs of two quantities. `weight`
+    of `None` says draws of one weight. Nothing (no draw to speak of)."""
+    x = np.asarray(x, dtype=float)
+    weight = np.ones(len(x)) if weight is None else np.asarray(weight, dtype=float)
+    good = np.isfinite(x) & (weight > 0)
+    x, weight = x[good], weight[good]
+    if not len(x):
+        return None
+    effective = weight.sum() ** 2 / (weight * weight).sum()
+    width = max(x.std() * effective ** -0.2, smooth * max(float(x.max() - x.min()), 1e-300), 1e-300)
+    density = np.exp(-0.5 * ((grid[:, None] - x[None, :]) / width) ** 2) @ weight
+    return density / (density.sum() or 1.0)
+
+
+def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08, quantiles=(0.16, 0.5, 0.84), filename=None, title=None):
+    """The corner of the posteriors of several fits of the same quantities, one over the other -- of a
+    fit refined on the cells of its grid, say, the window of every level about the best of the level
+    before: the shape on the widest window, the position on the finest. `groups`: (the name, the
+    colour, the values of every quantity, the weight of every draw) a fit brings, **the finest last**.
+    On the diagonal the marginal density of every one of them, each on the grid of its own window and
+    normalised to the peak of one, with the `quantiles` of the finest marked dashed; under the
+    diagonal the density of the finest as the filled image, and the lines that enclose the mass of
+    one and two sigma of **every** one of them in its colour, each computed on the grid of its own
+    window (a window of the finest level is a cell of the grid of the coarsest, and one shared grid
+    would dissolve it). Every axis spans the union of the windows. Returns the figure; `filename`
+    saves it."""
+    n = len(labels)
+    groups = [(name, colour, np.asarray(values, dtype=float),
+               None if weight is None else np.asarray(weight, dtype=float))
+              for name, colour, values, weight in groups]
+    ranges = []
+    for k in range(n):
+        values = np.concatenate([g[:, k][np.isfinite(g[:, k])] for _, _, g, _ in groups])
+        low, high = float(values.min()), float(values.max())
+        pad = 0.08 * (high - low) or 0.5
+        ranges.append((low - pad, high + pad))
+    fig, axes = figure(2.2 * n + 1.0, 2.2 * n, n, n)
+    for i in range(n):
+        for j in range(n):
+            ax = axes[i][j]
+            if i == j:
+                for _, colour, values, weight in groups:
+                    x = values[:, j]
+                    good = np.isfinite(x)
+                    low, high = float(x[good].min()), float(x[good].max())
+                    pad = 0.08 * (high - low) or 0.5
+                    grid = np.linspace(low - pad, high + pad, 200)
+                    density = _marginal(x[good], weight[good] if weight is not None else None, grid, smooth)
+                    if density is None:
+                        continue
+                    ax.plot(grid, density / density.max(), color=colour, lw=1.0)
+                name, colour, values, weight = groups[-1]
+                x = values[:, j]
+                for value in _weighted_quantiles(x, weight, quantiles):
+                    ax.axvline(value, ls='--', lw=0.8, color=colour, alpha=0.7)
+                ax.set_yticks([])
+                ax.set_xlim(*ranges[j])
+            elif j < i:
+                finest = groups[-1]
+                x, y = finest[2][:, j], finest[2][:, i]
+                good = np.isfinite(x) & np.isfinite(y)
+                w = finest[3][good] if finest[3] is not None else None
+                x, y = x[good], y[good]
+                low_x, high_x = float(x.min()), float(x.max())
+                low_y, high_y = float(y.min()), float(y.max())
+                grid_x = np.linspace(low_x - 0.08 * (high_x - low_x), high_x + 0.08 * (high_x - low_x), points)
+                grid_y = np.linspace(low_y - 0.08 * (high_y - low_y), high_y + 0.08 * (high_y - low_y), points)
+                density = _smoothed(np.column_stack((x, y)), w, grid_x, grid_y, smooth)
+                if density is not None:
+                    reshaped = density.reshape(points, points)
+                    image = ax.imshow(reshaped, origin='lower', extent=(grid_x[0], grid_x[-1], grid_y[0], grid_y[-1]),
+                                      aspect='auto', cmap='Blues', vmin=0.0, rasterized=True, alpha=0.85)
+                    image.set_clim(0.0, max(reshaped.max(), 1e-300))
+                for name, colour, values, weight in groups:
+                    x, y = values[:, j], values[:, i]
+                    good = np.isfinite(x) & np.isfinite(y)
+                    x, y = x[good], y[good]
+                    w = weight[good] if weight is not None else None
+                    if not len(x):
+                        continue
+                    low_x, high_x = float(x.min()), float(x.max())
+                    low_y, high_y = float(y.min()), float(y.max())
+                    grid_x = np.linspace(low_x - 0.08 * (high_x - low_x), high_x + 0.08 * (high_x - low_x), points)
+                    grid_y = np.linspace(low_y - 0.08 * (high_y - low_y), high_y + 0.08 * (high_y - low_y), points)
+                    density = _smoothed(np.column_stack((x, y)), w, grid_x, grid_y, smooth)
+                    if density is None:
+                        continue
+                    lines = _mass_lines(density.reshape(points, points), ks)
+                    ax.contour(grid_x, grid_y, density.reshape(points, points), levels=sorted(lines),
+                               colors=colour, linewidths=0.8)
+                ax.set_xlim(*ranges[j])
+                ax.set_ylim(*ranges[i])
+            else:
+                ax.set_visible(False)
+                continue
+            if i == n - 1:
+                ax.set_xlabel(labels[j], fontsize=8)
+            if j == 0 and i != 0:
+                ax.set_ylabel(labels[i], fontsize=8)
+            ax.set_yticks([])
+            ax.tick_params(labelsize=7)
+            if i != n - 1:
+                ax.tick_params(labelbottom=False)
+    _plain(fig)
+    from matplotlib.lines import Line2D
+    fig.legend(handles=[Line2D([], [], color=colour, lw=1.2, label=name) for name, colour, _, _ in groups],
+               loc='upper right', fontsize=7, frameon=False)
+    if title:
+        axes[0][0].set_title(title, fontsize=10)
+    if filename:
+        save(fig, filename)
+    return fig
+
+
 def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0, 2.0, 3.0), smooth=0.08, ranges=None, quantiles=(0.16, 0.5, 0.84),
                    datapoints=True, filename=None, title=None):
     """The corner of the posterior in the manner of the corner package of Foreman-Mackey: on the diagonal a histogram
@@ -404,7 +521,7 @@ def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0,
                 low, high = float(np.nanmin(x)), float(np.nanmax(x))
                 pad = 0.08 * (high - low) or 0.5
                 grid = np.linspace(low - pad, high + pad, points)
-                marginal = _smoothed(np.column_stack((x, x)), picked_weights, grid, grid, smooth)[np.arange(points), np.arange(points)]
+                marginal = _marginal(x, picked_weights, grid, smooth)
                 ax.plot(grid, marginal, color='k', lw=0.9)
                 ax.fill_between(grid, marginal, color='k', alpha=0.15, lw=0)
                 for value in _weighted_quantiles(x, picked_weights, quantiles):

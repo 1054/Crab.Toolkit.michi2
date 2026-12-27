@@ -167,3 +167,21 @@ def test_the_numbers_of_the_axes_are_said_in_full(tmp_path):
     narrow_figure = plotting.corner_density([narrow], ['n'], filename=str(tmp_path / 'corner_density_narrow.png'))
     narrow_figure.canvas.draw()
     assert len(set(tick.get_text() for tick in narrow_figure.axes[0].get_xticklabels())) > 1  # the decimals tell the ticks apart
+
+
+def test_the_corner_of_the_levels_overlays_the_groups(tmp_path):
+    """A fit refined on the cells of its grid, the window of every level about the best of the level
+    before it: the corner of the levels draws the marginal of every level on its own window (a curve
+    of a level on the diagonal, the finest of them with its quantiles), the finest as the filled
+    image under the lines of the mass of every level, and every axis spans the windows all together."""
+    import numpy as np
+    from michi2 import plotting
+    rng = np.random.default_rng(7)
+    broad = rng.normal(0.0, 1.0, (3, 2000))
+    order = np.argsort(np.abs(broad[0]))
+    finest = np.stack([broad[k][order[:300]] for k in range(3)]) * 0.05  # the same mode, a window fine
+    figure = plotting.corner_density_levels([('level 1', 'tab:blue', broad, None), ('level 2', 'tab:red', finest, None)],
+                                            ['a', 'b', 'c'], filename=str(tmp_path / 'corner_levels.png'))
+    assert len(figure.axes) == 9
+    assert len([line for line in figure.axes[0].lines if line.get_linestyle() == '-']) == 2  # a marginal a level
+    assert len([line for line in figure.axes[0].lines if line.get_linestyle() == '--']) == 3  # the quantiles of the finest
