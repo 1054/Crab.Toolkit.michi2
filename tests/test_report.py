@@ -273,19 +273,33 @@ def test_chains_that_did_not_converge_are_said_to_be():
 
 def test_a_fit_by_chains_says_whether_they_converged(tmp_path, lvg_dir, capsys):
     """`michi2 fit --solver mcmc`: the chains did not converge -- said in yellow after the fitting, with what to do; converged, nothing
-    is said. (Which it is comes from what the core recorded, not from here: a number may differ by a last bit between platforms.)"""
+    is said. (Which it is comes from what the core recorded, not from here: a number may differ by a last bit between platforms.)
+    The sampling is few draws, that the fits take seconds instead of the minutes the defaults take: forty draws do not converge however
+    long the chains are made; of a fit that may pass, the fit says what the core recorded, whichever way it went -- the words of both
+    branches are of `chains_text` alone, one test above this."""
     path = tmp_path / 'lvg' / 'michi2.yaml'
     assert main(['init', '--lvg', '-o', str(path), '--observation', 'lines.txt']) == 0
     capsys.readouterr()
-    assert main(['fit', str(path), '--solver', 'mcmc', '--no-plots', '--color', 'always', '--set', 'outputs.old_tables=false']) == 0
+    few = ['--set', 'solver.mcmc.chains=2', '--set', 'solver.mcmc.draws=40', '--set', 'solver.mcmc.burn_in=10']
+    assert main(['fit', str(path), '--solver', 'mcmc', '--no-plots', '--color', 'always', '--set', 'outputs.old_tables=false'] + few) == 0
     out = capsys.readouterr().out
     import json
     converged = json.loads((tmp_path / 'lvg' / 'output' / 'core' / 'diagnostics.json').read_text())['converged']
+    assert not converged, 'forty draws of two chains do not converge, extended or not'
     lines = report.visible(out).splitlines()
     before = ' '.join(line.strip() for line in lines[:next(k for k, line in enumerate(lines) if line.startswith('Result'))])  # (it is cut into lines)
-    assert ('the chains have not converged' in before) == (not converged)
-    assert ('the largest R-hat is' in before) == (not converged) and ('--solver enumerate, 5576 combinations here' in before) == (not converged)
-    assert (('\x1b[33m' in out) == (not converged))  # in yellow
+    assert 'the chains have not converged' in before and 'the largest R-hat is' in before
+    assert '--solver enumerate, 5576 combinations here' in before
+    assert '\x1b[33m' in out  # in yellow
+    assert main(['fit', str(path), '--solver', 'mcmc', '--no-plots', '--color', 'always', '--set', 'outputs.old_tables=false',
+                 '--set', 'solver.mcmc.chains=2', '--set', 'solver.mcmc.draws=300', '--set', 'solver.mcmc.burn_in=30',
+                 '--set', 'solver.mcmc.ess_min=1', '--set', 'solver.mcmc.rhat_max=50', '--set', 'solver.mcmc.auto_extend=false']) == 0
+    out = capsys.readouterr().out
+    converged = json.loads((tmp_path / 'lvg' / 'output' / 'core' / 'diagnostics.json').read_text())['converged']
+    lines = report.visible(out).splitlines()
+    before = ' '.join(line.strip() for line in lines[:next(k for k, line in enumerate(lines) if line.startswith('Result'))])
+    assert ('the chains have not converged' in before) == (not converged), 'the fit says of the chains what the core recorded'
+    assert ('\x1b[33m' in out) == (not converged)  # in yellow, or nothing said
 
 
 def test_a_best_without_samples_is_said_to_be():

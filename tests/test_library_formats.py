@@ -457,12 +457,15 @@ def test_check_tells_what_is_wrong(core_build, tmp_path):
 MULTIAGE = 'lib.BC03.Padova1994.BaSeL.Z0.0190.ConstSFH.MultiAge.EBV.SED'  # the library of SEDs that has a parameter on every row
 
 
+@pytest.mark.slow
 def test_real_libraries_through_every_format(core_build, lvg_dir, sed_dir):
-    """Four libraries there are -- the LVG demo, with texts for parameters and
+    """Four real libraries -- the LVG demo, with texts for parameters and
     a channel coordinate that is not sorted; a small SED library; a stellar
     one; a library of SEDs with a parameter that is not the same on every row
     of a template -- through ascii -> fits -> h5 -> ascii in the core and in
-    Python, each reading what the other wrote."""
+    Python, each reading what the other wrote. Slow (a minute of it, the LVG
+    demo alone has 5576 templates): once a week, with the schedule; on every
+    push the toy of test_the_toy_in_every_format goes through the same."""
     with zipfile.ZipFile(L.REPO / 'data' / 'lib_SED' / (MULTIAGE + '.zip')) as archive:  # not among the libraries of the Arp220 run
         members = [member for member in archive.namelist() if Path(member).name == MULTIAGE]
         assert len(members) == 1
