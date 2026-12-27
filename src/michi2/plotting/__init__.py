@@ -217,13 +217,18 @@ def spread(weights):
     return int(np.searchsorted(running, 0.99) + 1)
 
 
-def corner(values, labels, weights=None, bins=30, ranges=None, filename=None, title=None):
+def corner(values, labels, weights=None, bins=30, ranges=None, panel=1.35, gap=0.12, left=0.55, right=0.12, bottom=0.45, top=0.25,
+           filename=None, title=None):
     """The corner plot of quantities given per draw (`values`: one array per
     quantity; the draws of one weight when `weights` is None). On the
     diagonal the histogram of a quantity, below it the points (or the
-    weighted density) of every pair. Returns the figure."""
+    weighted density) of every pair. The layout is said in absolute lengths
+    (`_corner_layout`: a panel, the gap of two panels, the four margins, in
+    inches). Returns the figure."""
     n = len(values)
-    fig, axes = figure(2.2 * n + 1.0, 2.2 * n, n, n)
+    (width, height), subplots = _corner_layout(n, panel, gap, left, right, bottom, top)
+    fig, axes = figure(width, height, n, n)
+    fig.subplots_adjust(**subplots)
     for i in range(n):
         for j in range(n):
             ax = axes[i][j]
@@ -259,7 +264,7 @@ def corner(values, labels, weights=None, bins=30, ranges=None, filename=None, ti
     if title:
         axes[0][0].set_title(title, fontsize=10)
     if filename:
-        save(fig, filename)
+        save(fig, filename, tight=False)
     return fig
 
 
