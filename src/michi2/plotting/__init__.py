@@ -284,12 +284,14 @@ def _smoothed(values_xy, weights, grid_x, grid_y, smooth=0.025):
     width_y = max(width_y, smooth * span_y)
     width_x = max(width_x, 1e-12 * max(1.0, abs(mean_x)))
     width_y = max(width_y, 1e-12 * max(1.0, abs(mean_y)))
-    # the grid of the pairs of the values of the two axes, one row a cell of the map
-    pairs_x = np.repeat(np.asarray(grid_x, dtype=float), len(grid_y))
-    pairs_y = np.tile(np.asarray(grid_y, dtype=float), len(grid_x))
+    # the grid of the pairs of the values of the two axes, one row a cell of the map: the array is
+    # indexed [the axis of y, the axis of x], as the imshow and the contour of the corners draw it
+    # (they stood the other way about once, and every density of a corner was its own mirror)
+    pairs_y = np.repeat(np.asarray(grid_y, dtype=float), len(grid_x))
+    pairs_x = np.tile(np.asarray(grid_x, dtype=float), len(grid_y))
     dx = (pairs_x[:, None] - x[None, :]) / width_x
     dy = (pairs_y[:, None] - y[None, :]) / width_y
-    density = (np.exp(-0.5 * (dx * dx + dy * dy)) @ w).reshape(len(grid_x), len(grid_y))
+    density = (np.exp(-0.5 * (dx * dx + dy * dy)) @ w).reshape(len(grid_y), len(grid_x))
     return density / (density.sum() or 1.0)
 
 
@@ -469,8 +471,9 @@ def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08,
             if i == n - 1:
                 ax.set_xlabel(labels[j], fontsize=8)
             if j == 0 and i != 0:
-                ax.set_ylabel(labels[i], fontsize=8)
-            ax.set_yticks([])
+                ax.set_ylabel(labels[i], fontsize=8)  # the numbers of the axis stay: this corner is read across the levels
+            elif i != j:
+                ax.tick_params(labelleft=False)
             ax.tick_params(labelsize=7)
             if i != n - 1:
                 ax.tick_params(labelbottom=False)

@@ -169,6 +169,18 @@ def test_the_numbers_of_the_axes_are_said_in_full(tmp_path):
     assert len(set(tick.get_text() for tick in narrow_figure.axes[0].get_xticklabels())) > 1  # the decimals tell the ticks apart
 
 
+def test_the_density_of_the_smoothed_says_where_its_draw_is():
+    """A single draw at (x=8, y=2): the density of `_smoothed` is indexed [the axis of y, the axis of
+    x], as the imshow and the contour of the corners draw it. They stood the other way about once,
+    and every density of a corner of the trial of NGC3351 was its own mirror in the panel."""
+    import numpy as np
+    from michi2 import plotting
+    grid_x, grid_y = np.linspace(0.0, 10.0, 11), np.linspace(0.0, 10.0, 11)
+    density = plotting._smoothed(np.array([[8.0, 2.0]]), None, grid_x, grid_y, smooth=0.01)
+    row, column = np.unravel_index(int(np.argmax(density)), density.shape)
+    assert abs(grid_y[row] - 2.0) < 0.6 and abs(grid_x[column] - 8.0) < 0.6  # the row of y, the column of x
+
+
 def test_the_corner_of_the_levels_overlays_the_groups(tmp_path):
     """A fit refined on the cells of its grid, the window of every level about the best of the level
     before it: the corner of the levels draws the marginal of every level on its own window (a curve
@@ -185,3 +197,6 @@ def test_the_corner_of_the_levels_overlays_the_groups(tmp_path):
     assert len(figure.axes) == 9
     assert len([line for line in figure.axes[0].lines if line.get_linestyle() == '-']) == 2  # a marginal a level
     assert len([line for line in figure.axes[0].lines if line.get_linestyle() == '--']) == 3  # the quantiles of the finest
+    left = figure.axes[3]  # the [1][0] panel: the corner is read across the levels, its numbers stay
+    assert left.get_yticklabels() and left.get_yticklabels()[0].get_visible()
+    assert not figure.axes[4].get_yticklabels()  # the diagonal says no numbers of y
