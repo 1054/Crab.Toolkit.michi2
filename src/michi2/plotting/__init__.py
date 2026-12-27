@@ -337,6 +337,20 @@ class _Numbers(ticker.Formatter):
         return '%.*f' % (self._decimals, value / self._scale())
 
 
+def _corner_layout(n, panel, gap, left, right, bottom, top):
+    """The layout of a corner of `n` quantities said in absolute lengths -- every panel `panel` inch
+    a side, `gap` inch between two panels, `left`/`right`/`bottom`/`top` inch of the figure edge (the
+    edge holds the tick labels and the names of the axes, so it wants more than a tenth of an inch) --
+    and what matplotlib asks for in return: the size of the figure, and the four margins and the two
+    spaces as fractions (of the figure for the margins, of the panel for the spaces). The fractions
+    are set with `subplots_adjust`, and the figure is saved as it is laid out (not cropped)."""
+    width = left + right + n * panel + (n - 1) * gap
+    height = top + bottom + n * panel + (n - 1) * gap
+    return (width, height), dict(left=left / width, right=1.0 - right / width,
+                                 bottom=bottom / height, top=1.0 - top / height,
+                                 wspace=gap / panel, hspace=gap / panel)
+
+
 def _plain(figure):
     """The numbers of every axis of the figure said as `_Numbers` says them, the multiplier, when
     there is one, in the size and the family of the ticks. An axis without ticks (the diagonal of a
@@ -387,7 +401,8 @@ def _marginal(x, weight, grid, smooth=0.025):
     return density / (density.sum() or 1.0)
 
 
-def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08, quantiles=(0.16, 0.5, 0.84), filename=None, title=None):
+def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08, quantiles=(0.16, 0.5, 0.84),
+                          panel=1.0, gap=0.08, left=0.55, right=0.12, bottom=0.4, top=0.45, filename=None, title=None):
     """The corner of the posteriors of several fits of the same quantities, one over the other -- of a
     fit refined on the cells of its grid, say, the window of every level about the best of the level
     before: the shape on the widest window, the position on the finest. `groups`: (the name, the
@@ -409,7 +424,9 @@ def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08,
         low, high = float(values.min()), float(values.max())
         pad = 0.08 * (high - low) or 0.5
         ranges.append((low - pad, high + pad))
-    fig, axes = figure(2.2 * n + 1.0, 2.2 * n, n, n)
+    (width, height), subplots = _corner_layout(n, panel, gap, left, right, bottom, top)
+    fig, axes = figure(width, height, n, n)
+    fig.subplots_adjust(**subplots)
     for i in range(n):
         for j in range(n):
             ax = axes[i][j]
@@ -469,9 +486,9 @@ def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08,
                 ax.set_visible(False)
                 continue
             if i == n - 1:
-                ax.set_xlabel(labels[j], fontsize=8)
+                ax.set_xlabel(labels[j], fontsize=9, labelpad=7)
             if j == 0 and i != 0:
-                ax.set_ylabel(labels[i], fontsize=8)  # the numbers of the axis stay: this corner is read across the levels
+                ax.set_ylabel(labels[i], fontsize=9, labelpad=7)  # the numbers of the axis stay: this corner is read across the levels
             elif i != j:
                 ax.tick_params(labelleft=False)
             ax.tick_params(labelsize=7)
@@ -484,12 +501,12 @@ def corner_density_levels(groups, labels, points=48, ks=(1.0, 2.0), smooth=0.08,
     if title:
         axes[0][0].set_title(title, fontsize=10)
     if filename:
-        save(fig, filename)
+        save(fig, filename, tight=False)
     return fig
 
 
 def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0, 2.0, 3.0), smooth=0.08, ranges=None, quantiles=(0.16, 0.5, 0.84),
-                   datapoints=True, filename=None, title=None):
+                   datapoints=True, panel=1.0, gap=0.08, left=0.5, right=0.12, bottom=0.4, top=0.25, filename=None, title=None):
     """The corner of the posterior in the manner of the corner package of Foreman-Mackey: on the diagonal a histogram
     filled, with dashed lines at the `quantiles` of the mass (16/50/84 by default), under it the density of every
     pair, smoothed, with the lines that enclose the mass of one, two and three sigma of a Gaussian and, `datapoints`
@@ -515,7 +532,9 @@ def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0,
             picked_values, picked_weights = picked_values[:, np.sort(choice)], w[np.sort(choice)]
         else:
             picked_weights = w
-    fig, axes = figure(2.2 * n + 1.0, 2.2 * n, n, n)
+    (width, height), subplots = _corner_layout(n, panel, gap, left, right, bottom, top)
+    fig, axes = figure(width, height, n, n)
+    fig.subplots_adjust(**subplots)
     for i in range(n):
         for j in range(n):
             ax = axes[i][j]
@@ -551,9 +570,9 @@ def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0,
                 ax.set_visible(False)
                 continue
             if i == n - 1:
-                ax.set_xlabel(labels[j], fontsize=8)
+                ax.set_xlabel(labels[j], fontsize=9, labelpad=7)
             if j == 0 and i != 0:
-                ax.set_ylabel(labels[i], fontsize=8)
+                ax.set_ylabel(labels[i], fontsize=9, labelpad=7)
             ax.set_yticks([])
             ax.tick_params(labelsize=7)
             if i != n - 1:
@@ -562,7 +581,7 @@ def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0,
     if title:
         axes[0][0].set_title(title, fontsize=10)
     if filename:
-        save(fig, filename)
+        save(fig, filename, tight=False)
     return fig
 
 
