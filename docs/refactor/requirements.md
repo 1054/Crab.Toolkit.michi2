@@ -1375,6 +1375,14 @@ density_levels(groups, labels)`（`06d741d`）——`groups` 为（名字、颜�
 第一列的纵轴数字刻度打开（跨层级读数要用），其余列照旧隐藏。修复后蓝（细库）1σ 环把
 橙（级 2）窗完整罩住，与抽样权重数值一致。
 
+**corner 的布局用绝对长度说（2026-12-27，你定的）**：`_corner_layout(n, panel, gap, left, right,
+bottom, top)`——panel 一侧的英寸数、panel 间距的英寸数、图四边的英寸数是源，图的总尺寸、四边
+与间距的分数都从它们算（matplotlib 的 wspace/hspace 是相对 panel 的分数，故 wspace=gap/panel）；
+`subplots_adjust` 一次设定，**弃 tight_layout**、保存不再裁剪（`save(…, tight=False)`——裁剪
+眼中没有布局）。轴名与刻度的距离 `labelpad=7`、字号 8→9。默认 panel=1.35"、gap=0.12"（你举的
+0.5" 装不下九点的两行轴名，1.0" 时相邻列的轴名相撞，1.35" 目检过才定；五个长度都是关键字，
+要 0.5/0.05/0.1 一改即是）。`corner_density` 与 `corner_density_levels` 都接线（205eb1c）。
+
 ## 附录 A：18 项答复与本文的对应
 
 | 项 | 内容 | 本文的位置 |
