@@ -140,3 +140,21 @@ def test_the_density_corner_has_the_quantiles_and_the_datapoints(tmp_path):
     assert sum(1 for line in diagonal.lines if line.get_linestyle() == '--') == 3
     lower = figure.axes[2]  # the [1][0] panel
     assert any(child.get_rasterized() and len(child.get_offsets()) == 500 for child in lower.collections)
+
+
+def test_the_numbers_of_the_axes_are_said_in_full(tmp_path):
+    """Values of the magnitudes of the abundances and the columns (the trial of NGC3351: X ~ 3e-4,
+    a column ~ 22.86 a hair apart) had the renderer write a `1e-4` of a multiplier beside the axis and
+    a `+2.2e1` of an offset: the numbers of the axes are said in full now -- no multiplier, no offset,
+    no exponent to carry over from a caption."""
+    import numpy as np
+    from michi2 import plotting
+    rng = np.random.default_rng(6)
+    abundance = 3.477e-4 + rng.normal(0.0, 5.0e-6, 2000)
+    column = 22.86 + rng.normal(0.0, 0.02, 2000)
+    figure = plotting.corner_density([abundance, column], ['X', 'N'], filename=str(tmp_path / 'corner_density_plain.png'))
+    figure.canvas.draw()
+    lower = figure.axes[2]  # the [1][0] panel, the one whose x axis is labelled
+    assert lower.xaxis.get_offset_text().get_text() == ''
+    assert all('e' not in tick.get_text().lower() for tick in lower.get_xticklabels())
+    assert all('e' not in tick.get_text().lower() for tick in figure.axes[1].get_yticklabels())  # the [0][1] panel: the column on y

@@ -181,6 +181,7 @@ def chisq_maps(quantities, chi2, delta, pairs=None, columns=4, filename=None, ti
             ax.set_yticks(uy)
     for ax in axes.ravel()[len(pairs):]:
         ax.set_visible(False)
+    _plain(fig)
     if title:  # the room for the title is reserved first: tight_layout does not see the suptitle, and it lay on the first row of panels
         fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.97))
         fig.suptitle(title, fontsize=10)
@@ -254,6 +255,7 @@ def corner(values, labels, weights=None, bins=30, ranges=None, filename=None, ti
                 ax.set_xlim(*ranges[j])
             if ranges and i != j:
                 ax.set_ylim(*ranges[i])
+    _plain(fig)
     if title:
         axes[0][0].set_title(title, fontsize=10)
     if filename:
@@ -297,6 +299,18 @@ def _mass_lines(density, ks):
     flat = np.sort(density.ravel())[::-1]
     running = np.cumsum(flat)
     return [float(flat[min(np.searchsorted(running, 1.0 - math.exp(-0.5 * k * k)), len(flat) - 1)]) for k in ks]
+
+
+def _plain(figure):
+    """The numbers of the axes said in full (0.000025), not in the shorthand of the renderer (a `×10⁻⁵`
+    beside the axis, a `+2.3e1` of an offset): a reader of a posterior copies the numbers off the page,
+    and a tick that needs its caption multiplied is one more thing to get wrong. Of small abundances the
+    labels grow a digit or two; that is the price."""
+    for ax in figure.axes:
+        try:
+            ax.ticklabel_format(useOffset=False, style='plain', axis='both')
+        except (AttributeError, TypeError):
+            pass  # an axis that does not take it (a scale other than the linear one) keeps its own way
 
 
 def _weighted_quantiles(x, w, quantiles):
@@ -380,6 +394,7 @@ def corner_density(values, labels, weights=None, points=48, draws=4000, ks=(1.0,
             ax.tick_params(labelsize=7)
             if i != n - 1:
                 ax.tick_params(labelbottom=False)
+    _plain(fig)
     if title:
         axes[0][0].set_title(title, fontsize=10)
     if filename:
