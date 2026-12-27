@@ -29,10 +29,10 @@
 
 | 部件 | 位置 | 状态 |
 |---|---|---|
-| 配置键 `adaptive: {max_levels, min_chi2_gain, span, step}` | `src/michi2/config.py`(SCHEMA,默认 max_levels 1=关、min_chi2_gain 0.1、**span 2.0、step 4.0**) | 可用;默认值本次要改(见 D1) |
+| 配置键 `adaptive: {max_levels, min_chi2_gain, span, step}` | `src/michi2/config.py`(SCHEMA,默认 max_levels 1=关、min_chi2_gain 0.1、**span 3.0、step 2.0**) | 可用;默认已改(见 D1) |
 | 逐级细化编排 | `src/michi2/fit.py`:`adaptive()`、`refined_libraries()`、`_corners_of_the_levels()` | 可用 |
 | 围绕最优生成细化配方 | `src/michi2/makelib/_refine.py`:`refine_recipe`、`recipe_of_library`(从库头 RECIPE> 行)、`_made_fine`、`_of_axis`、`_best_values`、`_parameters_of_grid` | 可用 |
-| `michi2 makelib lvg --refine` 命令行 | `src/michi2/cli.py`(`--refine-span` 默认 2、`--refine-step` 默认 4) | 可用;默认值本次要改 |
+| `michi2 makelib lvg --refine` 命令行 | `src/michi2/cli.py`(`--refine-span` 默认 3、`--refine-step` 默认 2) | 可用;默认已改 |
 | 各层级 corner 收集 + 叠图 | `fit.py` 的 `_corners_of_the_levels` + `plotting.corner_density_levels` | 可用 |
 | 端到端测试 | `tests/test_makelib_refine.py`(枚举与链各一条) | 可用 |
 
@@ -45,7 +45,9 @@ corner 收集 + mcmc starts 剥离)、e58ff50(`_smoothed` 转置修复)、b45d7f
 两个 default、`_refine.refine_recipe` 签名、`cli.py` 两个 argparse 默认与 help 文本、
 `docs/user_guide.md` 的 `adaptive` 键表格。两者**已经是用户可配置键**(配置里
 `adaptive.span/step`,命令行 `--refine-span/--refine-step`),本条只改"未显式给出时的默认";
-显式给出值的旧配置(如 NGC3351 的 1.5/4)行为不变。
+显式给出值的旧配置(如 NGC3351 的 1.5/4)行为不变。**已落地(2026-12-27)**:SCHEMA、
+`refine_recipe` 签名、命令行的两个回退与 help 已一并改齐;e43f56d 先改的是本文与 guide,
+代码随后补上。
 
 **D1 的连带后果(写进 PR 描述并知会用户)**:每级步长**减半**(原 ÷4)、每级窗口 **3 个旧步长**
 (原 1.5)——窗口宽一倍,**各级窗沿截断后验的风险减半**(NGC3351 的 T_1 在级 2 窗右缘仍在涨,

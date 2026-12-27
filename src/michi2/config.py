@@ -132,8 +132,8 @@ SCHEMA = {'type': 'object', 'keys': {
         # again, while the chi2 falls (the line ladders alone, the refine of the makelib is of them)
         'max_levels': {'type': 'integer', 'default': 1, 'min': 1},
         'min_chi2_gain': {'type': 'number', 'default': 0.1, 'min': 0.0},
-        'span': {'type': 'number', 'default': 2.0, 'min': 0.0},
-        'step': {'type': 'number', 'default': 4.0, 'min': 1.0},
+        'span': {'type': 'number', 'default': 3.0, 'min': 0.0},
+        'step': {'type': 'number', 'default': 2.0, 'min': 1.0},
     }},
     'solver': {'type': 'object', 'keys': {
         'type': {'type': 'text', 'default': 'auto', 'options': list(_SOLVERS)},

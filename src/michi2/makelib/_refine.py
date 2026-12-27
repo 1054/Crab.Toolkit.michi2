@@ -161,7 +161,7 @@ def _made_fine(values, around, span, step, what, log):
     return [float('%.12g' % value) for value in made], clamped
 
 
-def refine_recipe(recipe_path, bestfit_path, span=2.0, step=4.0, component=None, out_dir='.', log=lambda text: None):
+def refine_recipe(recipe_path, bestfit_path, span=3.0, step=2.0, component=None, out_dir='.', log=lambda text: None):
     """The recipe of `recipe_path` with its grid made fine around the best fit of `bestfit_path` -- the
     bestfit.json of a fit, or the directory of the run of a fit, that has it under core/ -- written as
     YAML in `out_dir`; (the path of what was written, the axes that were made fine, of the grid in the
