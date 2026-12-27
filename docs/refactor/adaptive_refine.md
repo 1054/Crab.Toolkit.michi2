@@ -115,7 +115,7 @@ corner 收集 + mcmc starts 剥离)、e58ff50(`_smoothed` 转置修复)、b45d7f
 - 仓库:`~/Cloud/Github/Crab.Toolkit.michi2`,`refactor` 分支;包 6.0.0.dev0 未发布,
   试用环境 `~/.venv/michi2` 是**可编辑安装**(代码改动即时生效)。
 - 测试:`python -m pytest tests/…`(样例 fixture:tests/fake_radex.py,不要真 RADEX);
-  全量 ~370 条,跑前按文件名 `git add`,提交信息扫描禁词(Tang/Ruixuan/Orion,只数个数)。
+  全量 ~370 条,跑前按文件名 `git add`,提交信息扫描三个禁词(见需求文档开头,只数个数)。
 - 实战数据在仓库外(`NGC3351-LVG/output/michi2_lvg/`),不进仓库;它的 README
   (`NGC3351-LVG/code/michi2_lvg/README.md`)记录了全部实测语义。
 - 拿不准的行为:先读 `docs/refactor/requirements.md` 12.25/12.26 节(试用全程记录),
