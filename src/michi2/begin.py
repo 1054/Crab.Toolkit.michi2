@@ -100,6 +100,12 @@ def _formats(said):
     return found
 
 
+def _species(said):
+    """The species of the line ladders as given (CO,HCN,CS,HCO+): the list of them, as the recipe says them."""
+    from .makelib._species import parse
+    return parse(','.join(said) if isinstance(said, (list, tuple)) else str(said))
+
+
 def asked(kind, said, flags, deploy, ask, read=None, say=print):
     """What `michi2 init` goes by: a mapping of the kind of fit (`kind`: 'SED' or 'LVG' -- asked for first when `ask` is true and
     none was said), the file of the observation (`file`), the redshift, the name of the source (`name`), the library of stars
@@ -110,7 +116,7 @@ def asked(kind, said, flags, deploy, ask, read=None, say=print):
     what it said of the unpacking. What is not given is asked for when `ask` is: an answer a line, Enter keeps what the template
     has, the end of the input is Enter. What is given is checked as an answer would be."""
     read = read or _typed
-    answers = {key: said.get(key) for key in ('file', 'redshift', 'name', 'stellar', 'library', 'distance', 'tables', 'old_tables')}
+    answers = {key: said.get(key) for key in ('file', 'redshift', 'name', 'stellar', 'library', 'distance', 'tables', 'old_tables', 'species', 'build')}
     answers.update({key: flags.get(key) for key in ('agn', 'dust', 'radio')})
     answers['deploy'] = deploy
 
@@ -159,8 +165,13 @@ def asked(kind, said, flags, deploy, ask, read=None, say=print):
         for key, question in COMPONENTS:
             answer(key, question, checked=_yes_no)
     else:
-        answer('library', 'The library, a file next to the configuration or one that `michi2 lib deploy LVG` unpacks [%s]: '
-               % templates.LVG_LIBRARY)
+        answer('species', 'The species of the ladders, in the order of their line codes (101, 102, ...), e.g. CO,HCN,CS,HCO+ '
+               '[a library of CO and C I that comes with michi2]: ', checked=_species)
+        if not answers['species']:
+            answer('library', 'The library, a file next to the configuration or one that `michi2 lib deploy LVG` unpacks [%s]: '
+                   % templates.LVG_LIBRARY)
+        else:
+            answer('build', 'Make the library of them now, with RADEX, next to the configuration? [Y/n]: ', default=True, checked=_yes_no)
         answer('distance', 'The distance in Mpc [%s]: ' % kept['distance'], checked=_distance)
     if answers['tables'] is not None:  # said on the command line: checked; not said: asked for with the tables of v05, below
         answers['tables'] = _formats(answers['tables'])

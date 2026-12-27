@@ -204,7 +204,7 @@ def test_a_fit_of_line_ladders(tmp_path, monkeypatch, capsys):
     assert 'Unpacked next to the configuration: %s.' % L.LVG_LIB in capsys.readouterr().out
     assert main(['lvg', 'fit', str(path), '--out', str(tmp_path / 'run'), '--no-plots', '--set', 'outputs.old_tables=false']) == 0
     assert 'chi2 = 52.3793' in capsys.readouterr().out
-    terminal(monkeypatch, '0.1\n\n80\n')
+    terminal(monkeypatch, '0.1\n\n\n80\n')
     assert main(['init', '--lvg', '-o', str(tmp_path / 'asked.yaml'), '--observation', 'lines.txt', '--deploy']) == 0
     text = (tmp_path / 'asked.yaml').read_text()
     assert '\n  redshift: 0.1 ' in text and '  distance_mpc: 80' in text and '- {name: cloud, library: %s}' % L.LVG_LIB in text

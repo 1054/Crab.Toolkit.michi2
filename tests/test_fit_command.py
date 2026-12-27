@@ -93,7 +93,7 @@ def test_what_a_configuration_names(tmp_path):
 # What michi2 init asks
 # ---------------------------------------------------------------------------
 def test_init_asks_its_kind_first(tmp_path, monkeypatch, capsys):
-    asked(monkeypatch, 'lvg\nlines.txt\n0.1\n\n80\n\n\n')
+    asked(monkeypatch, 'lvg\nlines.txt\n0.1\n\n\n80\n\n\n')
     path = tmp_path / 'michi2.yaml'
     assert main(['init', '-o', str(path)]) == 0
     text = path.read_text()

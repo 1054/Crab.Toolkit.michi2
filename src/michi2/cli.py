@@ -70,13 +70,19 @@ def _parser(with_kinds=True):
     init.add_argument('--no-dust', dest='dust', action='store_false', help='a SED fit: no dust')
     init.add_argument('--no-radio', dest='radio', action='store_false', help='a SED fit: no radio continuum')
     init.add_argument('--library', metavar='FILE', help='a fit of line ladders: the library')
+    init.add_argument('--species', metavar='LIST', help='a fit of line ladders: the species of the library, in the order of their line codes '
+                      '(101, 102, ...), e.g. CO,HCN,CS,HCO+ -- a recipe is written next to the configuration and the library made of it '
+                      '(asked on a terminal when not said; Enter keeps the library of CO and C I that comes with michi2)')
+    init.add_argument('--build', dest='build', action='store_const', const=True, help='with --species: make the library now, with RADEX')
+    init.add_argument('--no-build', dest='not_build', action='store_true', help='with --species: not now; the makelib command is said instead')
     init.add_argument('--distance', metavar='MPC', help='a fit of line ladders: the distance in Mpc')
     init.add_argument('--deploy', dest='deploy', action='store_const', const=True,
                       help='a copy of the libraries the configuration names, next to it')
     init.add_argument('--no-deploy', dest='not_deploy', action='store_true',
                       help='no copy next to it: one copy for every working directory, in ~/.michi2/libraries ($MICHI2_LIBRARIES), which the '
                            'configuration names by its full path')
-    init.set_defaults(function=_init, deploy=None, not_deploy=False, old_tables=None, not_old_tables=False, agn=None, dust=None, radio=None)
+    init.set_defaults(function=_init, deploy=None, not_deploy=False, old_tables=None, not_old_tables=False, agn=None, dust=None, radio=None,
+                      species=None, build=None, not_build=False)
 
     def say_options(parser):
         """--color and --verbose after the command too (they are options of michi2 itself, and one writes them last); what is not
@@ -188,6 +194,10 @@ def _parser(with_kinds=True):
             which.add_argument('--preset', metavar='NAME', help='a preset of the kind: %s (default: %s)' % (
                 ', '.join([first] + sorted(set(of_kind.presets) - {first})), first))
             which.add_argument('--recipe', metavar='FILE', help='a recipe of your own of this kind, instead of a preset: what the wizard saves, or a preset changed by hand')
+            if of_kind.name == 'lvg':
+                which.add_argument('--species', metavar='LIST', help='the species of the ladders, in the order of their line codes (101, 102, ...), '
+                                   'e.g. CO,HCN,CS,HCO+: a recipe is composed of them -- the first carries the abundance, every other one a ratio to it, '
+                                   'the ladder of each is the whole one its file of molecular data has --, written next to the library, and the library made of it')
             one.add_argument('--set', action='append', default=[], metavar='NAME=VALUES',
                              help='a parameter of the kind -- first,last,step is a line of values, a,b,c the values one by one -- or any key of its recipe with a value as YAML; '
                                   'as many times as needed: --set ebv=0,2,0.1 (michi2 makelib list %s)' % of_kind.name)
@@ -233,22 +243,65 @@ def _init(args, log):
         raise ValueError('one of --deploy and --no-deploy: they say the opposite')
     if args.old_tables is not None and args.not_old_tables:
         raise ValueError('one of --old-tables and --no-old-tables: they say the opposite')
+    if args.build and args.not_build:
+        raise ValueError('one of --build and --no-build: they say the opposite')
     # what the command line said; what it did not is asked for on a terminal
     said = {'file': args.observation, 'redshift': args.redshift, 'name': args.name, 'stellar': args.stellar, 'library': args.library,
-            'distance': args.distance, 'tables': args.tables, 'old_tables': False if args.not_old_tables else args.old_tables}
+            'distance': args.distance, 'tables': args.tables, 'old_tables': False if args.not_old_tables else args.old_tables,
+            'species': args.species, 'build': False if args.not_build else args.build}
     flags = {'agn': args.agn, 'dust': args.dust, 'radio': args.radio}
     answers = begin.asked(args.kind, said, flags, False if args.not_deploy else args.deploy, ask=begin.terminal(), say=log)
+    recipe = None
+    if answers['kind'] == 'LVG' and answers['species']:
+        recipe = _init_of_species(answers, path.parent, log)
+        answers['library'] = recipe[1]
+        answers['deploy'] = None
+        if args.deploy is not None or args.not_deploy:
+            log('The library of the species named is made, not unpacked: --deploy and --no-deploy are not of it.')
     text, wanted = begin.configuration(answers['kind'], answers, Path(args.output or CONFIG_FILE).parent)
     text = templates.with_outputs(text, answers['tables'], answers['old_tables'])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     log('Wrote %s: the configuration of a %s fit. Edit it, then `michi2 fit %s`.' % (path, {'SED': 'SED', 'LVG': 'line ladder'}[answers['kind']], path))
+    if recipe is not None:
+        _init_of_the_library(args, answers, recipe[0], path.parent, log)
+        return 0
     if answers['deploy']:
         begin.unpack(answers['kind'], wanted, path.parent, log)
     elif answers['deploy'] is False:
         from .libraries import shared_directory
         begin.unpack(answers['kind'], wanted, shared_directory() / answers['kind'], log, place='for every working directory, in %s' % shared_directory())
     return 0
+
+
+def _init_of_species(answers, directory, log):
+    """`init --lvg --species`: the recipe of the species named written next to the configuration (they may edit the
+    axes, the widths and the ladders there), the name of the library it makes: ((the path of the recipe, the name of
+    the library))."""
+    import os
+    from .makelib._species import write
+    from .makelib._third_party import radex_data
+    data = os.environ.get('MICHI2_RADEX_DATA') or radex_data()
+    redshift = answers['redshift'] if isinstance(answers['redshift'], (int, float)) else float(answers['redshift'] or 0.0)
+    recipe_path, made = write(answers['species'], Path(directory) / 'lvg_recipe.yaml', redshift, data, log)
+    log('Wrote %s: the recipe of the library of %s. Edit it to change the axes, the widths, the ladders.' % (recipe_path, ', '.join(answers['species'])))
+    return recipe_path, '%s.lvg' % made['name']
+
+
+def _init_of_the_library(args, answers, recipe_path, directory, log):
+    """With `--species`: the library made now, with RADEX (said on the command line, or asked on a terminal), or the
+    makelib command said for when it is wanted."""
+    from .makelib import make, prepare
+    if not answers.get('build'):
+        log('The library is made with: michi2 makelib lvg --recipe %s --out %s' % (recipe_path, directory))
+        log('Then `michi2 fit` in the directory of the configuration runs the fit.')
+        return
+    log('Making the library with RADEX (%s):' % ', '.join(answers['species']))
+    recipe, _, _ = prepare('lvg', recipe=str(recipe_path))
+    made = make(recipe, directory, log=log)
+    from .makelib import said
+    said(made, log)
+    log('Then `michi2 fit` in the directory of the configuration runs the fit.')
 
 
 def _read(path):
@@ -539,6 +592,15 @@ def _makelib_kind(args, log):
         from .makelib._refine import refine_recipe
         path, _ = refine_recipe(args.recipe, args.refine, args.refine_span if args.refine_span is not None else 3.0,
                                 args.refine_step if args.refine_step is not None else 2.0, args.refine_component, args.out, log)
+        args.recipe = str(path)
+    if getattr(args, 'species', None):
+        import os
+        from .makelib._species import parse, write
+        from .makelib._third_party import radex_data
+        Path(args.out).mkdir(parents=True, exist_ok=True)
+        data = os.environ.get('MICHI2_RADEX_DATA') or args.data_dir or radex_data()
+        path, _ = write(parse(args.species), Path(args.out) / 'recipe.of.the.species.yaml', 0.0, data, log)
+        log('Wrote %s: the recipe of the species named; the axes, the widths and the ladders are edited there.' % path)
         args.recipe = str(path)
     recipe, _, _ = prepare(args.kind, args.preset, args.set, args.recipe)
     formats = _formats_of(args)

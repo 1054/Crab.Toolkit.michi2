@@ -202,6 +202,18 @@ As for a SED fit (section 2): `--observation`, `--redshift`, `--library`,
 `--distance`, `--deploy` are not asked for; Enter keeps the lines and the
 library of the demo.
 
+With `--species CO,HCN,CS,HCO+` a library of the species named is made
+instead of the one of the demo: the species are numbered in the order given
+(101, 102, ... — a line is id×10⁶ + J_upper×10³ + J_low, so the codes of the
+data are to match this order; `+` of HCO+ is said P in the names), the first
+carries the abundance (X_CO, 10⁻⁴) and every other one a ratio to it, the
+ladder of each is the whole one its file of molecular data has. A recipe
+`lvg_recipe.yaml` is written next to the configuration — the axes, the
+widths and the ladders are edited there —, and michi2 asks whether to make
+the library now, with RADEX (`--build`, `--no-build`); once it stands there,
+`michi2 lvg fit michi2.yaml` runs. `michi2 makelib lvg --species …` makes
+the library of the species named without a configuration.
+
 Every component is one cloud. With two, the second can be told to be the
 cooler one: `constraints: ['cloud2_PAR1 LE cloud_PAR1']` — a parameter of an
 LVG library is named `PAR<number>` in the order of the library's header when
