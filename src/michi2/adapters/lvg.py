@@ -113,7 +113,7 @@ def quantities_of(solutions, context, varying=True):
                 description = 'the parameter %s of the library' % parameter
             tabulated, raw = logged(values) if log else (values, None)
             quantities.append(Quantity(name + suffix, label + (r'$_{%d}$' % (k + 1) if several else ''), unit, tabulated, component.name, log,
-                                       {'delta_chisq': LVG_DELTA, 'range': within}, description, raw))
+                                       {'delta_chisq': LVG_DELTA, 'range': within}, description, raw, axis_log=(name == 'Tkin')))
             if name == 'MH2':
                 masses.append(values)
         if 'N_{H_2}' in names:
@@ -344,7 +344,7 @@ def sled(fit, delta=LVG_DELTA, at_most=200):
     x = np.arange(1, len(labels) + 1)
     observed, error = np.asarray(columns['observed'], dtype=float), np.asarray(columns['error'], dtype=float)
     fig, axes = plotting.figure(6.4, 4.0)
-    fig.subplots_adjust(left=0.12, right=0.96, bottom=0.22, top=0.92)
+    fig.subplots_adjust(left=0.16, right=0.96, bottom=0.22, top=0.92)
     ax = axes[0][0]
     solutions = fit.solutions
     close = np.flatnonzero(np.isfinite(solutions.chi2) & (solutions.chi2 <= fit.best_chi2 + delta))
@@ -375,11 +375,13 @@ def sled(fit, delta=LVG_DELTA, at_most=200):
             if detections:
                 fig.text(0.23, 0.92 - 0.05 * (k + 1), '......' if at == 0 else '%.2f' % (chis[at] / detections), color=gray, fontsize=10)
     fig.text(0.94, 0.88, fit.context.config['run']['name'], fontsize=16, ha='right')
-    # the lines observed: open squares with their errors; one that is under twice its error: an arrow at three times it
+    # the lines observed: open squares with their errors, in the blue that the plotting of v05 gave what it observed
+    # (the CrabPlot asks for no colour and is given #1b81e5); one that is under twice its error: an arrow at three times it
     seen = observed >= 2.0 * error
-    ax.errorbar(x[seen], observed[seen], yerr=error[seen], fmt='s', ms=6, mfc='none', mec='k', lw=1.5, capsize=4, color='k', zorder=10)
+    ax.errorbar(x[seen], observed[seen], yerr=error[seen], fmt='s', ms=9, mfc='none', mec='#1b81e5', mew=1.5, lw=1.5,
+                capsize=4, color='#1b81e5', zorder=10)
     hidden = ~seen & (error > 0)
-    ax.plot(x[hidden], 3.0 * error[hidden], 'v', color='k', alpha=0.5, ms=6, linestyle='none', zorder=9)
+    ax.plot(x[hidden], 3.0 * error[hidden], 'v', color='#1b81e5', alpha=0.5, ms=9, mew=1.25, linestyle='none', zorder=9)
     ax.set_xticks(x)
     ax.set_xticklabels(labels, rotation=45)
     ax.tick_params(labelsize=12)

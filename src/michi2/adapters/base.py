@@ -279,6 +279,7 @@ class Quantity:
     legacy: dict = None
     description: str = ''
     raw: np.ndarray = None  # when log: the quantity itself, before the logarithm (NaN in `values` where it is not above 0)
+    axis_log: bool = False  # the values themselves are drawn on an axis in log, its ticks saying them as they are: a quantity whose grid is log spaced (Tkin of the LVG)
 
     def __post_init__(self):
         self.values = np.asarray(self.values, dtype=float)

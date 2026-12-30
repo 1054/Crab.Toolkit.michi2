@@ -172,13 +172,24 @@ def chisq_maps(quantities, chi2, delta, pairs=None, columns=4, filename=None, ti
             near = here <= lowest_all + within * delta
             _ax_view(ax.set_xlim, ux, x, near)
             _ax_view(ax.set_ylim, uy, y, near)
+        # a quantity whose grid is log spaced (Tkin of the LVG): the axis in log, its ticks saying the values as they are
+        if getattr(first, 'axis_log', False):
+            ax.set_xscale('log')
+            ax.xaxis.set_major_formatter(ticker.FuncFormatter(plain_or_power))
+        if getattr(second, 'axis_log', False):
+            ax.set_yscale('log')
+            ax.yaxis.set_major_formatter(ticker.FuncFormatter(plain_or_power))
         ax.set_xlabel(first.label, fontsize=8)
         ax.set_ylabel(second.label, fontsize=8)
         ax.tick_params(labelsize=7)
         if len(ux) <= 8:  # a grid of few values: a tick at each
             ax.set_xticks(ux)
+            if getattr(first, 'axis_log', False):
+                ax.set_xticklabels([plain_or_power(value) for value in ux])
         if len(uy) <= 8:
             ax.set_yticks(uy)
+            if getattr(second, 'axis_log', False):
+                ax.set_yticklabels([plain_or_power(value) for value in uy])
     for ax in axes.ravel()[len(pairs):]:
         ax.set_visible(False)
     _plain(fig)
