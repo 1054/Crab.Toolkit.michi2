@@ -98,6 +98,16 @@ every key and its default, to be edited:
 michi2 init --sed --observation mygal.txt --redshift 0.05 --name MyGal --stellar 2 --no-agn --deploy
 ```
 
+What is asked is written as it is answered, into `init.answers.yaml` next to
+the configuration, and the next `michi2 init` in the same directory offers
+what was answered again, in the brackets: Enter keeps it, typing replaces it,
+and what the command line says is still not asked for. Of another kind of fit
+(`--sed` after a `--lvg` init) nothing is offered. `--fresh` answers from the
+start, what was answered not read (deleting the file does the same). A
+`michi2.yaml` that is there is asked about once, when the answers of the last
+init are kept and the input is a terminal; otherwise `--force` writes over it,
+as before.
+
 `--stellar` is a number of the list, or the file of a library of one's own;
 the constraints follow the components. `--tables csv,fits` says the formats
 of the tables (below), `--old-tables` that the tables of v05 are written by
@@ -1372,7 +1382,8 @@ section 7). Of `postprocess`: `--config YAML`,
 `--no-old-tables`,
 `--deploy` (a copy of the libraries next to the configuration), `--no-deploy` (one copy
 for every working directory, in `~/.michi2/libraries`, named by its full path),
-`-o FILE`, `--force`; of a SED fit also `--name NAME`, `--stellar N|FILE`,
+`-o FILE`, `--force`, `--fresh` (ask every question again: what init answered
+the last time in this directory, in `init.answers.yaml`, not read); of a SED fit also `--name NAME`, `--stellar N|FILE`,
 `--no-agn`, `--no-dust`, `--no-radio`; of a fit of line ladders also
 `--library FILE`, `--distance MPC` (section 2). Of `makelib KIND`: `--preset NAME`, `--recipe
 FILE`, `--set NAME=VALUES`, `--name NAME`, `--out DIR`, `--formats LIST`; of

@@ -383,3 +383,181 @@ def test_the_radio_states_never_without_the_radio(tmp_path, capsys):
     assert 'do not say --no-dust with --qir' in capsys.readouterr().err
     assert main(['init', '--lvg', '--free-radio', '-o', str(tmp_path / 'e.yaml')]) == 1
     assert 'are of a SED fit' in capsys.readouterr().err
+
+
+# What init asked it keeps, in init.answers.yaml next to the configuration, and offers again the next init here.
+
+
+def test_what_is_answered_is_kept_as_it_is_given(tmp_path, monkeypatch):
+    """A question answered is in the file of the answers at once: init interrupted in the middle of asking leaves what
+    was answered, and no configuration."""
+    import yaml
+    import michi2.begin as begin
+    libraries()
+    lines = ['mygal.txt\n']
+
+    def killed_at_the_next_question(prompt):
+        if lines:
+            return lines.pop(0).strip()   # as a line typed is read: what the line was, its ends off
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(begin, '_typed', killed_at_the_next_question)
+    monkeypatch.setattr(begin, 'terminal', lambda: True)
+    assert main(['init', '--sed', '-o', str(tmp_path / 'michi2.yaml')]) == 130
+    kept = yaml.safe_load((tmp_path / 'init.answers.yaml').read_text())
+    assert kept == {'kind': 'SED', 'answers': {'file': 'mygal.txt'}}
+    assert not (tmp_path / 'michi2.yaml').exists()
+
+
+def test_the_answers_of_the_last_time_are_offered_again(tmp_path, monkeypatch, capsys):
+    """The next init in the same directory asks again with what was answered in the brackets: Enter takes it, the
+    configuration comes out as the last one; the michi2.yaml there is asked about once, and written over."""
+    import yaml
+    libraries()
+    path = tmp_path / 'michi2.yaml'
+    terminal(monkeypatch, 'mygal.txt\n0.05\nMyGal\n3\nn\n\ny\n\ny\n')
+    assert main(['init', '--sed', '-o', str(path)]) == 0
+    first = path.read_text()
+    capsys.readouterr()   # what the first init said is not of this
+    terminal(monkeypatch, 'y\n' + '\n' * 9)   # y: write over it; Enter for every question
+    assert main(['init', '--sed', '-o', str(path)]) == 0
+    printed = capsys.readouterr().out
+    assert 'answer again and write over it? [Y/n]: ' in printed
+    assert 'The file of the observation [mygal.txt]: ' in printed and 'Redshift [0.05]: ' in printed
+    assert 'The name of the source, for the figure [MyGal]: ' in printed
+    assert 'Library of stars, its number or the file [%s]: ' % templates.STELLAR[2] in printed
+    assert 'Fit an AGN? [y/N]: ' in printed and 'Fit dust, warm and cold sharing one grid point? [Y/n]: ' in printed
+    assert 'The tables of the fit, 1 or 2 [1]: ' in printed and 'The libraries for this fit, 1 or 2 [1]: ' in printed
+    assert path.read_text() == first
+    kept = yaml.safe_load((tmp_path / 'init.answers.yaml').read_text())
+    assert kept['kind'] == 'SED' and kept['answers']['redshift'] == '0.05' and kept['answers']['agn'] is False
+
+
+def test_what_the_command_line_says_is_not_the_remembered(tmp_path, monkeypatch, capsys):
+    """What the command line says is still not asked for, remembered or not; the rest is."""
+    libraries()
+    path = tmp_path / 'michi2.yaml'
+    terminal(monkeypatch, 'mygal.txt\n0.05\nMyGal\n3\nn\n\ny\n\ny\n')
+    assert main(['init', '--sed', '-o', str(path)]) == 0
+    capsys.readouterr()   # what the first init said is not of this
+    terminal(monkeypatch, 'y\n' + '\n' * 8)
+    assert main(['init', '--sed', '-o', str(path), '--redshift', '0.3']) == 0
+    printed = capsys.readouterr().out
+    assert 'Redshift [' not in printed and 'The file of the observation [mygal.txt]: ' in printed
+    assert '\n  redshift: 0.3\n' in path.read_text()
+
+
+def test_fresh_asks_from_the_start(tmp_path, monkeypatch, capsys):
+    """`--fresh`: the questions as ever they were, what was answered not read (michi2.yaml there wants --force as
+    before); what this run answers is written in the place of what was in the file."""
+    import yaml
+    libraries()
+    path = tmp_path / 'michi2.yaml'
+    terminal(monkeypatch, 'mygal.txt\n0.05\nMyGal\n3\nn\n\ny\n\ny\n')
+    assert main(['init', '--sed', '-o', str(path)]) == 0
+    capsys.readouterr()   # what the first init said is not of this
+    terminal(monkeypatch, '\n' * 9)
+    assert main(['init', '--sed', '-o', str(path), '--fresh', '--force']) == 0
+    printed = capsys.readouterr().out
+    assert 'The file of the observation [datatable_photometry.txt]: ' in printed and 'Redshift [0.018126]: ' in printed
+    assert '[mygal.txt]' not in printed and 'write over it' not in printed
+    assert path.read_text() == templates.SED
+    kept = yaml.safe_load((tmp_path / 'init.answers.yaml').read_text())
+    assert kept['kind'] == 'SED' and kept['answers'] == {'tables': ['csv', 'fits'], 'old_tables': False, 'deploy': True}
+
+
+def test_of_another_kind_the_answers_are_let_be(tmp_path, monkeypatch, capsys):
+    """What init answered of line ladders is not what a SED fit asks: --sed after them asks from the start, and the
+    file of the answers says the kind of this run."""
+    import yaml
+    libraries()
+    path = tmp_path / 'michi2.yaml'
+    terminal(monkeypatch, 'lines.txt\n0.1\n\n\n80\n\n\n')   # the species: Enter, the library that comes with michi2
+    assert main(['init', '--lvg', '-o', str(path)]) == 0
+    capsys.readouterr()   # what the first init said is not of this
+    terminal(monkeypatch, 'y\n' + '\n' * 9)
+    assert main(['init', '--sed', '-o', str(path)]) == 0
+    printed = capsys.readouterr().out
+    assert 'The file of the observation [datatable_photometry.txt]: ' in printed
+    assert '[lines.txt]' not in printed and '[0.1]' not in printed
+    kept = yaml.safe_load((tmp_path / 'init.answers.yaml').read_text())
+    assert kept['kind'] == 'SED' and kept['answers'] == {'tables': ['csv', 'fits'], 'old_tables': False, 'deploy': True}
+
+
+def test_the_species_answered_are_offered_again(tmp_path, monkeypatch, capsys):
+    """Of line ladders: the species of the last init in the brackets, and the question of making the library after
+    them as it was answered."""
+    libraries()
+    path = tmp_path / 'michi2.yaml'
+    terminal(monkeypatch, 'lines.txt\n0.0\nCO,CI\nn\n80\n\n\n')
+    assert main(['init', '--lvg', '-o', str(path)]) == 0
+    capsys.readouterr()   # what the first init said is not of this
+    terminal(monkeypatch, 'y\n' + '\n' * 7)
+    assert main(['init', '--lvg', '-o', str(path)]) == 0
+    printed = capsys.readouterr().out
+    assert 'e.g. CO,HCN,CS,HCO+ [CO, CI]: ' in printed
+    assert 'Make the library of them now, with RADEX, next to the configuration? [y/N]: ' in printed
+    assert 'The distance in Mpc [80]: ' in printed
+    import yaml
+    assert yaml.safe_load((tmp_path / 'lvg_recipe.yaml').read_text())['name'] == 'lib_z_0.000_with_CO_CI'
+
+
+def test_an_answers_file_that_cannot_be_read(tmp_path, monkeypatch, capsys):
+    """A file of the answers that is not of the answers, or that cannot be read: said, and the questions from the
+    start; what this run answers is written in its place."""
+    import yaml
+    libraries()
+    (tmp_path / 'init.answers.yaml').write_text(':\n\t- [')
+    terminal(monkeypatch, 'mygal.txt\n0.05\n\n\n\n\n\n\n\n')
+    assert main(['init', '--sed', '-o', str(tmp_path / 'michi2.yaml')]) == 0
+    printed = capsys.readouterr().out
+    assert 'cannot be read' in printed and 'The file of the observation [datatable_photometry.txt]: ' in printed
+    assert yaml.safe_load((tmp_path / 'init.answers.yaml').read_text())['kind'] == 'SED'
+
+
+def test_outside_a_terminal_nothing_is_kept_and_nothing_is_read(tmp_path, monkeypatch):
+    """Outside a terminal nothing is asked: nothing is kept, and what is in the file of the answers stays as it is."""
+    (tmp_path / 'init.answers.yaml').write_text('# of another time\nkind: SED\nanswers:\n  file: mygal.txt\n')
+    monkeypatch.setattr('sys.stdin', io.StringIO('typed but not read\n'))
+    path = tmp_path / 'michi2.yaml'
+    assert main(['init', '--sed', '-o', str(path)]) == 0
+    assert path.read_text() == templates.SED
+    assert 'answers:\n  file: mygal.txt' in (tmp_path / 'init.answers.yaml').read_text()
+
+
+def test_the_other_of_the_copies_and_of_the_tables_remembered(tmp_path, monkeypatch, capsys, one_for_everywhere):
+    """1 or 2 answered 2 is offered again as 2 -- of the tables, and of the copy of the libraries."""
+    libraries()
+    shared = one_for_everywhere
+    path = tmp_path / 'michi2.yaml'
+    terminal(monkeypatch, 'mygal.txt\n0.05\n\n\n\n\n\n2\n2\n')
+    assert main(['init', '--sed', '-o', str(path)]) == 0
+    assert (tmp_path / 'michi2.yaml').read_text().count(str(shared / 'SED')) == 5
+    capsys.readouterr()   # what the first init said is not of this
+    terminal(monkeypatch, 'y\n' + '\n' * 9)
+    assert main(['init', '--sed', '-o', str(path)]) == 0
+    printed = capsys.readouterr().out
+    assert 'The tables of the fit, 1 or 2 [2]: ' in printed and 'The libraries for this fit, 1 or 2 [2]: ' in printed
+    assert (tmp_path / 'michi2.yaml').read_text().count(str(shared / 'SED')) == 5
+
+
+def test_the_configuration_there_and_what_is_said_of_it(tmp_path, monkeypatch, capsys):
+    """A michi2.yaml there: asked about when the answers of the last init are kept (n leaves it, a strange answer is
+    asked again), refused otherwise -- with a word of --fresh when they are kept, without when they are not."""
+    libraries()
+    path = tmp_path / 'michi2.yaml'
+    assert main(['init', '--sed', '-o', str(path), '--observation', 'mygal.txt']) == 0   # flags only: no answers kept
+    assert main(['init', '--sed', '-o', str(path)]) == 1
+    assert '--force writes over it\n' in capsys.readouterr().err, 'no word of --fresh: there are no answers kept'
+    terminal(monkeypatch, 'lines.txt\n0.1\n\n\n80\n\n\n')
+    assert main(['init', '--lvg', '-o', str(tmp_path / 'other.yaml')]) == 0   # this init keeps its answers in the same directory
+    monkeypatch.setattr(begin, 'terminal', lambda: False)   # the input is no terminal again
+    assert main(['init', '--sed', '-o', str(path)]) == 1   # outside a terminal, the answers are not read: refused as ever
+    assert '--force writes over it (--fresh answers the questions from the start again)' in capsys.readouterr().err
+    terminal(monkeypatch, 'n\n')
+    assert main(['init', '--sed', '-o', str(path)]) == 1
+    assert '%s is left as it is: --force writes over it without asking' % path in capsys.readouterr().err
+    assert path.read_text() != templates.SED, 'what was there, as it was'
+    terminal(monkeypatch, 'x\ny\n\n\n\n\n\n\n\n\n')
+    assert main(['init', '--sed', '-o', str(path)]) == 0   # a strange answer at the question of writing over it, then y: asked again
+    assert "yes or no, not 'x'." in capsys.readouterr().out

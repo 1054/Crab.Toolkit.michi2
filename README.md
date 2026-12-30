@@ -45,8 +45,9 @@ its error:
 
 ```bash
 michi2 init                 # asks on the terminal: a SED fit or a fit of line ladders, the photometry,
-                            # the redshift, the libraries, the tables (Enter keeps what is in brackets);
-                            # writes michi2.yaml and unpacks the libraries next to it
+                            # the redshift, the libraries, the tables (Enter keeps what is in brackets,
+                            # what is answered kept for the next init here); writes michi2.yaml and
+                            # unpacks the libraries next to it
 michi2 fit michi2.yaml      # the fit, of the kind its configuration says
 ```
 

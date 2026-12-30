@@ -8,8 +8,12 @@ next to the configuration (`--deploy`, or 1 at the question), or once for every 
 (`--no-deploy`, or 2), the configuration naming them by their full path there.
 The kind of fit is the first question when `--sed` and `--lvg` are not said, and the formats of the tables are asked for too:
 csv and FITS, or ascii (IPAC) and FITS with the tables of michi2 v05 by name (`--tables`, `--old-tables` say them).
+What is asked is written as it is answered, into init.answers.yaml next to the configuration; the next init in the same
+directory offers what was answered again, in the brackets -- Enter keeps it, typing replaces it, and what the command line
+says is still not asked for (`--fresh` answers from the start, what was answered not read).
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -77,6 +81,41 @@ def _yes_no(said):
     raise ValueError('yes or no, not %r' % said)
 
 
+def _shown(value, one_or_the_other=False):
+    """What a remembered answer reads as in the brackets of its question: 1 or 2 of the copy of the libraries and
+    the tables (the questions of 1 and 2), Y/n of a yes and a no, the species with commas, the value itself otherwise."""
+    if one_or_the_other:
+        return '1' if value else '2'
+    if isinstance(value, bool):
+        return 'Y/n' if value else 'y/N'
+    if isinstance(value, (list, tuple)):
+        return ', '.join(str(one) for one in value)
+    return str(value)
+
+
+def _the_bracket_says(prompt, value, one_or_the_other=False):
+    """The question with what stands in its brackets replaced by what a remembered answer reads as."""
+    return re.sub(r'\[[^]]*\]', '[%s]' % _shown(value, one_or_the_other), prompt, count=1)
+
+
+def kept(path, log=lambda text: None):
+    """What init answered the last time in this directory, from the file of the answers (`init.answers.yaml`, the
+    one `asked` writes when it keeps them): {'kind': 'SED' or 'LVG', 'answers': {the questions and their answers}}.
+    None, when there is none; a file that cannot be read, or one that is not of the answers, is said and None."""
+    import yaml
+    try:
+        given = yaml.safe_load(Path(path).read_text())
+    except OSError:
+        return None
+    except yaml.YAMLError:
+        log('%s cannot be read: the questions are asked from the start.' % path)
+        return None
+    if not isinstance(given, dict) or not isinstance(given.get('answers'), dict):
+        log('%s is not what init keeps of its answers: the questions are asked from the start.' % path)
+        return None
+    return given
+
+
 def from_checkout():
     """Whether michi2 runs from a checkout, whose `data/` has the libraries."""
     from .libraries import data_directory
@@ -106,7 +145,7 @@ def _species(said):
     return parse(','.join(said) if isinstance(said, (list, tuple)) else str(said))
 
 
-def asked(kind, said, flags, deploy, ask, read=None, say=print):
+def asked(kind, said, flags, deploy, ask, remembered=None, keep=None, read=None, say=print):
     """What `michi2 init` goes by: a mapping of the kind of fit (`kind`: 'SED' or 'LVG' -- asked for first when `ask` is true and
     none was said), the file of the observation (`file`), the redshift, the name of the source (`name`), the library of stars
     (`stellar`), whether the AGN, the dust and the radio are fitted (`agn`, `dust`, `radio`) -- of a line ladder: the library
@@ -114,21 +153,42 @@ def asked(kind, said, flags, deploy, ask, read=None, say=print):
     tables of michi2 v05 are written by name (`old_tables`), and whether to unpack the libraries (`deploy`); None where what the
     template has is kept. `said` is what the command line gave (the same keys), `flags` what it said of the components, `deploy`
     what it said of the unpacking. What is not given is asked for when `ask` is: an answer a line, Enter keeps what the template
-    has, the end of the input is Enter. What is given is checked as an answer would be."""
+    has, the end of the input is Enter. What is given is checked as an answer would be. `remembered` is what init answered the
+    last time in this directory, as `kept` reads it: a remembered answer is the default of its question, and is what the
+    brackets say -- of another kind than this run, it is let be. `keep` is where the answers of this run are written as they
+    are given (the file of the answers, when init asks on a terminal)."""
     read = read or _typed
+    remembered = remembered or {}
+    was = remembered.get('answers') or {}
     answers = {key: said.get(key) for key in ('file', 'redshift', 'name', 'stellar', 'library', 'distance', 'tables', 'old_tables', 'species', 'build', 'umin', 'qpah', 'minebv', 'free_radio', 'qir')}
     answers.update({key: flags.get(key) for key in ('agn', 'dust', 'radio')})
     answers['deploy'] = deploy
+    said_here = {}   # what is answered here, of this run: written as it is given, for the next init in this directory
 
-    def answer(key, prompt, default=None, checked=None):
+    def record():
+        """What has been answered so far, into the file of the answers."""
+        if keep is None:
+            return
+        import yaml
+        text = ('# What michi2 init asked here and was answered; the next init in this directory offers it again, in the brackets,\n'
+                '# Enter keeping it. Delete the file, or say --fresh, to answer from the start.\n')
+        Path(keep).parent.mkdir(parents=True, exist_ok=True)
+        Path(keep).write_text(text + yaml.safe_dump({'kind': answers.get('kind'), 'answers': said_here},
+                                                    sort_keys=False, allow_unicode=True, width=400))
+
+    def answer(key, prompt, default=None, checked=None, one_or_the_other=False):
         """One question. Answered on the command line already (`key` is one of `answers` and it says something): checked, and not
-        asked. Else asked when `ask` is, until it is an answer; Enter or the end of the input is `default`. The answer."""
+        asked. Else asked when `ask` is, until it is an answer; Enter or the end of the input is `default` -- what init answered
+        here the last time is the default, and what the brackets say. The answer."""
         if key is not None and answers[key] is not None:
             if checked is not None:
                 answers[key] = checked(answers[key])
             return answers[key]
         if not ask:
             return None
+        if key is not None and was.get(key) is not None:
+            default = was[key]
+            prompt = _the_bracket_says(prompt, was[key], one_or_the_other)
         while True:
             typed = read(prompt)
             if typed is None or not typed:
@@ -141,6 +201,9 @@ def asked(kind, said, flags, deploy, ask, read=None, say=print):
                     continue
             if key is not None:
                 answers[key] = found
+                if found is not None and key != 'kind':   # the kind stands in the head of the file of the answers, not among them
+                    said_here[key] = found
+                    record()
             return found
 
     if ask:
@@ -149,8 +212,14 @@ def asked(kind, said, flags, deploy, ask, read=None, say=print):
     if kind is None:
         if not ask:
             raise ValueError('a SED fit (--sed) or a fit of line ladders (--lvg): on a terminal michi2 init asks which')
-        answers['kind'] = answer('kind', 'A SED fit, or a fit of molecular line ladders? [sed]: ', default='SED', checked=_kind)
+        was_kind = remembered.get('kind')
+        answers['kind'] = answer('kind', 'A SED fit, or a fit of molecular line ladders? [%s]: ' % (was_kind or 'SED').lower(),
+                                 default=was_kind or 'SED', checked=_kind)
     kind = answers['kind']
+    if was and remembered.get('kind') not in (None, kind):
+        was = {}   # what init answered of the other kind of fit: not these questions
+        said_here.clear()
+        record()   # the file says the kind of this run again, and no answer of the other kind, at once
     kept = templates.DEFAULTS[kind]
 
     answer('file', 'The file of the observation [%s]: ' % kept['file'])
@@ -178,12 +247,16 @@ def asked(kind, said, flags, deploy, ask, read=None, say=print):
     if answers['tables'] is None and answers['old_tables'] is None and ask:
         say('The tables of the fit: in csv and in FITS (1), or in ascii (IPAC) and in FITS with the tables of michi2 v05 by name,')
         say('best-fit_param_* and chi-square_table_* (2).')
-        new = answer(None, 'The tables of the fit, 1 or 2 [1]: ', default=True, checked=_one_copy_or_the_other)
+        was_tables = was.get('tables')
+        new = answer(None, 'The tables of the fit, 1 or 2 [%s]: ' % ('2' if was_tables == ['ascii', 'fits'] else '1'),
+                     default=(was_tables == ['csv', 'fits']) if was_tables is not None else True, checked=_one_copy_or_the_other)
         answers['tables'], answers['old_tables'] = (['csv', 'fits'], False) if new else (['ascii', 'fits'], True)
+        said_here['tables'], said_here['old_tables'] = answers['tables'], answers['old_tables']
+        record()
     if answers['deploy'] is None and ask and from_checkout():
         say('The libraries are not in the michi2 package. For this fit: a copy of them next to the configuration (1), as michi2 v05 had it,')
         say('or one copy for every working directory, in %s, which the configuration names by its full path (2).' % libraries.shared_directory())
-        answer('deploy', 'The libraries for this fit, 1 or 2 [1]: ', default=True, checked=_one_copy_or_the_other)  # Enter: 1
+        answer('deploy', 'The libraries for this fit, 1 or 2 [1]: ', default=True, checked=_one_copy_or_the_other, one_or_the_other=True)  # Enter: 1
     return answers
 
 def configuration(kind, answers, directory='.'):

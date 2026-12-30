@@ -35,6 +35,7 @@ from . import __version__
 CONFIG_FILE = 'michi2.yaml'
 SOLVERS = ('auto', 'enumerate', 'mcmc', 'nested', 'legacy')
 PLACEHOLDER = '(from the .info of the table)'  # a library, an observation, that `postprocess` takes from the .info
+ANSWERS_FILE = 'init.answers.yaml'             # what init asked here and was answered, next to the configuration
 
 
 def _parser(with_kinds=True):
@@ -87,6 +88,9 @@ def _parser(with_kinds=True):
                            'baked into what is written (`init --sed --set redshift=0.05 --set solver.mcmc.draws=20000`)')
     init.add_argument('--build', dest='build', action='store_const', const=True, help='with --species: make the library now, with RADEX')
     init.add_argument('--no-build', dest='not_build', action='store_true', help='with --species: not now; the makelib command is said instead')
+    init.add_argument('--fresh', dest='fresh', action='store_const', const=True,
+                      help='ask every question again: what init answered the last time in this directory (%s, next to the '
+                           'configuration) is not read; what this run answers is written in its place' % ANSWERS_FILE)
     init.add_argument('--distance', metavar='MPC', help='a fit of line ladders: the distance in Mpc')
     init.add_argument('--deploy', dest='deploy', action='store_const', const=True,
                       help='a copy of the libraries the configuration names, next to it')
@@ -94,7 +98,7 @@ def _parser(with_kinds=True):
                       help='no copy next to it: one copy for every working directory, in ~/.michi2/libraries ($MICHI2_LIBRARIES), which the '
                            'configuration names by its full path')
     init.set_defaults(function=_init, deploy=None, not_deploy=False, old_tables=None, not_old_tables=False, agn=None, dust=None, radio=None,
-                      species=None, build=None, not_build=False, set=[], umin=None, qpah=None, minebv=None, free_radio=False, qir=None)
+                      species=None, build=None, not_build=False, fresh=False, set=[], umin=None, qpah=None, minebv=None, free_radio=False, qir=None)
 
     def say_options(parser):
         """--color and --verbose after the command too (they are options of michi2 itself, and one writes them last); what is not
@@ -251,21 +255,38 @@ def _parser(with_kinds=True):
 def _init(args, log):
     from . import begin, templates
     path = Path(args.output or CONFIG_FILE)
-    if path.exists() and not args.force:
-        raise ValueError('%s is there: --force writes over it' % path)
+    answers_file = path.parent / ANSWERS_FILE
     if args.deploy is not None and args.not_deploy:
         raise ValueError('one of --deploy and --no-deploy: they say the opposite')
     if args.old_tables is not None and args.not_old_tables:
         raise ValueError('one of --old-tables and --no-old-tables: they say the opposite')
     if args.build and args.not_build:
         raise ValueError('one of --build and --no-build: they say the opposite')
+    ask = begin.terminal()
+    remembered = None if (args.fresh or not ask) else begin.kept(answers_file, log)
+    if path.exists() and not args.force:
+        if remembered is not None:
+            while True:   # the answers of the last init are here: this is another one in the same directory; said once, not gone on with
+                typed = begin._typed('%s is there already, and what init answered the last time is kept in %s: answer again and write over it? [Y/n]: '
+                                     % (path, ANSWERS_FILE))
+                try:
+                    again = begin._yes_no(typed if typed not in (None, '') else 'y')
+                    break
+                except ValueError as error:
+                    log('  %s.' % error)
+            if not again:
+                raise ValueError('%s is left as it is: --force writes over it without asking' % path)
+        else:
+            raise ValueError('%s is there: --force writes over it%s'
+                             % (path, ' (--fresh answers the questions from the start again)' if answers_file.exists() else ''))
     # what the command line said; what it did not is asked for on a terminal
     said = {'file': args.observation, 'redshift': args.redshift, 'name': args.name, 'stellar': args.stellar, 'library': args.library,
             'distance': args.distance, 'tables': args.tables, 'old_tables': False if args.not_old_tables else args.old_tables,
             'species': args.species, 'build': False if args.not_build else args.build,
             'umin': args.umin, 'qpah': args.qpah, 'minebv': args.minebv, 'free_radio': args.free_radio, 'qir': args.qir}
     flags = {'agn': args.agn, 'dust': args.dust, 'radio': args.radio}
-    answers = begin.asked(args.kind, said, flags, False if args.not_deploy else args.deploy, ask=begin.terminal(), say=log)
+    answers = begin.asked(args.kind, said, flags, False if args.not_deploy else args.deploy, ask=ask,
+                          remembered=remembered, keep=answers_file if ask else None, say=log)
     if answers['kind'] == 'LVG' and (args.umin is not None or args.qpah is not None or args.minebv is not None
                                      or args.free_radio or args.qir is not None):
         raise ValueError('--umin/--qpah/--minebv/--free-radio/--qir are of a SED fit, not of line ladders')
