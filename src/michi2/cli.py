@@ -179,12 +179,22 @@ def _parser(with_kinds=True):
         tool.set_defaults(function=_lib_core, verb=verb)
 
     makelib = commands.add_parser('makelib', help='make a library: a kind, a preset of it, and the parameters as you like; alone: the wizard',
-                                  description='A library is made of a recipe: a YAML file that says the kind of library, its parameters, and how it is to be '
-                                              'made. A preset of the kind is one (--preset), and so are the files michi2 writes: what `michi2 init --species` '
-                                              'writes (of line ladders, lvg_recipe.yaml, next to the configuration), what `michi2 makelib lvg --species` writes '
-                                              '(recipe.of.the.species.yaml), what the wizard saves at its end, what `--refine` writes. Edit the file, then make '
-                                              'the library of it: michi2 makelib lvg --recipe lvg_recipe.yaml --out . (--set changes a recipe still, as '
-                                              '--set grid.log_T_kin=5,200,1; --name, --out, --formats say what its files are called and where they go.)')
+                                  description=textwrap.dedent('''\
+                                      Say the kind of library (<what>; `michi2 makelib list` names the kinds and their presets), what
+                                      to make of it, and where it goes. The kinds take --preset NAME, --recipe FILE and --set
+                                      NAME=VALUES (their options: `michi2 makelib lvg --help`).
+                                  '''),
+                                  epilog=textwrap.dedent('''\
+                                      A library is made of a recipe: a YAML file that says the kind of library, its parameters, and
+                                      how it is to be made. A preset of the kind is one (--preset), and so are the files michi2
+                                      writes: what `michi2 init --species` writes (of line ladders, lvg_recipe.yaml, next to the
+                                      configuration), what `michi2 makelib lvg --species` writes (recipe.of.the.species.yaml), what
+                                      the wizard saves at its end, what `--refine` writes. Edit the file, then make the library of
+                                      it: michi2 makelib lvg --recipe lvg_recipe.yaml --out . (--set changes a recipe still, as
+                                      --set grid.log_T_kin=5,200,1; --name, --out, --formats say what its files are called and where
+                                      they go.)
+                                  '''),
+                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     inner = makelib.add_subparsers(dest='what', metavar='<what>')
     makelib.set_defaults(function=_makelib_wizard)
     listing = inner.add_parser('list', help='the kinds of library, their presets and their parameters')
