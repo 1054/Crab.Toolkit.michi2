@@ -2,7 +2,8 @@
 `michi2 init --lvg --species CO,HCN,CS,HCO+`. There is no table of species: the order the user gives them in is
 the order of the codes (the first is 101, the next 102, ...; a line is id*1e6 + J_upper*1e3 + J_low, so the order
 decides which codes the data are to match), the file of molecular data is the name in small letters and .dat (the
-+ kept, as RADEX has it: hco+.dat; spelled HCOP, hcop.dat is tried after hco+.dat), the frequencies of the ladder
++ kept, as RADEX has it: hco+.dat; spelled HCOP, hcop.dat is tried after hco+.dat; the carbon under the names of
+RADEX's own data after those of the formula: catom.dat of CI and C, c+.dat of CII), the frequencies of the ladder
 come from the file itself, the first species carries the abundance in the ground -- X_<first>, 1e-4 -- and every
 other one a ratio to it (X_<name><first>). The ranges of the axes are the defaults of this module (the preset
 co_hcn_cs_hcop keeps its own, of the libraries v05 shipped); the model of a point of the grid, the collision
@@ -16,6 +17,9 @@ TRACER_RATIOS = [1e-5, 1e-4, 1e-3, 1e-2]   # [X]/[first X] of the dense-gas trac
 #   discs to starbursts, as the user gave them (1e-5 to 0.01)
 CI_RATIOS = [0.05, 0.5, 5.0]               # [CI]/[CO]: the neutral carbon, a tenth of the CO up to several times it
 #   -- the one exception there is (with the file catom.dat); any other species, --set or edit the recipe
+DATA_ALIASES = {'CI': ['catom.dat', 'c.dat'],   # the neutral carbon, as RADEX and LAMDA name the file -- tried
+                'C': ['catom.dat', 'ci.dat'],   #   after the names of the formula, which come first
+                'CII': ['c+.dat']}              # the ionized, of the + as the rule of HCOP has it
 AXES = {'log_n_H2': {'first': 2.5, 'last': 6.0, 'step': 0.25},          # log10 of the density of H2: 15 values
         'log_T_kin': {'first': 'log10(5.0)', 'last': 'log10(200.0)', 'step': 0.25}}   # 5 K to 200 K: 8 values, the
 #   warm dust of a starburst heats the gas past 100 K, and the refinement makes it fine about the best in any case
@@ -24,7 +28,7 @@ AXES = {'log_n_H2': {'first': 2.5, 'last': 6.0, 'step': 0.25},          # log10 
 def ratios_of(name):
     """The values of the axis [X]/[first] of a species: the neutral carbon of its own scale, the dense-gas tracers
     of the common one."""
-    return list(CI_RATIOS if name == 'CI' else TRACER_RATIOS)
+    return list(CI_RATIOS if name in ('CI', 'C') else TRACER_RATIOS)
 
 
 def parse(text):
@@ -45,12 +49,16 @@ def parse(text):
 
 def data_file(name, given, log=lambda text: None):
     """The file of molecular data of a species of `name` (as the recipe says it): the name in small letters and
-    .dat, the + of the formula kept -- HCOP of HCO+ tries hco+.dat first, then hcop.dat. `given` is the directory
-    of the data or None (not known here); the name of the file is what goes into the recipe either way, and the
-    path when the file was found."""
+    .dat, the + of the formula kept -- HCOP of HCO+ tries hco+.dat first, then hcop.dat. The names RADEX and LAMDA
+    give the files of the carbon under are tried after those of the formula: catom.dat of CI and C, c+.dat of CII.
+    `given` is the directory of the data or None (not known here); the name of the file is what goes into the
+    recipe either way, and the path when the file was found."""
     wanted = [name.lower() + '.dat']
     if name.endswith('P'):
         wanted.append((name[:-1] + '+').lower() + '.dat')
+    for file in DATA_ALIASES.get(name, []):
+        if file not in wanted:
+            wanted.append(file)
     directory = Path(given) if given else None
     for file in wanted:
         if directory is not None and (directory / file).is_file():

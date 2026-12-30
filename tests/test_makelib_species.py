@@ -1,7 +1,8 @@
 """The species of a library of line ladders named on the command line: the recipe composed of them
 (`michi2 makelib lvg --species CO,HCN,CS,HCO+`, and `michi2 init --lvg --species`). No table of species is
 kept: the order the user gives is the order of the codes, the file of molecular data is the name in small
-letters and .dat (hco+.dat, of HCO+; of HCOP, hcop.dat after hco+.dat), the ladder is what the file has."""
+letters and .dat (hco+.dat, of HCO+; of HCOP, hcop.dat after hco+.dat; of the carbon, catom.dat of CI after
+ci.dat, as RADEX ships it), the ladder is what the file has."""
 
 import pytest
 import yaml
@@ -42,13 +43,15 @@ p-H2
 
 @pytest.fixture()
 def data(tmp_path):
-    """A directory of molecular data with the files of CO, HCN, CS and HCO+ (and HCOP spelled out), each
-    of two transitions, at the frequencies its species has (CO 115, HCN 88, CS 49, HCOP 89 and 178)."""
+    """A directory of molecular data with the files of CO, HCN, CS and HCO+, each of two transitions, at the
+    frequencies its species has (CO 115, HCN 88, CS 49, HCOP 89 and 178), and the neutral carbon as RADEX ships
+    it, catom.dat (492 and 809, the lines of C I)."""
     made = tmp_path / 'data'
     made.mkdir()
     for name, low, high in (('CO', 115.27, 230.54), ('HCN', 88.63, 177.26), ('CS', 48.99, 97.98),
-                            ('HCO+', 89.19, 178.37), ('CI', 492.15, 809.32)):
+                            ('HCO+', 89.19, 178.37)):
         (made / (name.lower() + '.dat')).write_text(LAMDA % (name, low, high))
+    (made / 'catom.dat').write_text(LAMDA % ('CI', 492.15, 809.32))
     return made
 
 
@@ -97,12 +100,40 @@ def test_of_hcop_spelled_out_the_file_with_the_plus_comes_first(tmp_path):
     assert made['species'][0]['data'] == 'hco+.dat'
 
 
+def test_of_ci_the_carbon_file_radex_ships_serves_when_the_file_of_the_name_is_not_there(data):
+    """The neutral carbon of `--species CO,CI`: catom.dat, as RADEX and LAMDA name the file and the presets of
+    CO and C I have it, taken when ci.dat of the name is not in the data."""
+    made = _species.recipe(_species.parse('CO,CI'), 0.0, data)
+    assert made['species'][1]['data'] == 'catom.dat'
+    assert [one['frequency'] for one in made['species']] == [[115, 231], [492, 810]], 'the ladder of the file, read as ever'
+
+
+def test_of_ci_a_file_of_the_name_the_user_has_put_there_comes_first(tmp_path):
+    both = tmp_path / 'data'
+    both.mkdir()
+    for name in ('ci', 'catom'):
+        (both / ('%s.dat' % name)).write_text(LAMDA % ('CI', 492.15, 809.32))
+    made = _species.recipe(['CI'], 0.0, both)
+    assert made['species'][0]['data'] == 'ci.dat'
+
+
+def test_of_cii_the_file_with_the_plus_serves(tmp_path):
+    one = tmp_path / 'data'
+    one.mkdir()
+    (one / 'c+.dat').write_text(LAMDA % ('C+', 1900.54, 3800.00))
+    made = _species.recipe(['CII'], 0.0, one)
+    assert made['species'][0]['data'] == 'c+.dat'
+
+
 def test_the_data_missing_is_an_error_that_says_what_was_tried(tmp_path):
     empty = tmp_path / 'empty'
     empty.mkdir()
     with pytest.raises(ValueError) as error:
         _species.recipe(_species.parse('HCO+'), 0.0, empty)
     assert 'hco+.dat' in str(error.value) and 'hcop.dat' in str(error.value)
+    with pytest.raises(ValueError) as error:
+        _species.recipe(['CI'], 0.0, empty)
+    assert 'ci.dat' in str(error.value) and 'catom.dat' in str(error.value)
 
 
 def test_the_recipe_written_is_one_the_kind_reads(tmp_path, data):
@@ -236,3 +267,5 @@ def test_the_ratios_of_the_tracers_and_of_the_carbon(data):
     made = _species.recipe(_species.parse('CO,CI,HCN'), 0.0, data)
     assert made['grid']['X_CICO'] == [0.05, 0.5, 5.0]
     assert made['grid']['X_HCNCO'] == [1e-5, 1e-4, 1e-3, 1e-2]
+    made = _species.recipe(_species.parse('CO,C'), 0.0, data)
+    assert made['grid']['X_CCO'] == [0.05, 0.5, 5.0], 'the carbon said bare, of the scale of the neutral one as well'
