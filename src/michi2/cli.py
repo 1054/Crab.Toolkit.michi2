@@ -178,7 +178,13 @@ def _parser(with_kinds=True):
         tool.add_argument('rest', nargs=argparse.REMAINDER, metavar='...')
         tool.set_defaults(function=_lib_core, verb=verb)
 
-    makelib = commands.add_parser('makelib', help='make a library: a kind, a preset of it, and the parameters as you like; alone: the wizard')
+    makelib = commands.add_parser('makelib', help='make a library: a kind, a preset of it, and the parameters as you like; alone: the wizard',
+                                  description='A library is made of a recipe: a YAML file that says the kind of library, its parameters, and how it is to be '
+                                              'made. A preset of the kind is one (--preset), and so are the files michi2 writes: what `michi2 init --species` '
+                                              'writes (of line ladders, lvg_recipe.yaml, next to the configuration), what `michi2 makelib lvg --species` writes '
+                                              '(recipe.of.the.species.yaml), what the wizard saves at its end, what `--refine` writes. Edit the file, then make '
+                                              'the library of it: michi2 makelib lvg --recipe lvg_recipe.yaml --out . (--set changes a recipe still, as '
+                                              '--set grid.log_T_kin=5,200,1; --name, --out, --formats say what its files are called and where they go.)')
     inner = makelib.add_subparsers(dest='what', metavar='<what>')
     makelib.set_defaults(function=_makelib_wizard)
     listing = inner.add_parser('list', help='the kinds of library, their presets and their parameters')
@@ -209,7 +215,8 @@ def _parser(with_kinds=True):
             which = one.add_mutually_exclusive_group()
             which.add_argument('--preset', metavar='NAME', help='a preset of the kind: %s (default: %s)' % (
                 ', '.join([first] + sorted(set(of_kind.presets) - {first})), first))
-            which.add_argument('--recipe', metavar='FILE', help='a recipe of your own of this kind, instead of a preset: what the wizard saves, or a preset changed by hand')
+            which.add_argument('--recipe', metavar='FILE', help='a recipe of your own of this kind, instead of a preset: what the wizard saves, what `michi2 init '
+                                '--species` wrote (of line ladders, lvg_recipe.yaml), what --refine wrote, a preset changed by hand; --set changes it still')
             if of_kind.name == 'lvg':
                 which.add_argument('--species', metavar='LIST', help='the species of the ladders, in the order of their line codes (101, 102, ...), '
                                    'e.g. CO,HCN,CS,HCO+: a recipe is composed of them -- the first carries the abundance, every other one a ratio to it, '
