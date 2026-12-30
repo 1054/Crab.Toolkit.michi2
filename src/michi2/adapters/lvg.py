@@ -100,6 +100,7 @@ def quantities_of(solutions, context, varying=True):
     for k, component in enumerate(context.components):
         names = component.info.par_name
         suffix = '_%d' % (k + 1) if several else ''
+        legacy_names = {entry[1] for entry in LEGACY} | {entry[1].replace('{', '').replace('}', '') for entry in LEGACY if entry[1] is not None}
         for name, parameter, log, within, label, unit in LEGACY:
             if parameter is None:
                 if 'N_{H_2}' not in names:
@@ -107,6 +108,8 @@ def quantities_of(solutions, context, varying=True):
                 values = molecular_mass(solutions.coefficient[:, k], solutions.parameter[:, k, names.index('N_{H_2}')], dL, z, helium)
                 description = 'the mass of H2'
             else:
+                if parameter not in names:   # the species name the ratio of them without the braces: X_CICO of X_{CICO}
+                    parameter = parameter.replace('{', '').replace('}', '')
                 if parameter not in names:
                     continue
                 values = solutions.parameter[:, k, names.index(parameter)]
@@ -123,7 +126,7 @@ def quantities_of(solutions, context, varying=True):
                                        'the effective emitting area', raw))
         # what the library has besides -- a property of the template, not of one of its lines --, when it is not the same in every template
         for n, parameter in enumerate(names):
-            if any(parameter == entry[1] for entry in LEGACY) or parameter in CODE.values() or not component.template_level()[n]:
+            if parameter in legacy_names or parameter in CODE.values() or not component.template_level()[n]:
                 continue
             values = solutions.parameter[:, k, n]
             quantities.append(Quantity(column_name(parameter) + suffix, parameter, component.info.par_unit[n], values, component.name, False, None,
@@ -326,10 +329,20 @@ class LvgAdapter(Adapter):
         return fit
 
     def plot(self, fit, directory, config, formats=('pdf',)):
-        return standard_plots(fit, directory, config, formats, sled, 'sled', LVG_DELTA, PRIMARY, as_v05=True)
+        return standard_plots(fit, directory, config, formats, sled, 'sled', LVG_DELTA, PRIMARY, as_v05=True,
+                              more=((chisq_hist, 'chisq_hist'),))
 
 
 PRIMARY = ('Tkin', 'nH2', 'N_H2', 'MH2', 'XCICO')  # the pairs of the chi2 maps: every pair of these, that the fit has
+
+
+def chisq_hist(fit, delta=LVG_DELTA):
+    """The chi-square distribution of every quantity of the fit, in one dimension, as the script of michi2 v05 drew it
+    (bin/michi2_plot_LVG_fitting_results.py): 1/chi2 against the quantity, binned -- a bin as tall as the smallest chi2 of
+    the solutions in it --, the same read smoother on it, and the interval of chi2 <= chi2_min + delta shaded gold."""
+    shown = [quantity for quantity in fit.quantities if quantity.legacy and quantity.varied]
+    title = '%s: the chi2 distribution of every quantity (gold: within chi2_min + %g)' % (fit.context.config['run']['name'], delta)
+    return plotting.chisq_hist_panels(shown, fit.solutions.chi2, delta, title=title)
 
 
 def sled(fit, delta=LVG_DELTA, at_most=200):

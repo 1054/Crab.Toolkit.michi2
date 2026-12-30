@@ -407,27 +407,29 @@ def without_the_same_values(quantities):
     return kept
 
 
-def standard_plots(fit, directory, config, formats, main=None, name='fit', delta=1.0, primary=(), as_v05=False):
-    """The plots every fit has, written into `directory`: the figure `main` (a function of the fit, or None) as `<name>`, the chi2
-    distribution as `chisq` (the pairs of `primary`), the posterior of the quantities as two corners when it is spread over enough
-    solutions for one to show it -- `corner_grid` (the cells of the grid, the style of v05) and `corner_density` (smoothed, in the
-    manner of the corner package) --, and the chains when the solver ran any. With `as_v05` the main figure is made and saved in the
-    look of the plotting scripts of michi2 v05, as it is laid out. The files written."""
+def standard_plots(fit, directory, config, formats, main=None, name='fit', delta=1.0, primary=(), as_v05=False, more=()):
+    """The plots every fit has, written into `directory`: the figure `main` (a function of the fit, or None) as `<name>`, the figures
+    of `more` -- (a function of the fit, the name of its file), as many as a kind of fit has of its own --, the chi2 distribution as
+    `chisq_grid` (the pairs of `primary`), the posterior of the quantities as two corners when it is spread over enough solutions
+    for one to show it -- `corner_grid` (the cells of the grid, the style of v05) and `corner_density` (smoothed, in the manner of
+    the corner package) --, and the chains when the solver ran any. With `as_v05` the main figure and those of `more` are made and
+    saved in the look of the plotting scripts of michi2 v05, as they are laid out. The files written."""
     import contextlib
     from .. import plotting
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     written = []
     title = fit.context.config['run']['name']
-    if main is not None and fit.channels:
-        with plotting.look() if as_v05 else contextlib.nullcontext():
-            written += plotting.save(main(fit), directory / name, formats, tight=not as_v05)
+    for function, its_name in ([] if main is None else [(main, name)]) + list(more):
+        if fit.channels:
+            with plotting.look() if as_v05 else contextlib.nullcontext():
+                written += plotting.save(function(fit), directory / its_name, formats, tight=not as_v05)
     shown = without_the_same_values([quantity for quantity in fit.quantities if quantity.legacy and quantity.varied])
     if shown and len(fit.solutions):
         pairs = [(fit.quantity(a), fit.quantity(b)) for a, b in pairs_of(config, shown, primary)]
         figure = plotting.chisq_maps(shown, fit.solutions.chi2, delta, pairs, columns=4,
                                       title='%s: the chi2 distribution (ringed: within chi2_min + %g)' % (title, delta))
-        written += plotting.save(figure, directory / 'chisq', formats)
+        written += plotting.save(figure, directory / 'chisq_grid', formats)
         if plotting.spread(fit.solutions.weight) >= 20:
             written += plotting.save(plotting.corner([q.values for q in shown], [q.label for q in shown], fit.solutions.weight,
                                                       title='%s: the posterior (%s)' % (title, fit.solver or 'profile')),

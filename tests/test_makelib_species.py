@@ -264,6 +264,8 @@ def test_the_ratios_of_the_tracers_and_of_the_carbon(data):
     made = _species.recipe(_species.parse('CO,HCN,CS'), 0.0, data)
     assert made['grid']['X_HCNCO'] == [1e-5, 1e-4, 1e-3, 1e-2]
     assert made['grid']['X_CSCO'] == [1e-5, 1e-4, 1e-3, 1e-2]
+    assert 'X_{HCNCO}' in [one.get('text') for one in made['library']['parameters']], \
+        'the library names a ratio as the libraries of v05 name one, X_{HCNCO} of X_HCNCO'
     made = _species.recipe(_species.parse('CO,CI,HCN'), 0.0, data)
     assert made['grid']['X_CICO'] == [0.05, 0.5, 5.0]
     assert made['grid']['X_HCNCO'] == [1e-5, 1e-4, 1e-3, 1e-2]

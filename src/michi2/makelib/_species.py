@@ -130,7 +130,8 @@ def recipe(names, redshift=0.0, data_dir=None, log=lambda text: None):
     for axis in reversed(('log_n_H2', 'log_T_kin')):
         parameters.append(next(entry for entry in skeleton['library']['parameters'] if entry.get('grid') == axis))
     for axis, note in reversed(ratios):
-        parameters.append({'name': axis, 'value': axis, 'format': '%10.4f', 'text': 'X_{%s}' % axis, 'grid': axis, 'note': note})
+        # the text: what the library names the parameter of it, as the libraries of v05 name a ratio: X_{CICO} of X_CICO
+        parameters.append({'name': axis, 'value': axis, 'format': '%10.4f', 'text': 'X_{%s}' % axis[2:], 'grid': axis, 'note': note})
     for entry in skeleton['library']['parameters']:
         if 'grid' in entry:
             continue

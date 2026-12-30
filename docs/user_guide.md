@@ -1427,7 +1427,7 @@ Result    chi2 = 586.61; 427 680 combinations, every one there is.
 ────────────────────────────────────────────────────────────────
 Output    output
           tables/   parameters (csv, fits), templates (csv, fits), samples (fits), channels (csv, fits), ...
-          plots/    sed.pdf, chisq.pdf
+          plots/    sed.pdf, chisq_grid.pdf
           also      core/, input/, run.json, run.resolved.yaml
 Done: /path/to/output
 ```

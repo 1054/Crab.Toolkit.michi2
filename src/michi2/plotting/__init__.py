@@ -176,9 +176,11 @@ def chisq_maps(quantities, chi2, delta, pairs=None, columns=4, filename=None, ti
         if getattr(first, 'axis_log', False):
             ax.set_xscale('log')
             ax.xaxis.set_major_formatter(ticker.FuncFormatter(plain_or_power))
+            ax.xaxis.set_minor_locator(ticker.NullLocator())
         if getattr(second, 'axis_log', False):
             ax.set_yscale('log')
             ax.yaxis.set_major_formatter(ticker.FuncFormatter(plain_or_power))
+            ax.yaxis.set_minor_locator(ticker.NullLocator())
         ax.set_xlabel(first.label, fontsize=8)
         ax.set_ylabel(second.label, fontsize=8)
         ax.tick_params(labelsize=7)
@@ -201,6 +203,87 @@ def chisq_maps(quantities, chi2, delta, pairs=None, columns=4, filename=None, ti
     if filename:
         save(fig, filename)
     return fig
+
+
+def chisq_hist_panels(quantities, chi2, delta, columns=4, title=None):
+    """The chi-square distribution of a fit in one dimension, as the script of michi2 v05 drew it: for every quantity a panel
+    of 1/chi2 against it, binned -- a bin as tall as the smallest chi2 of the solutions in it --, the same read smoother on it,
+    and the interval of chi2 <= chi2_min + delta shaded gold. A quantity whose grid is log spaced (Tkin of the LVG) on an axis
+    in log, its ticks saying the values as they are. The quantities that vary."""
+    quantities = [quantity for quantity in quantities if quantity.varied]
+    rows = int(np.ceil(len(quantities) / columns)) if quantities else 0
+    if not rows:
+        return None
+    fig, axes = figure(3.3 * columns, 3.0 * rows, rows, columns)
+    chi2 = np.asarray(chi2, dtype=float)
+    for ax, quantity in zip(axes.ravel(), quantities):
+        given = _chisq_hist_of(quantity.values, chi2, delta)
+        if given is not None:
+            (hx, hy, hd), (sx, sy), window, smallest = given
+            ax.bar(hx, 1.0 / hy, width=hd * 0.9, align='edge', color='#1e90ff', alpha=0.5, linewidth=0, zorder=2)
+            ax.bar(sx, 1.0 / sy, width=np.append(np.diff(sx), hd[-1]) * 0.9, align='edge', color='#1e90ff', alpha=0.5,
+                   linewidth=0, zorder=3)
+            ax.fill_between(window, 0.0, 1.0 / smallest, color='gold', alpha=0.5, linewidth=0, zorder=4)
+        if getattr(quantity, 'axis_log', False):
+            ax.set_xscale('log')
+            ax.xaxis.set_major_formatter(ticker.FuncFormatter(plain_or_power))
+            ax.xaxis.set_minor_locator(ticker.NullLocator())
+        ax.set_xlabel(quantity.label, fontsize=8)
+        ax.set_ylabel(r'$1/\chi^2$', fontsize=8)
+        ax.tick_params(labelsize=7)
+        if given is not None:
+            ax.set_ylim(0.0, 1.1 / smallest)
+    for ax in axes.ravel()[len(quantities):]:
+        ax.set_visible(False)
+    _plain(fig)
+    if title:
+        fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.97))
+        fig.suptitle(title, fontsize=10)
+    else:
+        fig.tight_layout()
+    return fig
+
+
+def _chisq_hist_of(values, chi2, delta):
+    """A quantity binned, each bin as tall as the smallest chi2 of the solutions in it, as the script of v05 binned it: the
+    range in a hundred steps to begin with, made finer towards the window of chi2_min + delta and of two of them; (the bins,
+    their edges, the smallest chi2 of each and their widths), the same read smoother on the edges of them all, the interval of
+    chi2 <= chi2_min + delta that the smoother one says, and the smallest chi2. None when no solution, or one value alone."""
+    finite = np.isfinite(values) & np.isfinite(chi2)
+    values, chi2 = values[finite], chi2[finite]
+    if len(values) < 2 or values.min() >= values.max():
+        return None
+    low, high = values.min(), values.max()
+    smallest = float(chi2.min())
+    step = (high - low) / 100.0
+    inside = chi2 <= smallest + delta
+    edges, at = [low], low
+    if inside.any():
+        wide = 1.0 / chi2 >= 0.362 * (1.0 / chi2).max()   # the window of two deltas, and of one, finer as the script had them
+        mid = 1.0 / chi2 >= 0.618 * (1.0 / chi2).max()
+        for stop, factor in ((values[wide].min(), 1.0), (values[mid].min(), 0.8), (values[inside].min(), 0.7),
+                             (values[inside].max(), 0.6), (values[mid].max(), 0.7), (values[wide].max(), 0.8)):
+            if at < stop:
+                edges.extend(np.arange(at, stop, step * factor).tolist())
+                at = stop
+    if at <= high:
+        edges.extend(np.arange(at, high + 0.5 * step, step).tolist())
+    edges = np.asarray(edges, dtype=float)
+    which = np.clip(np.searchsorted(edges, values, side='right') - 1, 0, len(edges) - 2)
+    best = np.full(len(edges) - 1, np.nan)
+    np.fmin.at(best, which, chi2)   # fmin: a chi2 that is nan is no chi2
+    have = np.isfinite(best)
+    hx, hy, hd = edges[:-1][have], best[have], np.diff(edges)[have]
+    if not len(hx):
+        return None
+    smooth_x = edges[:-1]
+    smooth_y = 10.0 ** np.interp(smooth_x, hx, np.log10(hy))   # read between the bins in the logarithm, as the script read it
+    within = np.flatnonzero(smooth_y <= smallest + delta)
+    if len(within):
+        window = (edges[within[0]], edges[min(within[-1] + 1, len(edges) - 1)])
+    else:
+        window = (values[inside].min(), values[inside].max())
+    return (hx, hy, hd), (smooth_x, smooth_y), window, smallest
 
 
 def _ax_view(set_limits, grid, values, near, around=3):
