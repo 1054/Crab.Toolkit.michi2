@@ -326,43 +326,69 @@ class LvgAdapter(Adapter):
         return fit
 
     def plot(self, fit, directory, config, formats=('pdf',)):
-        return standard_plots(fit, directory, config, formats, sled, 'sled', LVG_DELTA, PRIMARY)
+        return standard_plots(fit, directory, config, formats, sled, 'sled', LVG_DELTA, PRIMARY, as_v05=True)
 
 
 PRIMARY = ('Tkin', 'nH2', 'N_H2', 'MH2', 'XCICO')  # the pairs of the chi2 maps: every pair of these, that the fit has
 
 
 def sled(fit, delta=LVG_DELTA, at_most=200):
-    """The spectral line energy distribution: every observed line with its error, the model of the best solution with its components
-    stacked, and the models of the solutions within chi2_min + `delta` as thin lines (at most `at_most` of them)."""
+    """The spectral line energy distribution, in the look of the script of michi2 v05 that plotted it (bin/michi2_plot_LVG_fitting_results.py):
+    the solutions within chi2_min + `delta` as a family of thin lines, the darker and the more opaque the smaller their chi2 (at most
+    `at_most` of them), the observed lines as open squares with their errors and a line that is less than twice its error as an arrow at
+    three times it, the chi2 of the family said in a column at the top, the name of the run at the upper right."""
+    import matplotlib as mpl
+
     columns = {column[0]: column[1] for column in fit.channels}
     labels = list(columns['line'])
-    x = np.arange(len(labels))
-    observed, error = columns['observed'], columns['error']
-    fig, axes = plotting.figure(max(5.0, 1.1 * len(labels) + 2.0), 4.6)
+    x = np.arange(1, len(labels) + 1)
+    observed, error = np.asarray(columns['observed'], dtype=float), np.asarray(columns['error'], dtype=float)
+    fig, axes = plotting.figure(6.4, 4.0)
+    fig.subplots_adjust(left=0.12, right=0.96, bottom=0.22, top=0.92)
     ax = axes[0][0]
     solutions = fit.solutions
     close = np.flatnonzero(np.isfinite(solutions.chi2) & (solutions.chi2 <= fit.best_chi2 + delta))
     close = close[close != fit.best]
-    if len(close):
-        every = np.linspace(0, len(close) - 1, min(len(close), at_most)).round().astype(int)
-        for row in close[every]:
-            ax.plot(x, np.sum(model_of(fit.context, solutions, row), axis=0), '-', color='0.55', lw=0.5, alpha=0.6, zorder=2)
-        ax.plot([], '-', color='0.55', lw=0.8, label='within $\\chi^2_{\\mathrm{min}}$ + %g: %d models' % (delta, len(close)))
-    bottom = np.zeros(len(x))
-    for component in fit.context.components:
-        here = columns['model_%s' % component.name]
-        ax.bar(x, here, bottom=bottom, width=0.55, alpha=0.5, label='best model: %s' % component.name, zorder=3)
-        bottom += here
-    ax.errorbar(x, observed, yerr=error, fmt='o', color='k', ms=6, capsize=3, label='observed', zorder=5)
+    picked = np.concatenate([[fit.best], close[np.linspace(0, len(close) - 1, min(len(close), at_most)).round().astype(int)]]) if len(close) else np.array([fit.best])
+    logs = np.log10([fit.best_chi2] + [solutions.chi2[row] for row in picked[1:]])
+    span = logs.max() - logs.min()
+    low, high = logs.min() - span * 0.05, logs.max() + span * 0.85
+    shade = (lambda chi2: min(1.0, max(0.0, (np.log10(chi2) - low) / (high - low)))) if span > 0 else (lambda chi2: 0.0)
+    width = np.sqrt(1.44 / len(picked))   # the line width the script of v05 gave its family
+    totals, chis = [], []
+    for row in picked:
+        chi2 = fit.best_chi2 if row == fit.best else solutions.chi2[row]
+        gray = shade(chi2)
+        totals.append(np.sum(model_of(fit.context, solutions, row), axis=0))
+        ax.plot(x, totals[-1], '-', color=mpl.colormaps['gray'](gray), lw=width,
+                alpha=float(mpl.colormaps['gray_r'](gray)[0]), zorder=2)
+        chis.append(chi2)
+    # the chi2 of the family, a column at the top of the figure, in the colours of the lines: the first, the smallest, is dots
+    if len(picked) > 1:
+        every = np.linspace(0, len(picked) - 1, min(len(picked), 7)).round().astype(int)
+        fig.text(0.05, 0.92, r'$\chi^2:$', fontsize=10)
+        fig.text(0.18, 0.92, r'$\chi^2_{\mathrm{r.}}:$', fontsize=10)
+        detections = int(np.sum(observed >= 2.0 * error))
+        for k, at in enumerate(every):
+            gray = mpl.colormaps['gray'](shade(chis[at]))
+            fig.text(0.10, 0.92 - 0.05 * (k + 1), '......' if at == 0 else '%.1f' % chis[at], color=gray, fontsize=10)
+            if detections:
+                fig.text(0.23, 0.92 - 0.05 * (k + 1), '......' if at == 0 else '%.2f' % (chis[at] / detections), color=gray, fontsize=10)
+    fig.text(0.94, 0.88, fit.context.config['run']['name'], fontsize=16, ha='right')
+    # the lines observed: open squares with their errors; one that is under twice its error: an arrow at three times it
+    seen = observed >= 2.0 * error
+    ax.errorbar(x[seen], observed[seen], yerr=error[seen], fmt='s', ms=6, mfc='none', mec='k', lw=1.5, capsize=4, color='k', zorder=10)
+    hidden = ~seen & (error > 0)
+    ax.plot(x[hidden], 3.0 * error[hidden], 'v', color='k', alpha=0.5, ms=6, linestyle='none', zorder=9)
     ax.set_xticks(x)
-    ax.set_xticklabels(labels, rotation=60, ha='right')
-    ax.set_ylabel('Integrated flux density [Jy km s$^{-1}$]')
-    ax.set_yscale('log')
-    low = np.minimum(observed, bottom)
-    positive = low[low > 0]
-    if positive.size:
-        ax.set_ylim(positive.min() * 0.5, max(np.max(observed + error), np.max(bottom)) * 2.0)
-    ax.legend(fontsize=8)
-    ax.set_title('%s: the lines and the best model ($\\chi^2$ = %.4g)' % (fit.context.config['run']['name'], fit.best_chi2), fontsize=10)
+    ax.set_xticklabels(labels, rotation=45)
+    ax.tick_params(labelsize=12)
+    ax.set_ylabel('Flux density [Jy km s$^{-1}$]', fontsize=16)
+    lower = min(float(np.min(observed - error)), float(np.min(totals)))
+    upper = max(float(np.max(observed + error)), float(np.max(totals)))
+    if hidden.any():
+        lower = min(lower, float(np.min(3.0 * error[hidden])))
+        upper = max(upper, float(np.max(3.0 * error[hidden])))
+    pad = 0.2 * (upper - lower)   # the range widened by a fifth of it, as expand_yrange(0.2) of the script had it
+    ax.set_ylim(lower - pad, upper + pad)
     return fig
