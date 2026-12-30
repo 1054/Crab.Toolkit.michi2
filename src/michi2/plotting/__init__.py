@@ -23,10 +23,8 @@ LOOK = {
     'ytick.right': True,
     'xtick.direction': 'in',
     'ytick.direction': 'in',
-    'xtick.major.size': 10,
-    'ytick.major.size': 10,
-    'xtick.minor.size': 5,
-    'ytick.minor.size': 5,
+    # the lengths of the ticks: what Matplotlib has of them, 3.5 and 2.0 points -- the scripts of v05 never
+    # set them, and the defaults of the setters of CrabPlot (10 and 5) were never asked for by a script
     'axes.grid': True,
     'grid.linestyle': '--',
     'grid.linewidth': 0.25,
