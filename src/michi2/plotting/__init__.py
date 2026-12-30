@@ -205,7 +205,7 @@ def chisq_maps(quantities, chi2, delta, pairs=None, columns=4, filename=None, ti
     return fig
 
 
-def chisq_hist_panels(quantities, chi2, delta, columns=4, title=None, panel=(1.3, 1.0), gap=0.1, vgap=0.32):
+def chisq_hist_panels(quantities, chi2, delta, columns=4, title=None, panel=(1.6, 1.2), gap=0.1, vgap=0.32):
     """The chi-square distribution of a fit in one dimension, as the script of michi2 v05 drew it: for every quantity a panel
     of 1/chi2 against it, binned -- a bin as tall as the smallest chi2 of the solutions in it --, the same read smoother on it,
     and the interval of chi2 <= chi2_min + delta shaded gold. A quantity whose grid is log spaced (Tkin of the LVG) on an axis
