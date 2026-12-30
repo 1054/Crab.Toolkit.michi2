@@ -205,18 +205,24 @@ def chisq_maps(quantities, chi2, delta, pairs=None, columns=4, filename=None, ti
     return fig
 
 
-def chisq_hist_panels(quantities, chi2, delta, columns=4, title=None):
+def chisq_hist_panels(quantities, chi2, delta, columns=4, title=None, panel=(1.3, 1.0), gap=0.1, vgap=0.32):
     """The chi-square distribution of a fit in one dimension, as the script of michi2 v05 drew it: for every quantity a panel
     of 1/chi2 against it, binned -- a bin as tall as the smallest chi2 of the solutions in it --, the same read smoother on it,
     and the interval of chi2 <= chi2_min + delta shaded gold. A quantity whose grid is log spaced (Tkin of the LVG) on an axis
-    in log, its ticks saying the values as they are. The quantities that vary."""
+    in log, its ticks saying the values as they are. The quantities that vary. The panels are of a size of their own, `panel`
+    inch, `gap` inch between two of them side by side and `vgap` inch between two rows (which holds the tick labels and the
+    name of the axis of the row above), and the size of the figure is computed of them -- so that the letters are always as
+    large on a panel, however many the panels are (`_grid_layout`; the figure is saved as it is laid out, not cropped)."""
     quantities = [quantity for quantity in quantities if quantity.varied]
     rows = int(np.ceil(len(quantities) / columns)) if quantities else 0
     if not rows:
         return None
-    fig, axes = figure(3.3 * columns, 3.0 * rows, rows, columns)
+    (width, height), layout = _grid_layout(rows, columns, panel, gap, vgap, left=0.55, right=0.10, bottom=0.42,
+                                           top=0.30 if title else 0.10)
+    fig, axes = figure(width, height, rows, columns)
+    fig.subplots_adjust(**layout)
     chi2 = np.asarray(chi2, dtype=float)
-    for ax, quantity in zip(axes.ravel(), quantities):
+    for index, (ax, quantity) in enumerate(zip(axes.ravel(), quantities)):
         given = _chisq_hist_of(quantity.values, chi2, delta)
         if given is not None:
             (hx, hy, hd), (sx, sy), window, smallest = given
@@ -229,7 +235,10 @@ def chisq_hist_panels(quantities, chi2, delta, columns=4, title=None):
             ax.xaxis.set_major_formatter(ticker.FuncFormatter(plain_or_power))
             ax.xaxis.set_minor_locator(ticker.NullLocator())
         ax.set_xlabel(quantity.label, fontsize=8)
-        ax.set_ylabel(r'$1/\chi^2$', fontsize=8)
+        if index % columns == 0:   # 1/chi2 is one and the same axis of all of them: said on the first panel of a row alone
+            ax.set_ylabel(r'$1/\chi^2$', fontsize=8)
+        else:
+            ax.tick_params(labelleft=False)
         ax.tick_params(labelsize=7)
         if given is not None:
             ax.set_ylim(0.0, 1.1 / smallest)
@@ -237,10 +246,7 @@ def chisq_hist_panels(quantities, chi2, delta, columns=4, title=None):
         ax.set_visible(False)
     _plain(fig)
     if title:
-        fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.97))
         fig.suptitle(title, fontsize=10)
-    else:
-        fig.tight_layout()
     return fig
 
 
@@ -448,6 +454,20 @@ def _corner_layout(n, panel, gap, left, right, bottom, top):
     return (width, height), dict(left=left / width, right=1.0 - right / width,
                                  bottom=bottom / height, top=1.0 - top / height,
                                  wspace=gap / panel, hspace=gap / panel)
+
+
+def _grid_layout(rows, columns, panel, gap, vgap, left, right, bottom, top):
+    """The layout of a grid of `rows` by `columns` panels said in absolute lengths -- every panel
+    `panel` inch, `(width, height)`, `gap` inch between two panels side by side and `vgap` inch between
+    two rows (the second holds the tick labels and the name of the axis of the row above it),
+    `left`/`right`/`bottom`/`top` inch of the edge of the figure --, and what matplotlib asks for in
+    return: the size of the figure, and the four margins and the two spaces as fractions. Set with
+    `subplots_adjust`; the figure is saved as it is laid out (not cropped), as `_corner_layout` is."""
+    width = left + right + columns * panel[0] + (columns - 1) * gap
+    height = top + bottom + rows * panel[1] + (rows - 1) * vgap
+    return (width, height), dict(left=left / width, right=1.0 - right / width,
+                                 bottom=bottom / height, top=1.0 - top / height,
+                                 wspace=gap / panel[0], hspace=vgap / panel[1])
 
 
 def _plain(figure):
