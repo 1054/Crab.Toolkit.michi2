@@ -179,9 +179,9 @@ def chisq_maps(quantities, chi2, delta, pairs=None, columns=4, filename=None, ti
             ax.set_yscale('log')
             ax.yaxis.set_major_formatter(ticker.FuncFormatter(plain_or_power))
             ax.yaxis.set_minor_locator(ticker.NullLocator())
-        ax.set_xlabel(first.label, fontsize=8)
-        ax.set_ylabel(second.label, fontsize=8)
-        ax.tick_params(labelsize=7)
+        ax.set_xlabel(first.label, fontsize=9)
+        ax.set_ylabel(second.label, fontsize=9)
+        ax.tick_params(labelsize=8)
         if len(ux) <= 8:  # a grid of few values: a tick at each
             ax.set_xticks(ux)
             if getattr(first, 'axis_log', False):
@@ -232,12 +232,12 @@ def chisq_hist_panels(quantities, chi2, delta, columns=4, title=None, panel=(1.6
             ax.set_xscale('log')
             ax.xaxis.set_major_formatter(ticker.FuncFormatter(plain_or_power))
             ax.xaxis.set_minor_locator(ticker.NullLocator())
-        ax.set_xlabel(quantity.label, fontsize=8)
+        ax.set_xlabel(quantity.label, fontsize=9)
         if index % columns == 0:   # 1/chi2 is one and the same axis of all of them: said on the first panel of a row alone
-            ax.set_ylabel(r'$1/\chi^2$', fontsize=8)
+            ax.set_ylabel(r'$1/\chi^2$', fontsize=9)
         else:
             ax.tick_params(labelleft=False)
-        ax.tick_params(labelsize=7)
+        ax.tick_params(labelsize=8)
         if given is not None:
             ax.set_ylim(0.0, 1.1 / smallest)
     for ax in axes.ravel()[len(quantities):]:
